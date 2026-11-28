@@ -30,11 +30,13 @@ class AccountOut(BaseModel):
     enabled: bool
     last_sync_at: datetime | None
     last_error: str | None = Field(description="Why the last read of its watchlist failed")
+    last_count: int | None = Field(default=None, description="Titles on it at the last read")
 
 
 def _account(a: PlexAccount) -> AccountOut:
     return AccountOut(id=a.id, username=a.username, enabled=a.enabled,
-                      last_sync_at=a.last_sync_at, last_error=a.last_error)  # fmt: skip
+                      last_sync_at=a.last_sync_at, last_error=a.last_error,
+                      last_count=a.last_count)  # fmt: skip
 
 
 class ItemOut(BaseModel):
@@ -76,6 +78,7 @@ class TraktUserOut(BaseModel):
     enabled: bool
     last_sync_at: datetime | None
     last_error: str | None
+    last_count: int | None = None
 
 
 class TraktUserIn(BaseModel):
@@ -84,7 +87,8 @@ class TraktUserIn(BaseModel):
 
 def _trakt(u: TraktUser) -> TraktUserOut:
     return TraktUserOut(id=u.id, username=u.username, enabled=u.enabled,
-                        last_sync_at=u.last_sync_at, last_error=u.last_error)  # fmt: skip
+                        last_sync_at=u.last_sync_at, last_error=u.last_error,
+                        last_count=u.last_count)  # fmt: skip
 
 
 class FromServerIn(BaseModel):

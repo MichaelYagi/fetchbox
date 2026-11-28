@@ -3255,6 +3255,11 @@ export interface components {
             /** Id */
             id: string;
             /**
+             * Last Count
+             * @description Titles on it at the last read
+             */
+            last_count?: number | null;
+            /**
              * Last Error
              * @description Why the last read of its watchlist failed
              */
@@ -7385,6 +7390,8 @@ export interface components {
             enabled: boolean;
             /** Id */
             id: string;
+            /** Last Count */
+            last_count?: number | null;
             /** Last Error */
             last_error: string | null;
             /** Last Sync At */

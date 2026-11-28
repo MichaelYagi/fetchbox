@@ -222,7 +222,7 @@ class WatchlistService:
         await self.bus.emit("watchlist.trakt_removed", subject=Subject(type="trakt_user",
                             id=user_id), actor=actor, name=name)  # fmt: skip
 
-    async def _sync_trakt(self, counts: dict[str, int], actor: Actor) -> None:
+    async def _sync_trakt(self, counts: dict[str, Any], actor: Actor) -> None:
         users = [u for u in await self.trakt_users() if u.enabled]
         if not users or self.config.current.watchlist.trakt_client_id is None:
             return
@@ -241,6 +241,7 @@ class WatchlistService:
                                 )
                             ).scalars()
                         )
+                    new = 0
                     for w in found:
                         if w.key in known:
                             continue
@@ -249,19 +250,25 @@ class WatchlistService:
                             source="Trakt", trakt_user_id=u.id,
                         )  # fmt: skip
                         counts[state] = counts.get(state, 0) + 1
-                    await self._trakt_ok(u.id, None)
+                        new += 1
+                    await self._trakt_ok(u.id, None, len(found))
+                    self._read(counts, u.username, "Trakt", len(found), new)
                 except TraktError as exc:
                     counts["failed_accounts"] += 1
                     await self._trakt_ok(u.id, exc.message)
+                    counts["watchlists"].append({"name": u.username, "source": "Trakt",
+                                                 "error": exc.message})  # fmt: skip
                     log.warning("watchlist.trakt_failed", user=u.username, error=exc.message)
         finally:
             await trakt.aclose()
 
-    async def _trakt_ok(self, user_id: str, error: str | None) -> None:
+    async def _trakt_ok(self, user_id: str, error: str | None, count: int | None = None) -> None:
         async with self.db.sessionmaker() as s:
             row = await s.get(TraktUser, user_id)
             if row is not None:
                 row.last_sync_at, row.last_error = utcnow(), error
+                if count is not None:
+                    row.last_count = count
                 await s.commit()
 
     # ---- the watchlist ---------------------------------------------------------------------
@@ -288,9 +295,11 @@ class WatchlistService:
             for i, plex, trakt in rows
         ]  # fmt: skip
 
-    async def sync(self, *, actor: Actor = SYSTEM) -> dict[str, int]:
-        """Read every followed watchlist; add what's new on it."""
-        counts = {"added": 0, "waiting": 0, "in_library": 0, "skipped": 0, "failed_accounts": 0}
+    async def sync(self, *, actor: Actor = SYSTEM) -> dict[str, Any]:
+        """Read every followed watchlist; add what's new on it. Also says, per watchlist,
+        how many titles it had and how many were new (Check now shows it)."""
+        counts: dict[str, Any] = {"added": 0, "waiting": 0, "in_library": 0, "skipped": 0,
+                                  "failed_accounts": 0, "watchlists": []}  # fmt: skip
         await self._sync_trakt(counts, actor)
         accounts = [a for a in await self.accounts() if a.enabled]
         if not accounts:
@@ -311,19 +320,24 @@ class WatchlistService:
                                 )
                             ).scalars()
                         )
+                    new = 0
                     for w in found:
                         if w.key in known:
                             continue
+                        new += 1
                         tmdb_id = await self._tmdb_id(w, plex=plex, token=token)
                         state = await self._new(
                             w, tmdb_id, actor, owner=account.username, source="Plex",
                             account_id=account.id,
                         )  # fmt: skip
                         counts[state] = counts.get(state, 0) + 1
-                    await self._account_ok(account.id, None)
+                    await self._account_ok(account.id, None, len(found))
+                    self._read(counts, account.username, "Plex", len(found), new)
                 except PlexTvError as exc:
                     counts["failed_accounts"] += 1
                     await self._account_ok(account.id, exc.message)
+                    counts["watchlists"].append({"name": account.username, "source": "Plex",
+                                                 "error": exc.message})  # fmt: skip
                     log.warning(
                         "watchlist.sync_failed", account=account.username, error=exc.message
                     )
@@ -331,11 +345,20 @@ class WatchlistService:
             await plex.aclose()
         return counts
 
-    async def _account_ok(self, account_id: str, error: str | None) -> None:
+    @staticmethod
+    def _read(counts: dict[str, Any], name: str, source: str, found: int, new: int) -> None:
+        counts["watchlists"].append({"name": name, "source": source, "titles": found, "new": new})
+        log.info("watchlist.read", account=name, source=source, titles=found, new=new)
+
+    async def _account_ok(
+        self, account_id: str, error: str | None, count: int | None = None
+    ) -> None:
         async with self.db.sessionmaker() as s:
             row = await s.get(PlexAccount, account_id)
             if row is not None:
                 row.last_sync_at, row.last_error = utcnow(), error
+                if count is not None:
+                    row.last_count = count
                 await s.commit()
 
     async def _tmdb_id(

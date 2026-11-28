@@ -19,6 +19,7 @@ class PlexAccount(IdMixin, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # titles last read
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -31,6 +32,7 @@ class TraktUser(IdMixin, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # titles last read
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

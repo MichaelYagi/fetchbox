@@ -110,6 +110,44 @@
 
 	const following = $derived(accounts.length + trakt.length > 0);
 	const who = (i: Item) => `${i.account}'s ${i.source === 'trakt' ? 'Trakt' : 'Plex'} watchlist`;
+	const countText = (n: number | null | undefined) =>
+		n == null ? '' : n === 0 ? ' · watchlist empty' : ` · ${n} title${n === 1 ? '' : 's'}`;
+
+	// Check now: read the watchlists, wait for the answer, and say what each had
+	async function checkNow() {
+		busy = 'sync';
+		error = message = '';
+		try {
+			const start = await post<{ job_id: string | null }>('/watchlist/sync');
+			if (!start.job_id) throw new Error('A read is already running: try again in a moment');
+			const until = Date.now() + 120_000;
+			let job: S['JobOut'] | null = null;
+			while (Date.now() < until) {
+				await new Promise((r) => setTimeout(r, 1000));
+				job = await get<S['JobOut']>(`/jobs/${start.job_id}`);
+				if (job.status === 'succeeded' || job.status === 'failed') break;
+			}
+			if (!job || job.status === 'failed') throw new Error(job?.error ?? 'The read took too long; try again');
+			const reads = ((job.result ?? {}) as { watchlists?: { name: string; source: string; titles?: number; new?: number; error?: string }[] }).watchlists ?? [];
+			message = reads.length
+				? reads
+						.map((r) =>
+							r.error
+								? `${r.name}'s ${r.source} watchlist: ${r.error}`
+								: r.titles === 0
+									? `${r.name}'s ${r.source} watchlist is empty`
+									: `${r.name}'s ${r.source} watchlist: ${r.titles} title${r.titles === 1 ? '' : 's'}, ${r.new ? `${r.new} new` : 'nothing new'}`
+						)
+						.join(' · ')
+				: 'No watchlist is followed (or all are paused).';
+			await load();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = '';
+		}
+	}
+
 	const waiting = $derived(items.filter((i) => i.state === 'waiting'));
 	const recent = $derived(items.filter((i) => i.state !== 'waiting').slice(0, 8));
 </script>
@@ -131,7 +169,7 @@
 				<strong>{a.username}</strong>
 				{#if !a.enabled}<span class="badge">Paused</span>{/if}
 				<div class="muted small">
-					{#if a.last_error}<span class="warn-text">{a.last_error}</span>{:else if a.last_sync_at}Read {ago(a.last_sync_at)}{:else}Not read yet{/if}
+					{#if a.last_error}<span class="warn-text">{a.last_error}</span>{:else if a.last_sync_at}Read {ago(a.last_sync_at)}{countText(a.last_count)}{:else}Not read yet{/if}
 				</div>
 			</div>
 			<div class="row">
@@ -163,8 +201,8 @@
 			{signingIn ? 'Waiting for Plex… (approve Fetchbox in the tab that opened)' : accounts.length ? 'Sign in another Plex account' : 'Sign in with Plex'}
 		</button>
 		{#if signingIn}<button class="link" onclick={() => (signingIn = false)}>Cancel</button>{/if}
-		{#if accounts.length}
-			<button onclick={() => act('sync', () => post('/watchlist/sync'), 'Reading the watchlists now.')} disabled={!!busy}>Check now</button>
+		{#if following}
+			<button onclick={checkNow} disabled={!!busy}>{busy === 'sync' ? 'Checking…' : 'Check now'}</button>
 		{/if}
 	</div>
 
@@ -180,7 +218,7 @@
 				<strong>{u.username}</strong> <span class="muted small">on Trakt</span>
 				{#if !u.enabled}<span class="badge">Paused</span>{/if}
 				<div class="muted small">
-					{#if u.last_error}<span class="warn-text">{u.last_error}</span>{:else if u.last_sync_at}Read {ago(u.last_sync_at)}{:else}Not read yet{/if}
+					{#if u.last_error}<span class="warn-text">{u.last_error}</span>{:else if u.last_sync_at}Read {ago(u.last_sync_at)}{countText(u.last_count)}{:else}Not read yet{/if}
 				</div>
 			</div>
 			<div class="row">

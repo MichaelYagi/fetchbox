@@ -11,6 +11,18 @@
       "title": "Id",
       "type": "string"
      },
+     "last_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Titles on it at the last read",
+      "title": "Last Count"
+     },
      "last_error": {
       "anyOf": [
        {
@@ -10348,6 +10360,17 @@
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "last_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Count"
      },
      "last_error": {
       "anyOf": [
