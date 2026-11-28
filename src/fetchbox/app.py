@@ -97,6 +97,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     sources_router.definitions_router,
     releases_router.router,
     releases_router.grabs_router,
+    releases_router.rules_router,
     downloads_router.router,
     storage_router.router,
     library_router.router,
@@ -332,6 +333,7 @@ def create_app(
             app.state.plugin_titles, sources=sources, grabs=grabs, library=library
         )
         app.state.plugin_pipeline = pipeline
+        pipeline.rules = lambda: config.current.rules
         library.plugin_import = pipeline.import_download
         autosearch.plugin_rss = pipeline.rss
 

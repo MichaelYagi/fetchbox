@@ -9,6 +9,7 @@ Movies, TV and music keep their own pipeline; this one runs only for plugin kind
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -23,6 +24,8 @@ from fetchbox.modules.library.service import ImportProblem
 from fetchbox.modules.media.models import PluginItem, Title, WantedItem
 from fetchbox.modules.releases.decision import Decision, title_key
 from fetchbox.modules.releases.parser import parse_release
+from fetchbox.modules.releases.rules import compile_rules
+from fetchbox.modules.system.config import RulesConfig
 from fetchbox.plugin.titles import LOOKUP_SECONDS, PluginTitles
 from fetchbox.providers.indexers import ReleaseCandidate, SearchQuery
 from fetchbox_plugin import File, Group, Item, MediaKind, TitleDetails
@@ -42,6 +45,8 @@ class Pick:
 
 class PluginPipeline:
     def __init__(self, titles: PluginTitles, *, sources: Any, grabs: Any, library: Any) -> None:
+        # Settings > Download rules (set by the app): a type's formats and release names
+        self.rules: Callable[[], RulesConfig] | None = None
         self.titles = titles
         self.sources = sources
         self.grabs = grabs
@@ -61,13 +66,18 @@ class PluginPipeline:
                 ).all()
             ]
 
-    @staticmethod
-    def qualities(title: Title, kind: MediaKind) -> tuple[list[str], str]:
+    def qualities(self, title: Title, kind: MediaKind) -> tuple[list[str], str]:
         """The title's accepted qualities (best first) and its cutoff: as chosen on its page,
-        or every quality of the kind with the best as the cutoff."""
+        else the type's in Download rules, else every quality of the kind (the best enough)."""
         names = list(kind.qualities.names)
-        chosen = [q for q in (title.meta or {}).get("qualities") or [] if q in names] or names
-        cutoff = str((title.meta or {}).get("cutoff") or "")
+        defaults = self.rules().of(title.kind) if self.rules else None
+        meta = title.meta or {}
+        chosen = (
+            [q for q in meta.get("qualities") or [] if q in names]
+            or [q for q in (defaults.qualities if defaults else []) if q in names]
+            or names
+        )
+        cutoff = str(meta.get("cutoff") or (defaults.cutoff if defaults else "") or "")
         return chosen, cutoff if cutoff in chosen else chosen[0]
 
     async def current(self, wanted_ids: list[str]) -> dict[str, str]:
@@ -241,9 +251,13 @@ class PluginPipeline:
         blocked |= {e.info_hash for e in entries if e.info_hash}
         want_key = title_key(details.name)
         names = list(kind.qualities.names)
+        # Download rules: Never / Must include skip a release; Prefer ranks it
+        rules = compile_rules(self.rules(), title.kind) if self.rules else None
         picks = []
         for c in found:
             if c.title.lower() in blocked or (c.info_hash and c.info_hash in blocked):
+                continue
+            if rules and (rules.never_hit(c.title) or rules.must_miss(c.title)):
                 continue
             try:
                 parsed = kind.parse(c.title)
@@ -272,7 +286,11 @@ class PluginPipeline:
             if not covered:
                 continue
             picks.append(Pick(c, quality or "Unknown", rank, covered))
-        picks.sort(key=lambda p: (p.rank, -len(p.items), -(p.candidate.seeders or 0)))
+        bonus = rules.bonus if rules else (lambda _t: 0)
+        picks.sort(
+            key=lambda p: (p.rank, -bonus(p.candidate.title), -len(p.items),
+                           -(p.candidate.seeders or 0))
+        )  # fmt: skip
         return picks
 
     # ---- import ----------------------------------------------------------------------------

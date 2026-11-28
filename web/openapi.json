@@ -745,23 +745,27 @@
    "ArtistIn": {
     "properties": {
      "album_kinds": {
-      "default": [
-       "album"
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "album",
+          "ep",
+          "single",
+          "live",
+          "compilation",
+          "other"
+         ],
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
       ],
-      "description": "Which kinds are wanted (studio albums by default)",
-      "items": {
-       "enum": [
-        "album",
-        "ep",
-        "single",
-        "live",
-        "compilation",
-        "other"
-       ],
-       "type": "string"
-      },
-      "title": "Album Kinds",
-      "type": "array"
+      "description": "Which kinds are wanted; empty: the Download rules' (studio albums at first)",
+      "title": "Album Kinds"
      },
      "folder": {
       "anyOf": [
@@ -796,14 +800,28 @@
       "type": "string"
      },
      "profile_id": {
-      "title": "Profile Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Empty: the default quality in Settings > Download rules",
+      "title": "Profile Id"
      },
      "search": {
-      "default": false,
-      "description": "Search for wanted albums now",
-      "title": "Search",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Search for wanted albums now; empty: the Download rules'",
+      "title": "Search"
      },
      "title_folder": {
       "anyOf": [
@@ -820,8 +838,7 @@
      }
     },
     "required": [
-     "mbid",
-     "profile_id"
+     "mbid"
     ],
     "title": "ArtistIn",
     "type": "object"
@@ -4764,6 +4781,124 @@
     "title": "KindOut",
     "type": "object"
    },
+   "KindRules": {
+    "description": "Download rules for one media type (Movies, TV, Music, or a plugin's).",
+    "properties": {
+     "album_kinds": {
+      "default": [
+       "album"
+      ],
+      "description": "Music: which kinds of release are wanted",
+      "items": {
+       "type": "string"
+      },
+      "title": "Album Kinds",
+      "type": "array"
+     },
+     "cutoff": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Plugin types: good enough at",
+      "title": "Cutoff"
+     },
+     "default_profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The quality profile new titles get; empty: the first one",
+      "title": "Default Profile Id"
+     },
+     "minimum_availability": {
+      "default": "released",
+      "description": "Movies: when to start searching",
+      "enum": [
+       "announced",
+       "in_cinemas",
+       "released"
+      ],
+      "title": "Minimum Availability",
+      "type": "string"
+     },
+     "must": {
+      "default": [],
+      "description": "When set, a release's name must contain at least one of these",
+      "items": {
+       "type": "string"
+      },
+      "title": "Must",
+      "type": "array"
+     },
+     "never": {
+      "default": [],
+      "description": "Releases whose names contain any of these are never taken",
+      "items": {
+       "type": "string"
+      },
+      "title": "Never",
+      "type": "array"
+     },
+     "patterns": {
+      "default": [],
+      "description": "Advanced: regular expressions",
+      "items": {
+       "$ref": "#/components/schemas/PatternRule"
+      },
+      "title": "Patterns",
+      "type": "array"
+     },
+     "prefer": {
+      "default": [],
+      "description": "Each of these in a release's name ranks it higher",
+      "items": {
+       "type": "string"
+      },
+      "title": "Prefer",
+      "type": "array"
+     },
+     "qualities": {
+      "default": [],
+      "description": "Plugin types: accepted formats",
+      "items": {
+       "type": "string"
+      },
+      "title": "Qualities",
+      "type": "array"
+     },
+     "search_on_add": {
+      "default": true,
+      "description": "Search for a new title straight away",
+      "title": "Search On Add",
+      "type": "boolean"
+     },
+     "series_mode": {
+      "default": "all",
+      "description": "TV: which episodes of a new show",
+      "enum": [
+       "all",
+       "future",
+       "missing",
+       "first_season",
+       "latest_season",
+       "none"
+      ],
+      "title": "Series Mode",
+      "type": "string"
+     }
+    },
+    "title": "KindRules",
+    "type": "object"
+   },
    "Library": {
     "properties": {
      "id": {
@@ -5069,6 +5204,15 @@
      "plural": {
       "title": "Plural",
       "type": "string"
+     },
+     "qualities": {
+      "default": [],
+      "description": "Its formats, best first",
+      "items": {
+       "type": "string"
+      },
+      "title": "Qualities",
+      "type": "array"
      }
     },
     "required": [
@@ -6337,6 +6481,43 @@
      "pattern"
     ],
     "title": "PatternCondition",
+    "type": "object"
+   },
+   "PatternRule": {
+    "description": "An advanced release-name rule: a regular expression and what it's worth.",
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "pattern": {
+      "description": "A regular expression",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Pattern",
+      "type": "string"
+     },
+     "score": {
+      "default": 10,
+      "description": "Added when it matches",
+      "maximum": 1000.0,
+      "minimum": -1000.0,
+      "title": "Score",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pattern"
+    ],
+    "title": "PatternRule",
     "type": "object"
    },
    "PermissionOut": {
@@ -7975,6 +8156,173 @@
     "title": "Revision",
     "type": "object"
    },
+   "RulesConfig": {
+    "description": "Settings > Download rules: one place for what gets downloaded, per media type.",
+    "properties": {
+     "kinds": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/KindRules"
+      },
+      "default": {},
+      "description": "A plugin's media types",
+      "title": "Kinds",
+      "type": "object"
+     },
+     "movie": {
+      "$ref": "#/components/schemas/KindRules",
+      "default": {
+       "album_kinds": [
+        "album"
+       ],
+       "minimum_availability": "released",
+       "must": [],
+       "never": [],
+       "patterns": [],
+       "prefer": [],
+       "qualities": [],
+       "search_on_add": true,
+       "series_mode": "all"
+      }
+     },
+     "music": {
+      "$ref": "#/components/schemas/KindRules",
+      "default": {
+       "album_kinds": [
+        "album"
+       ],
+       "minimum_availability": "released",
+       "must": [],
+       "never": [],
+       "patterns": [],
+       "prefer": [],
+       "qualities": [],
+       "search_on_add": false,
+       "series_mode": "all"
+      }
+     },
+     "never": {
+      "default": [],
+      "description": "Everything: releases whose names contain any of these are never taken, for every media type (no exceptions)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Never",
+      "type": "array"
+     },
+     "prefer_protocol": {
+      "default": "either",
+      "description": "Between equally good releases, which to take",
+      "enum": [
+       "either",
+       "torrent",
+       "usenet"
+      ],
+      "title": "Prefer Protocol",
+      "type": "string"
+     },
+     "series": {
+      "$ref": "#/components/schemas/KindRules",
+      "default": {
+       "album_kinds": [
+        "album"
+       ],
+       "minimum_availability": "released",
+       "must": [],
+       "never": [],
+       "patterns": [],
+       "prefer": [],
+       "qualities": [],
+       "search_on_add": true,
+       "series_mode": "all"
+      }
+     }
+    },
+    "title": "RulesConfig",
+    "type": "object"
+   },
+   "RulesPreviewIn": {
+    "properties": {
+     "kind": {
+      "description": "movie, series, music, or a plugin's",
+      "maxLength": 10,
+      "minLength": 2,
+      "title": "Kind",
+      "type": "string"
+     },
+     "rules": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RulesConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Rules to try (unsaved); empty: the saved ones"
+     },
+     "titles": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Release names to try; empty: recent ones",
+      "title": "Titles"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "RulesPreviewIn",
+    "type": "object"
+   },
+   "RulesPreviewRow": {
+    "properties": {
+     "bonus": {
+      "description": "What Prefer words and patterns add to its rank",
+      "title": "Bonus",
+      "type": "integer"
+     },
+     "matched": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Matched",
+      "type": "array"
+     },
+     "rejected": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the rules would never take it",
+      "title": "Rejected"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "rejected",
+     "bonus",
+     "matched"
+    ],
+    "title": "RulesPreviewRow",
+    "type": "object"
+   },
    "SampleOut": {
     "properties": {
      "label": {
@@ -9332,29 +9680,41 @@
       "type": "string"
      },
      "minimum_availability": {
-      "default": "released",
-      "description": "Movies: start searching once it is announced, in cinemas, or released (digital or physical)",
-      "enum": [
-       "announced",
-       "in_cinemas",
-       "released"
+      "anyOf": [
+       {
+        "enum": [
+         "announced",
+         "in_cinemas",
+         "released"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
       ],
-      "title": "Minimum Availability",
-      "type": "string"
+      "description": "Movies: start searching once it is announced, in cinemas, or released (digital or physical); empty: the Download rules' default",
+      "title": "Minimum Availability"
      },
      "monitor_mode": {
-      "default": "all",
-      "description": "Series: all, future, missing, first_season, latest_season or none",
-      "enum": [
-       "all",
-       "future",
-       "missing",
-       "first_season",
-       "latest_season",
-       "none"
+      "anyOf": [
+       {
+        "enum": [
+         "all",
+         "future",
+         "missing",
+         "first_season",
+         "latest_season",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
       ],
-      "title": "Monitor Mode",
-      "type": "string"
+      "description": "Series: all, future, missing, first_season, latest_season or none; empty: the Download rules' default",
+      "title": "Monitor Mode"
      },
      "monitored": {
       "default": true,
@@ -9363,14 +9723,28 @@
       "type": "boolean"
      },
      "profile_id": {
-      "title": "Profile Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Empty: the default quality in Settings > Download rules",
+      "title": "Profile Id"
      },
      "search": {
-      "default": true,
-      "description": "Search for it now; otherwise at the regular missing-search interval",
-      "title": "Search",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Search for it now; otherwise at the regular missing-search interval. Empty: the Download rules' default",
+      "title": "Search"
      },
      "title_folder": {
       "anyOf": [
@@ -9392,8 +9766,7 @@
      }
     },
     "required": [
-     "tmdb_id",
-     "profile_id"
+     "tmdb_id"
     ],
     "title": "TitleIn",
     "type": "object"
@@ -14715,6 +15088,63 @@
     "summary": "Test Client",
     "tags": [
      "downloads"
+    ]
+   }
+  },
+  "/api/v1/download-rules/preview": {
+   "post": {
+    "description": "What some Download rules (saved, or a draft) make of release names: recent ones of\nthat media type, or the ones given.",
+    "operationId": "preview_rules_api_v1_download_rules_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RulesPreviewIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RulesPreviewRow"
+         },
+         "title": "Response Preview Rules Api V1 Download Rules Preview Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Preview Rules",
+    "tags": [
+     "releases"
     ]
    }
   },

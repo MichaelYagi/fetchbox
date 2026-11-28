@@ -92,6 +92,91 @@ class UpdatesConfig(BaseModel):
     )
 
 
+class PatternRule(BaseModel):
+    """An advanced release-name rule: a regular expression and what it's worth."""
+
+    pattern: str = Field(min_length=1, max_length=500, description="A regular expression")
+    score: int = Field(default=10, ge=-1000, le=1000, description="Added when it matches")
+    name: str | None = Field(default=None, max_length=100)
+
+    @field_validator("pattern")
+    @classmethod
+    def _compiles(cls, v: str) -> str:
+        import re
+
+        try:
+            re.compile(v, re.IGNORECASE)
+        except re.error as exc:
+            raise ValueError(f"not a valid pattern: {exc}") from None
+        return v
+
+
+class KindRules(BaseModel):
+    """Download rules for one media type (Movies, TV, Music, or a plugin's)."""
+
+    default_profile_id: str | None = Field(
+        default=None, description="The quality profile new titles get; empty: the first one"
+    )
+    never: list[str] = Field(
+        default=[], description="Releases whose names contain any of these are never taken"
+    )
+    must: list[str] = Field(
+        default=[], description="When set, a release's name must contain at least one of these"
+    )
+    prefer: list[str] = Field(
+        default=[], description="Each of these in a release's name ranks it higher"
+    )
+    patterns: list[PatternRule] = Field(default=[], description="Advanced: regular expressions")
+    # when adding
+    series_mode: Literal["all", "future", "missing", "first_season", "latest_season", "none"] = (
+        Field(default="all", description="TV: which episodes of a new show")
+    )
+    minimum_availability: Literal["announced", "in_cinemas", "released"] = Field(
+        default="released", description="Movies: when to start searching"
+    )
+    album_kinds: list[str] = Field(
+        default=["album"], description="Music: which kinds of release are wanted"
+    )
+    search_on_add: bool = Field(default=True, description="Search for a new title straight away")
+    # a plugin's type (Comics): the formats a new title takes, best first, and when it's
+    # good enough (empty: every format the plugin has; the best)
+    qualities: list[str] = Field(default=[], description="Plugin types: accepted formats")
+    cutoff: str | None = Field(default=None, description="Plugin types: good enough at")
+
+    @field_validator("never", "must", "prefer")
+    @classmethod
+    def _words(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(w.strip() for w in v if w and w.strip()))
+
+
+class RulesConfig(BaseModel):
+    """Settings > Download rules: one place for what gets downloaded, per media type."""
+
+    never: list[str] = Field(
+        default=[],
+        description="Everything: releases whose names contain any of these are never taken, "
+        "for every media type (no exceptions)",
+    )
+    prefer_protocol: Literal["either", "torrent", "usenet"] = Field(
+        default="either", description="Between equally good releases, which to take"
+    )
+    movie: KindRules = KindRules()
+    series: KindRules = KindRules()
+    music: KindRules = KindRules(search_on_add=False)  # (as adding an artist always was)
+    kinds: dict[str, KindRules] = Field(default={}, description="A plugin's media types")
+
+    @field_validator("never")
+    @classmethod
+    def _words(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(w.strip() for w in v if w and w.strip()))
+
+    def of(self, kind: str) -> KindRules:
+        if kind in ("movie", "series", "music"):
+            rules: KindRules = getattr(self, kind)
+            return rules
+        return self.kinds.get(kind) or KindRules()
+
+
 class WatchlistConfig(BaseModel):
     """Plex watchlists (Settings > Connections): how a watchlisted title is added."""
 
@@ -188,6 +273,7 @@ class SystemConfig(BaseModel):
     music: MusicConfig = MusicConfig()
     setup: SetupConfig = SetupConfig()
     watchlist: WatchlistConfig = WatchlistConfig()
+    rules: RulesConfig = RulesConfig()
 
 
 SECRETS: tuple[tuple[str, str], ...] = (

@@ -33,6 +33,11 @@ What it does:
 - **Torrents and Usenet:** the built-in engine, or your own qBittorrent, Transmission or
   Deluge; and Usenet through SABnzbd or NZBGet. Indexers come from Prowlarr (torrent and
   Usenet alike), a Torznab feed or a Newznab indexer.
+- **Download rules, in one place:** Settings → Download rules has a tab per media type
+  (Movies, TV, Music, and a plugin's, like Comics) and one for everything: the default
+  quality and its sizes, words in release names to prefer, require or never take (plus
+  advanced patterns), and what a new title gets. A live preview shows what the rules make
+  of real release names.
 - **Upgrades and repairs:** a better copy replaces the one you have, up to the quality you
   set. *Redownload* swaps a bad copy for another release, *Delete* removes a file, and the
   daily library check reports files that went missing from disk.

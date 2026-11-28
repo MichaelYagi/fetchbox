@@ -64,6 +64,11 @@ RejectionCode = Literal[
 _CLIENTS = {"usenet": "Usenet client (SABnzbd or NZBGet)", "torrent": "torrent client"}
 
 
+def _protocol_rank(c: ReleaseCandidate, ctx: DecisionContext) -> int:
+    """0 for the preferred protocol (or no preference), 1 otherwise."""
+    return 0 if ctx.prefer_protocol in ("either", c.protocol) else 1
+
+
 def _no_client(protocol: str) -> str:
     return f"a {protocol} release, and no {_CLIENTS[protocol]} is set up and running"
 
@@ -163,6 +168,10 @@ class DecisionContext:
     year_tolerance: int = 1
     # what the running download clients take: a Usenet release needs SABnzbd or NZBGet
     protocols: frozenset[str] = frozenset({"torrent", "usenet"})
+    # Download rules: between equally good releases, the preferred protocol; and (music)
+    # what Prefer words and patterns add to a release's rank
+    prefer_protocol: str = "either"
+    bonus: Callable[[str], int] | None = None
 
 
 # ---- outputs --------------------------------------------------------------------------------
@@ -384,6 +393,8 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
         -(tier_index if tier_index is not None else -1),
         # a name that states its format beats one guessed from its size
         mp.quality == "Unknown-Audio",
+        -(ctx.bonus(candidate.title) if ctx.bonus else 0),  # Prefer words and patterns
+        _protocol_rank(candidate, ctx),
         -(round(math.log10(seeders)) if seeders > 0 else -1),
         candidate.priority,
         abs(mb_per_min - preferred) if preferred is not None and mb_per_min is not None else 0,
@@ -530,6 +541,7 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         -(ev.tier_index if ev.tier_index is not None else -1),
         -parsed.revision.version,
         -ev.format_score.total,
+        _protocol_rank(candidate, ctx),
         -(round(math.log10(seeders)) if seeders > 0 else -1),
         candidate.priority,
         abs(mb_per_min - preferred) if preferred is not None and mb_per_min is not None else 0,

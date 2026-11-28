@@ -159,12 +159,25 @@
 		return n(c.files, k === 'music' ? 'track' : 'video file');
 	};
 
+	// Settings > Download rules: what a new title of each type gets (changeable per title)
+	type KindRules = { default_profile_id: string | null; series_mode: string; minimum_availability: string; album_kinds: string[]; search_on_add: boolean };
+	let rules = $state<Record<string, KindRules> | null>(null);
+	$effect(() => {
+		get<S['ConfigOut']>('/system/config')
+			.then((c) => (rules = c.config.rules as Record<string, KindRules>))
+			.catch(() => {});
+	});
+
 	function ask(p: NonNullable<typeof pending>) {
 		error = null;
-		// each time: only what's new, unless you choose otherwise
-		monitorMode = 'future';
+		// each time: the Download rules' defaults for its type, unless you change them here
+		const r = rules?.[p.kind];
+		monitorMode = r?.series_mode ?? 'all';
 		artistMode = 'future';
-		searchNow = true;
+		availability = r?.minimum_availability ?? 'released';
+		albumKinds = r?.album_kinds ? [...r.album_kinds] : ['album'];
+		searchNow = r?.search_on_add ?? p.kind !== 'music';
+		if (r?.default_profile_id && profiles.some((x) => x.id === r.default_profile_id)) profile = r.default_profile_id;
 		folder = defaultFolder(p.kind)?.path ?? '';
 		own = null;
 		ownPick = 'new';
@@ -473,6 +486,12 @@
 					</div>
 				{/if}
 
+				<details class="change">
+				<summary>
+					{profiles.find((x) => x.id === profile)?.name ?? ''}
+					{#if pending.kind === 'series'}· {MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
+					<span class="muted small">(from <a href="/settings/rules">Download rules</a>) · Change for this title</span>
+				</summary>
 				<label class="field">
 					Quality
 					<select bind:value={profile} required>
@@ -508,6 +527,7 @@
 						</select>
 					</label>
 				{/if}
+				</details>
 
 				<label class="field">
 					Library folder
@@ -878,5 +898,13 @@
 		line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	.change summary {
+		cursor: pointer;
+		margin-bottom: 0.5rem;
+	}
+	.change[open] {
+		display: grid;
+		gap: 0.75rem;
 	}
 </style>
