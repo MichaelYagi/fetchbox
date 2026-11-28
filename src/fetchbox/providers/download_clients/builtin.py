@@ -387,6 +387,12 @@ class BuiltinClient(DownloadClientProvider):
             details={"port": self.listen_port, "torrents": len(self._handles)},
         )
 
+    def guard(self) -> dict[str, Any]:
+        """The VPN guard: the interface torrents are bound to (None: any), its address now,
+        whether the kill switch is on, and why everything is paused, if it is."""
+        return {"interface": self.cfg.interface, "address": self._address,
+                "kill_switch": self.cfg.kill_switch, "paused": self.blocked}  # fmt: skip
+
     async def health(self) -> HealthStatus:
         res = await self.test()
         return HealthStatus(status="ok" if res.ok else "error", message=res.message)

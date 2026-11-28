@@ -305,6 +305,23 @@ class ClientOut(_Versioned):
     saves_to: str | None = Field(
         description="Where downloads go, as Fetchbox sees it; null: the client's own folder"
     )
+    guard: GuardOut | None = Field(
+        default=None, description="The built-in engine's VPN guard (null for other clients)"
+    )
+
+
+class GuardOut(BaseModel):
+    interface: str | None = Field(description="Torrents use only this network interface (a VPN)")
+    address: str | None = Field(description="Its address now; null: down")
+    kill_switch: bool
+    paused: str | None = Field(description="Why every torrent is paused (the kill switch)")
+
+
+class IpCheckOut(BaseModel):
+    interface: str
+    through_vpn: str | None = Field(description="The public address peers see")
+    usual: str | None = Field(description="This computer's public address otherwise")
+    protected: bool = Field(description="The two differ: the VPN carries the torrents")
 
 
 class ClientPatch(BaseModel):
@@ -331,6 +348,7 @@ def _client_out(
         media_kinds=row.media_kinds or [],
         tags=row.tags or [],
         running=row.id in svc.clients,
+        guard=GuardOut(**g) if (g := svc.guard(row.id)) is not None else None,
         saves_to=svc.saves_to(row),
     )
     if response is not None:
@@ -443,3 +461,15 @@ async def patch_client(
 )
 async def test_client(client_id: str, request: Request) -> TestResult:
     return await _svc(request).test_client(client_id)
+
+
+@router.post(
+    "/download-clients/{client_id}/ip-check",
+    response_model=IpCheckOut,
+    dependencies=_write,
+    responses=pr(404, 409),
+)
+async def ip_check(client_id: str, request: Request) -> IpCheckOut:
+    """The built-in engine's VPN guard, checked: the public address its peers see beside
+    this computer's usual one. Asks an outside service (ipify), so only when called."""
+    return IpCheckOut(**await _svc(request).ip_check(client_id))
