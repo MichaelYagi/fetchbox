@@ -328,3 +328,23 @@ async def test_a_trakt_watchlist_is_followed_like_plexs(
     assert (await c.delete(f"/watchlist/trakt/{tom['id']}")).status_code == 204
     assert (await c.get("/watchlist/trakt")).json() == []
     assert len((await c.get("/titles")).json()["items"]) == 2  # what it added stays
+
+
+async def test_check_now_reads_the_watchlists(
+    c: httpx.AsyncClient, fakes: Fakes, plex: FakePlexTv, server: Running
+) -> None:
+    """Check now, as the button sends it: the watchlists are read (it failed with a 500:
+    the scheduler was looked for in the wrong place)."""
+    await standard_hd(c)
+    await _sign_in(c, plex)
+    plex.watchlists[TOKEN] = [_movie("m-dune", "Dune", 2021, tmdb=438631)]
+    r = await c.post("/watchlist/sync")
+    assert r.status_code == 202, r.text
+    job_id = r.json()["job_id"]
+    assert job_id
+
+    async def done() -> bool:
+        return bool((await c.get(f"/jobs/{job_id}")).json()["status"] == "succeeded")
+
+    await until(done, within=15)
+    assert [t["name"] for t in (await c.get("/titles")).json()["items"]] == ["Dune"]
