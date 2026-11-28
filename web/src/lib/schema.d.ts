@@ -750,6 +750,27 @@ export interface paths {
         patch: operations["patch_client_api_v1_download_clients__client_id__patch"];
         trace?: never;
     };
+    "/api/v1/download-clients/{client_id}/ip-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ip Check
+         * @description The built-in engine's VPN guard, checked: the public address its peers see beside
+         *     this computer's usual one. Asks an outside service (ipify), so only when called.
+         */
+        post: operations["ip_check_api_v1_download_clients__client_id__ip_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/download-clients/{client_id}/test": {
         parameters: {
             query?: never;
@@ -3731,6 +3752,8 @@ export interface components {
             enabled: boolean;
             /** Etag */
             readonly etag: string;
+            /** @description The built-in engine's VPN guard (null for other clients) */
+            guard?: components["schemas"]["GuardOut"] | null;
             /** Id */
             id: string;
             /** Kind */
@@ -4484,6 +4507,26 @@ export interface components {
             /** Wanted Item Ids */
             wanted_item_ids: string[];
         };
+        /** GuardOut */
+        GuardOut: {
+            /**
+             * Address
+             * @description Its address now; null: down
+             */
+            address: string | null;
+            /**
+             * Interface
+             * @description Torrents use only this network interface (a VPN)
+             */
+            interface: string | null;
+            /** Kill Switch */
+            kill_switch: boolean;
+            /**
+             * Paused
+             * @description Why every torrent is paused (the kill switch)
+             */
+            paused: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -4786,6 +4829,26 @@ export interface components {
              * @description The movie or episode searched
              */
             wanted_item_id: string | null;
+        };
+        /** IpCheckOut */
+        IpCheckOut: {
+            /** Interface */
+            interface: string;
+            /**
+             * Protected
+             * @description The two differ: the VPN carries the torrents
+             */
+            protected: boolean;
+            /**
+             * Through Vpn
+             * @description The public address peers see
+             */
+            through_vpn: string | null;
+            /**
+             * Usual
+             * @description This computer's public address otherwise
+             */
+            usual: string | null;
         };
         /** ItemOut */
         ItemOut: {
@@ -9685,6 +9748,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    ip_check_api_v1_download_clients__client_id__ip_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpCheckOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

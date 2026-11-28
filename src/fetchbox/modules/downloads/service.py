@@ -22,11 +22,12 @@ import contextlib
 import os
 import re
 import shutil
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
+import httpx
 import structlog
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import case, exists, or_, select, update
@@ -64,6 +65,7 @@ log = structlog.get_logger(__name__)
 ADD_JOB = "downloads.add"
 ADD_ATTEMPTS = 3
 POLL_INTERVAL = 2.0
+IP_ECHO = "https://api.ipify.org?format=json"  # the IP check (only when asked)
 SWEEP_EVERY = 15  # polls between sweeps when nothing wakes us
 INCOMPLETE = ".incomplete"  # downloads in progress, inside each library folder
 
@@ -288,6 +290,8 @@ class DownloadsService:
         self._lock = asyncio.Lock()  # one poll/schedule pass at a time
         self._progress_pct: dict[str, int] = {}
         self.poll_interval = POLL_INTERVAL
+        # (tests: a transport per source address, for the IP check)
+        self.ip_transport: Callable[[str | None], httpx.AsyncBaseTransport] | None = None
         self.provider_kwargs: dict[str, Any] = {}  # tests inject a mock transport
 
     # ---- lifecycle ----------------------------------------------------------------------------
@@ -1419,17 +1423,57 @@ class DownloadsService:
         rows = [r for r in await self.client_rows() if r.enabled]
         if not any(r.kind != "direct" for r in rows):
             return HealthStatus(status="error", message="No torrent client is enabled")
-        problems = []
+        problems, paused = [], None
         for r in rows:
             c = self.clients.get(r.id)
+            if isinstance(c, BuiltinClient) and c.blocked:
+                paused = c.blocked  # the VPN guard at work: a warning, not a failure
+                continue
             res = await c.test() if c else TestResult(ok=False, message="not running")
             if not res.ok:
                 problems.append(f"{r.name}: {res.message}")
         if problems:
             return HealthStatus(status="error", message="; ".join(problems))
+        if paused:
+            return HealthStatus(status="warning", message=paused)
         builtin = next((c for c in self.clients.values() if isinstance(c, BuiltinClient)), None)
         msg = f"listening on port {builtin.listen_port}" if builtin else f"{len(rows)} client(s)"
+        if builtin and (g := builtin.guard())["interface"]:
+            msg += f", only through {g['interface']} ({g['address']})"
         return HealthStatus(status="ok", message=msg)
+
+    def guard(self, client_id: str) -> dict[str, Any] | None:
+        """The built-in engine's VPN guard (None for other clients, or when it isn't running)."""
+        c = self.clients.get(client_id)
+        return c.guard() if isinstance(c, BuiltinClient) else None
+
+    async def ip_check(self, client_id: str) -> dict[str, Any]:
+        """The public address the engine's peers see (through its interface), beside this
+        computer's usual one: different means the VPN carries the torrents. Asks an outside
+        service (ipify), so only when asked."""
+        g = self.guard(client_id)
+        if g is None:
+            raise ConflictError("only the built-in engine has a VPN guard")
+        if not g["interface"]:
+            raise ConflictError("the engine isn't limited to a network interface: choose one first")
+        if not g["address"]:
+            raise ConflictError(f"{g['interface']} is down or has no address")
+
+        async def ask(local: str | None) -> str | None:
+            transport = (
+                self.ip_transport(local) if self.ip_transport
+                else httpx.AsyncHTTPTransport(local_address=local)
+            )  # fmt: skip
+            try:
+                async with httpx.AsyncClient(transport=transport, timeout=15.0) as h:
+                    r = await h.get(IP_ECHO)
+                    return str(r.json()["ip"]) if r.status_code == 200 else None
+            except (httpx.HTTPError, ValueError, KeyError):
+                return None
+
+        through, usual = await ask(g["address"]), await ask(None)
+        return {"interface": g["interface"], "through_vpn": through, "usual": usual,
+                "protected": bool(through and usual and through != usual)}  # fmt: skip
 
     async def _emit(
         self, type_: str, d: Download, *, actor: Actor | None = None, **data: Any

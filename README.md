@@ -27,6 +27,9 @@ What it does:
   it's added and downloaded. Fetchbox uses the token your Plex server was added with, or
   Plex's own sign-in for anyone else in the household; optionally it asks you first.
   Public **Trakt** watchlists work the same way, for Jellyfin and Emby households too.
+- **VPN guard:** the built-in engine can be limited to your VPN's connection. If the VPN
+  drops, a kill switch pauses every torrent until it's back, and the health page says so;
+  *Check* shows the address peers see next to your usual one.
 - **Torrents and Usenet:** the built-in engine, or your own qBittorrent, Transmission or
   Deluge; and Usenet through SABnzbd or NZBGet. Indexers come from Prowlarr (torrent and
   Usenet alike), a Torznab feed or a Newznab indexer.

@@ -142,6 +142,19 @@
 	const torrentClients = $derived(clients.filter((c) => c.kind !== 'direct'));
 	const directClients = $derived(clients.filter((c) => c.kind === 'direct'));
 	const isUsenet = (c: S['ClientOut']) => c.kind === 'sabnzbd' || c.kind === 'nzbget';
+	// The VPN guard's IP check: asked only on Check (it uses an outside service, ipify)
+	let ipChecks = $state<Record<string, S['IpCheckOut']>>({});
+	async function checkIp(c: S['ClientOut']) {
+		busy = `ip-${c.id}`;
+		error = '';
+		try {
+			ipChecks = { ...ipChecks, [c.id]: await post<S['IpCheckOut']>(`/download-clients/${c.id}/ip-check`) };
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = '';
+		}
+	}
 	const inUse = $derived(torrentClients.find((c) => !isUsenet(c) && c.enabled && c.running)?.id);
 	const usenetInUse = $derived(torrentClients.find((c) => isUsenet(c) && c.enabled && c.running)?.id);
 
@@ -616,6 +629,24 @@
 									{#if c.kind === 'builtin'}Saves into each library folder{:else if c.saves_to}Saves to <Path path={c.saves_to} />{:else}Saves to {c.name}'s own download folder{/if}
 									· {isUsenet(c) ? 'removed from it once filed' : c.policy.seed ? 'keeps seeding after download' : 'stops when downloaded (no seeding)'}
 								</div>
+								{#if c.guard}
+									<div class="small guard">
+										{#if c.guard.paused}
+											<span class="badge warn">Paused</span> <span class="warn-text">{c.guard.paused}</span>
+										{:else if c.guard.interface}
+											🛡 Only through <strong>{c.guard.interface}</strong>{c.guard.address ? '' : ' (down)'}{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? 'Checking…' : 'Check'}</button>
+										{:else}
+											<span class="muted">Any connection: no VPN set (Edit to choose one)</span>
+										{/if}
+										{#if ipChecks[c.id]}
+											{@const k = ipChecks[c.id]}
+											<div class={k.protected ? 'okt' : 'errt'}>
+												{#if k.protected}✓ Peers see {k.through_vpn}, not your usual {k.usual}: the VPN carries the torrents{:else if !k.through_vpn}Couldn't reach the internet through {k.interface}: is the VPN connected?{:else}Peers see your usual address ({k.usual}): the VPN isn't carrying the torrents{/if}
+											</div>
+										{/if}
+									</div>
+								{/if}
 							</td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
@@ -988,5 +1019,11 @@
 	}
 	.danger-title {
 		color: var(--error);
+	}
+	.guard {
+		margin-top: 0.2rem;
+	}
+	.warn-text {
+		color: var(--warn, #d9a441);
 	}
 </style>

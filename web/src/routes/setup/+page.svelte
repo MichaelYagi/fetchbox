@@ -101,6 +101,24 @@
 
 	// 4. downloads: the built-in engine, or a client of your own
 	let own = $state(false);
+	// The built-in engine through a VPN only (optional): the connection to keep torrents on
+	let interfaces = $state<S['NetworkInterface'][]>([]);
+	let vpn = $state('');
+	$effect(() => {
+		if (step === 4 && !interfaces.length)
+			get<S['NetworkInterface'][]>('/system/network-interfaces')
+				.then((x) => ((interfaces = x), (vpn = x.find((n) => n.vpn && n.address)?.name ?? '')))
+				.catch(() => {});
+	});
+	const useBuiltin = () =>
+		run(async () => {
+			if (vpn) {
+				const b = (await get<S['ClientOut'][]>('/download-clients')).find((c) => c.kind === 'builtin');
+				if (b) await patch(`/download-clients/${b.id}`, { settings: { interface: vpn, kill_switch: true } });
+			}
+			saved = new Set([...saved, 4]);
+			go(step + 1);
+		});
 	let client = $state({ kind: 'qbittorrent', url: '', username: '', password: '', api_key: '' });
 	const CLIENT_NAMES: Record<string, string> = {
 		qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet'
@@ -228,7 +246,15 @@
 					<button onclick={() => go(step + 1)}>Continue</button>
 				</div>
 			{:else}
-				<div class="row"><button class="primary" onclick={() => ((saved = new Set([...saved, 4])), go(step + 1))}>Use the built-in engine</button></div>
+				<label class="field"
+					><span>Only download through my VPN (optional)</span>
+					<select bind:value={vpn}>
+						<option value="">No: any connection</option>
+						{#each interfaces as n (n.name)}<option value={n.name}>{n.name}{n.vpn ? ' (VPN)' : ''} — {n.address ?? 'down'}</option>{/each}
+					</select></label
+				>
+				{#if vpn}<p class="muted small">Torrents use only {vpn}. If it disconnects, every torrent pauses until it's back (the kill switch).</p>{/if}
+				<div class="row"><button class="primary" onclick={useBuiltin} disabled={busy}>Use the built-in engine</button></div>
 			{/if}
 		{:else if step === 5}
 			<h2>Media server</h2>

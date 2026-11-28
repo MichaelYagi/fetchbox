@@ -1438,6 +1438,17 @@
       "title": "Etag",
       "type": "string"
      },
+     "guard": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GuardOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The built-in engine's VPN guard (null for other clients)"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -3568,6 +3579,58 @@
     "title": "GrabOut",
     "type": "object"
    },
+   "GuardOut": {
+    "properties": {
+     "address": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its address now; null: down",
+      "title": "Address"
+     },
+     "interface": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Torrents use only this network interface (a VPN)",
+      "title": "Interface"
+     },
+     "kill_switch": {
+      "title": "Kill Switch",
+      "type": "boolean"
+     },
+     "paused": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why every torrent is paused (the kill switch)",
+      "title": "Paused"
+     }
+    },
+    "required": [
+     "interface",
+     "address",
+     "kill_switch",
+     "paused"
+    ],
+    "title": "GuardOut",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -4304,6 +4367,51 @@
      "failures"
     ],
     "title": "InteractiveOut",
+    "type": "object"
+   },
+   "IpCheckOut": {
+    "properties": {
+     "interface": {
+      "title": "Interface",
+      "type": "string"
+     },
+     "protected": {
+      "description": "The two differ: the VPN carries the torrents",
+      "title": "Protected",
+      "type": "boolean"
+     },
+     "through_vpn": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The public address peers see",
+      "title": "Through Vpn"
+     },
+     "usual": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "This computer's public address otherwise",
+      "title": "Usual"
+     }
+    },
+    "required": [
+     "interface",
+     "through_vpn",
+     "usual",
+     "protected"
+    ],
+    "title": "IpCheckOut",
     "type": "object"
    },
    "ItemOut": {
@@ -14465,6 +14573,82 @@
      }
     ],
     "summary": "Patch Client",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/download-clients/{client_id}/ip-check": {
+   "post": {
+    "description": "The built-in engine's VPN guard, checked: the public address its peers see beside\nthis computer's usual one. Asks an outside service (ipify), so only when called.",
+    "operationId": "ip_check_api_v1_download_clients__client_id__ip_check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "client_id",
+      "required": true,
+      "schema": {
+       "title": "Client Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IpCheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Ip Check",
     "tags": [
      "downloads"
     ]
