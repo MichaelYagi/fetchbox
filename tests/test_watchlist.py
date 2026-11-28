@@ -16,6 +16,7 @@ from sqlalchemy import select
 from fetchbox.modules.watchlist.models import PlexAccount
 from tests.conftest import Running
 from tests.pipeline import Fakes, standard_hd
+from tests.torrents import until
 
 TOKEN = "plex-token-abc"
 
@@ -85,6 +86,15 @@ async def _sign_in(c: httpx.AsyncClient, plex: FakePlexTv) -> dict[str, Any]:
     return account
 
 
+async def _logged(c: httpx.AsyncClient, text: str) -> None:
+    """Activity is written in the background: wait for the entry, don't race it."""
+
+    async def there() -> bool:
+        return text in str((await c.get("/activity")).json())
+
+    await until(there, within=10)
+
+
 async def _sync(c: httpx.AsyncClient, server: Running) -> dict[str, int]:
     out: dict[str, int] = await server.app.state.watchlist.sync()
     return out
@@ -136,8 +146,7 @@ async def test_watchlisted_titles_are_added_and_searched(
     assert items["Dune"]["state"] == "added" and items["Dune"]["title_id"] == dune["id"]
     assert items["Some Mystery"]["state"] == "skipped"
     assert "TMDB" in (items["Some Mystery"]["reason"] or "")
-    activity = str((await c.get("/activity")).json())
-    assert "michael's Plex watchlist" in activity
+    await _logged(c, "michael's Plex watchlist")
 
     # read again: nothing new; and a title removed in Fetchbox isn't added back
     assert (await _sync(c, server))["added"] == 0
@@ -306,7 +315,7 @@ async def test_a_trakt_watchlist_is_followed_like_plexs(
     items = {i["name"]: i for i in (await c.get("/watchlist/items")).json()}
     assert items["Dune"]["source"] == "trakt" and items["Dune"]["account"] == "tom"
     assert "Trakt doesn't say" in (items["No Ids Film"]["reason"] or "")
-    assert "tom's Trakt watchlist" in str((await c.get("/activity")).json())
+    await _logged(c, "tom's Trakt watchlist")
     assert (await _sync(c, server))["added"] == 0  # nothing new
 
     # a Client ID Trakt won't take: the user says so, and nothing else breaks
