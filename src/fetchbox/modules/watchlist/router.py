@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from fetchbox.core.errors import problem_responses as pr
+from fetchbox.core.state import State
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.watchlist.models import PlexAccount, TraktUser
 from fetchbox.modules.watchlist.service import SYNC_JOB, WatchlistService
@@ -193,7 +194,7 @@ async def dismiss(item_id: str, request: Request) -> Response:
 
 
 @router.post("/sync", status_code=202, dependencies=_write)
-async def sync_now(request: Request) -> dict[str, Any]:
+async def sync_now(state: State) -> dict[str, Any]:
     """Read the watchlists now (they're read every 10 minutes anyway)."""
-    job = await request.app.state.scheduler.run_now(SYNC_JOB)
+    job = await state.scheduler.run_now(SYNC_JOB)
     return {"job_id": job.id if job else None}
