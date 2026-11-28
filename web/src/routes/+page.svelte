@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import Badge from '#lib/Badge.svelte';
-	import { ApiError, get, type S, type Title } from '#lib/api.ts';
+	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
+	import { ApiError, get, type Download, type S, type Title } from '#lib/api.ts';
 
 	let titles = $state<Title[] | null>(null);
+	let downloads = $state<Download[]>([]);
+	let coming = $state<S['CalendarEntry'][]>([]);
 	let error = $state('');
 	let filter = $state('');
 	let show = $state<'all' | 'missing' | 'acquired' | 'active'>('all');
@@ -25,45 +27,104 @@
 		return present.length ? [['', 'All', titles?.length ?? 0] as const, ...present] : [];
 	});
 
+	// Sort and poster size: remembered on this device
+	type Sort = 'added' | 'name' | 'year';
+	type Size = 's' | 'm' | 'l';
+	const stored = (k: string, fallback: string) => {
+		try {
+			return localStorage.getItem(k) ?? fallback;
+		} catch {
+			return fallback;
+		}
+	};
+	let sort = $state<Sort>(stored('fb-library-sort', 'added') as Sort);
+	let size = $state<Size>(stored('fb-library-size', 'm') as Size);
+	$effect(() => {
+		try {
+			localStorage.setItem('fb-library-sort', sort);
+			localStorage.setItem('fb-library-size', size);
+		} catch {
+			// no storage: it just isn't remembered
+		}
+	});
+
 	async function load() {
 		try {
-			const page = await get<S['TitlePage']>('/titles', { limit: 500 });
-			titles = page.items;
+			const [p, d] = await Promise.all([
+				get<S['TitlePage']>('/titles', { limit: 500 }),
+				get<Download[]>('/downloads').catch(() => [] as Download[])
+			]);
+			titles = p.items;
+			downloads = d.filter((x) => x.status === 'queued' || x.status === 'downloading');
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
 	}
-
+	async function loadComing() {
+		const day = (d: Date) => d.toISOString().slice(0, 10);
+		const start = new Date();
+		const end = new Date(Date.now() + 7 * 86_400_000);
+		coming = await get<S['CalendarEntry'][]>('/calendar', { start: day(start), end: day(end) }).catch(() => []);
+	}
 	$effect(() => {
 		load();
-		const t = setInterval(load, 15_000);
+		loadComing();
+		const t = setInterval(load, 10_000);
 		return () => clearInterval(t);
 	});
 
-	function stateOf(t: Title): string {
-		if (t.kind === 'series') {
-			const e = t.episodes;
-			if (!e) return 'missing';
-			if (t.wanted.some((w) => !['missing', 'acquired'].includes(w.state))) return 'downloading';
-			return e.missing > 0 ? 'missing' : 'acquired';
-		}
-		if (t.kind === 'music') return t.albums && t.albums.missing > 0 ? 'missing' : 'acquired';
-		if (t.items) return t.items.missing > 0 ? 'missing' : 'acquired'; // a plugin's media kind
-		return t.wanted[0]?.state ?? 'missing';
-	}
+	// a title's download progress, while one is running or queued
+	const progress = $derived.by(() => {
+		const out = new Map<string, number>();
+		for (const d of downloads) if (d.title_id) out.set(d.title_id, Math.max(out.get(d.title_id) ?? 0, d.progress));
+		return out;
+	});
+	const stage = (t: Title) => stageOf(t, progress.has(t.id));
+
+	const inTab = (t: Title) => !tab || t.kind === tab;
+	const byName = (a: Title, b: Title) => (a.sort_name || a.name).localeCompare(b.sort_name || b.name);
 	const shown = $derived(
-		(titles ?? []).filter((t) => {
-			const s = stateOf(t);
-			if (filter && !`${t.name} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase()))
-				return false;
-			if (tab && t.kind !== tab) return false;
-			if (show === 'missing') return s === 'missing';
-			if (show === 'acquired') return s === 'acquired';
-			if (show === 'active') return !['missing', 'acquired'].includes(s);
-			return true;
-		})
+		(titles ?? [])
+			.filter((t) => {
+				const s = stage(t);
+				if (filter && !`${t.name} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
+				if (!inTab(t)) return false;
+				if (show === 'missing') return s === 'missing';
+				if (show === 'acquired') return s === 'acquired';
+				if (show === 'active') return s === 'downloading';
+				return true;
+			})
+			.sort((a, b) =>
+				sort === 'name' ? byName(a, b) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) || byName(a, b) : b.added_at.localeCompare(a.added_at)
+			)
 	);
+
+	// Shelves above the grid (when nothing is filtered): what's new, what's coming down,
+	// and what's coming out this week
+	const shelves = $derived(!filter && show === 'all');
+	const byId = $derived(new Map((titles ?? []).map((t) => [t.id, t])));
+	const recent = $derived(
+		[...(titles ?? [])]
+			.filter((t) => inTab(t) && Date.now() - Date.parse(t.added_at) < 30 * 86_400_000)
+			.sort((a, b) => b.added_at.localeCompare(a.added_at))
+			.slice(0, 14)
+	);
+	const active = $derived([...progress.keys()].map((id) => byId.get(id)).filter((t): t is Title => !!t && inTab(t)));
+	const upcoming = $derived.by(() => {
+		const seen = new Set<string>();
+		const out: { t: Title; when: string }[] = [];
+		for (const e of [...coming].sort((a, b) => a.date.localeCompare(b.date))) {
+			const t = byId.get(e.title_id);
+			if (!t || !inTab(t) || seen.has(t.id) || !e.monitored) continue;
+			seen.add(t.id);
+			const day = new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+			const what = e.season != null && e.episode != null ? `S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}` : e.album ?? e.release ?? '';
+			out.push({ t, when: [day, what].filter(Boolean).join(' · ') });
+		}
+		return out;
+	});
 	const KIND: Record<string, string> = $derived({ movie: 'Movie', series: 'TV', music: 'Music', ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
+	const sub = (t: Title) => [KIND[t.kind] ?? t.kind, t.year].filter(Boolean).join(' · ');
 </script>
 
 <main>
@@ -102,41 +163,56 @@
 				or <a href="/library/migrate">move from Radarr, Sonarr or Lidarr</a>.
 			</p>
 		</div>
-	{:else if shown.length === 0}
-		<p class="empty">No titles match.</p>
 	{:else}
-		<div class="grid">
-			{#each shown as t (t.id)}
-				<a class="tile" href="/title/{t.id}">
-					{#if t.poster_url}
-						<img src={t.poster_url} alt="" loading="lazy" />
-					{:else}
-						<div class="noposter">{t.name}</div>
-					{/if}
-					<div class="meta">
-						<div class="name" title={t.name}>{t.name}</div>
-						<div class="spread">
-							<span class="muted small">{[KIND[t.kind] ?? t.kind, t.year].filter(Boolean).join(' · ')}</span>
-							{#if t.kind === 'series' && t.episodes}
-								<span class="badge {t.episodes.missing ? 'warn' : 'ok'}" title="Episodes downloaded of monitored">
-									{t.episodes.acquired}/{t.episodes.monitored}
-								</span>
-							{:else if t.items}
-								<span class="badge {t.items.missing ? 'warn' : 'ok'}" title="Downloaded of wanted">
-									{t.items.acquired}/{t.items.monitored}
-								</span>
-							{:else if t.kind === 'music' && t.albums}
-								<span class="badge {t.albums.missing ? 'warn' : 'ok'}" title="Albums downloaded of wanted">
-									{t.albums.acquired}/{t.albums.monitored}
-								</span>
-							{:else}
-								<Badge state={stateOf(t)} />
-							{/if}
-						</div>
+		{#if shelves}
+			{#if active.length}
+				<section class="shelf">
+					<h2>Downloading now</h2>
+					<div class="row-scroll">
+						{#each active as t (t.id)}<div class="slot"><PosterCard title={t} progress={progress.get(t.id) ?? 0} caption="{Math.round((progress.get(t.id) ?? 0) * 100)}%" subtitle={sub(t)} /></div>{/each}
 					</div>
-				</a>
-			{/each}
+				</section>
+			{/if}
+			{#if upcoming.length}
+				<section class="shelf">
+					<h2>Coming up this week</h2>
+					<div class="row-scroll">
+						{#each upcoming as u (u.t.id)}<div class="slot"><PosterCard title={u.t} caption={u.when} subtitle={sub(u.t)} /></div>{/each}
+					</div>
+				</section>
+			{/if}
+			{#if recent.length}
+				<section class="shelf">
+					<h2>Recently added</h2>
+					<div class="row-scroll">
+						{#each recent as t (t.id)}<div class="slot"><PosterCard title={t} progress={progress.get(t.id) ?? null} subtitle={sub(t)} /></div>{/each}
+					</div>
+				</section>
+			{/if}
+		{/if}
+
+		<div class="spread grid-head">
+			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? 'All') : 'All titles'} <span class="muted small">{shown.length}</span></h2>
+			<div class="row">
+				<select bind:value={sort} aria-label="Sort">
+					<option value="added">Recently added</option>
+					<option value="name">Name</option>
+					<option value="year">Year</option>
+				</select>
+				<div class="sizes" role="group" aria-label="Poster size">
+					{#each [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] as [v, l] (v)}
+						<button class:active={size === v} aria-pressed={size === v} title="{l} posters" onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
+					{/each}
+				</div>
+			</div>
 		</div>
+		{#if shown.length === 0}
+			<p class="empty">No titles match.</p>
+		{:else}
+			<div class="grid size-{size}">
+				{#each shown as t (t.id)}<PosterCard title={t} progress={progress.get(t.id) ?? null} subtitle={sub(t)} />{/each}
+			</div>
+		{/if}
 	{/if}
 </main>
 
@@ -147,55 +223,67 @@
 		gap: 0.25rem;
 		margin-bottom: 0.75rem;
 	}
-	.tabs button.active {
+	.tabs button.active,
+	.sizes button.active {
 		background: var(--accent);
 		color: var(--accent-text);
 		border-color: var(--accent);
 	}
+	.tabs .n {
+		opacity: 0.65;
+		font-size: 0.85em;
+		margin-left: 0.15rem;
+	}
+	.shelf {
+		margin: 0.5rem 0 1.25rem;
+	}
+	.shelf h2,
+	.grid-head h2 {
+		font-size: 1.05rem;
+		margin: 0 0 0.6rem;
+	}
+	.row-scroll {
+		display: flex;
+		gap: 0.9rem;
+		overflow-x: auto;
+		padding-bottom: 0.4rem;
+		scroll-snap-type: x proximity;
+	}
+	.slot {
+		flex: 0 0 130px;
+		scroll-snap-align: start;
+		min-width: 0;
+	}
+	.grid-head {
+		margin-top: 0.5rem;
+	}
 	.grid {
 		display: grid;
+		gap: 1.1rem 1rem;
+		margin-top: 0.4rem;
+	}
+	.grid.size-s {
+		grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+	}
+	.grid.size-m {
 		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-		gap: 1rem;
-		margin-top: 1rem;
 	}
-	.tile {
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		overflow: hidden;
-		color: var(--text);
+	.grid.size-l {
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	}
+	.sizes {
 		display: flex;
-		flex-direction: column;
 	}
-	.tile:hover {
-		text-decoration: none;
-		border-color: var(--accent);
+	.sizes button {
+		border-radius: 0;
+		padding: 0.3rem 0.55rem;
+		margin-left: -1px;
 	}
-	img,
-	.noposter {
-		width: 100%;
-		aspect-ratio: 2 / 3;
-		object-fit: cover;
-		background: var(--surface-2);
-		display: block;
+	.sizes button:first-child {
+		border-radius: var(--radius) 0 0 var(--radius);
 	}
-	.noposter {
-		display: grid;
-		place-items: center;
-		padding: 1rem;
-		text-align: center;
-		color: var(--muted);
-	}
-	.meta {
-		padding: 0.5rem 0.6rem 0.6rem;
-		display: grid;
-		gap: 0.25rem;
-	}
-	.name {
-		font-weight: 600;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+	.sizes button:last-child {
+		border-radius: 0 var(--radius) var(--radius) 0;
 	}
 	/* the filter, status and Add stay on one line, phones too */
 	.tools {
@@ -213,10 +301,8 @@
 		.tools {
 			width: 100%;
 		}
-	}
-	.tabs .n {
-		opacity: 0.65;
-		font-size: 0.85em;
-		margin-left: 0.15rem;
+		.grid.size-l {
+			grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		}
 	}
 </style>

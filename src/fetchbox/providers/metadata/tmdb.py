@@ -86,6 +86,53 @@ def _release_dates(block: Any) -> dict[int, date]:
     return out
 
 
+PROFILE_URL = "https://image.tmdb.org/t/p/w185"
+
+
+def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
+    """Tagline, rating, certification, the first-billed cast, and the trailer."""
+    cast = []
+    for c in ((r.get("credits") or {}).get("cast") or [])[:12]:
+        if isinstance(c, dict) and c.get("name"):
+            photo = c.get("profile_path")
+            cast.append({"name": c["name"], "character": c.get("character") or None,
+                         "photo_url": f"{PROFILE_URL}{photo}" if photo else None})  # fmt: skip
+    trailer = None
+    videos = [v for v in (r.get("videos") or {}).get("results") or [] if isinstance(v, dict)]
+    for want in ("Trailer", "Teaser"):
+        hit = next((v for v in videos if v.get("site") == "YouTube" and v.get("type") == want
+                    and v.get("key")), None)  # fmt: skip
+        if hit:
+            trailer = f"https://www.youtube.com/watch?v={hit['key']}"
+            break
+    rating = r.get("vote_average")
+    return {
+        "tagline": (r.get("tagline") or "").strip() or None,
+        "rating": round(float(rating), 1) if isinstance(rating, int | float) and rating else None,
+        "certification": certification,
+        "cast": cast,
+        "trailer_url": trailer,
+    }
+
+
+def _movie_certification(block: Any) -> str | None:
+    """The US certification (PG-13, R…), else the first given anywhere."""
+    rows = (block or {}).get("results") or []
+    for country in sorted(rows, key=lambda c: c.get("iso_3166_1") != "US"):
+        for r in country.get("release_dates") or []:
+            if (r.get("certification") or "").strip():
+                return str(r["certification"]).strip()
+    return None
+
+
+def _tv_certification(block: Any) -> str | None:
+    rows = (block or {}).get("results") or []
+    for c in sorted(rows, key=lambda c: c.get("iso_3166_1") != "US"):
+        if (c.get("rating") or "").strip():
+            return str(c["rating"]).strip()
+    return None
+
+
 def _alt_titles(block: Any, *exclude: str | None) -> list[str]:
     """``alternative_titles`` is {"titles": [...]} for movies, {"results": [...]} for TV."""
     if not isinstance(block, dict):
@@ -216,7 +263,7 @@ class TmdbProvider(MetadataProvider):
     async def get_movie(self, ext_id: str) -> MovieDetail:
         r = await self._get(
             f"/movie/{int(ext_id)}",
-            append_to_response="alternative_titles,release_dates,images",
+            append_to_response="alternative_titles,release_dates,images,credits,videos",
             include_image_language=self._image_languages(),
         )
         dates = _release_dates(r.get("release_dates"))
@@ -233,13 +280,14 @@ class TmdbProvider(MetadataProvider):
             genres=[g["name"] for g in r.get("genres", []) if g.get("name")],
             alt_titles=_alt_titles(r.get("alternative_titles"), base.name, base.original_name),
             backdrop_urls=_backdrops(r.get("images")),
+            **_extras(r, _movie_certification(r.get("release_dates"))),
         )
 
     async def get_series(self, ext_id: str) -> SeriesDetail:
         tv_id = int(ext_id)
         r = await self._get(
             f"/tv/{tv_id}",
-            append_to_response="alternative_titles,external_ids,images",
+            append_to_response="alternative_titles,external_ids,images,credits,videos,content_ratings",
             include_image_language=self._image_languages(),
         )
         base = self._summary("series", r)
@@ -262,6 +310,7 @@ class TmdbProvider(MetadataProvider):
             alt_titles=_alt_titles(r.get("alternative_titles"), base.name, base.original_name),
             backdrop_urls=_backdrops(r.get("images")),
             seasons=list(seasons),
+            **_extras(r, _tv_certification(r.get("content_ratings"))),
         )
 
     async def _season(self, tv_id: int, number: int) -> SeasonDetail:
@@ -284,6 +333,7 @@ class TmdbProvider(MetadataProvider):
             air_date=_date(s.get("air_date")),
             episode_count=len(episodes),
             episodes=episodes,
+            poster_url=f"{IMAGE_URL}{s['poster_path']}" if s.get("poster_path") else None,
         )
 
     async def get_changes(self, kind: MediaKind, since: datetime) -> list[str]:

@@ -110,3 +110,46 @@ def test_registered() -> None:
     assert registry.get("metadata", "tmdb") is TmdbProvider
     schema = registry.settings_schema("metadata", "tmdb")
     assert schema["properties"]["api_key"]["format"] == "password"
+
+
+def test_title_page_extras_from_tmdb() -> None:
+    from fetchbox.providers.metadata.tmdb import _extras, _movie_certification, _tv_certification
+
+    r = {
+        "tagline": " Believe the unbelievable. ",
+        "vote_average": 8.234,
+        "credits": {"cast": [
+            {"name": "Keanu Reeves", "character": "Neo", "profile_path": "/k.jpg"},
+            {"name": "Nobody", "character": "", "profile_path": None}, {"character": "no name"},
+        ]},
+        "videos": {"results": [
+            {"site": "Vimeo", "type": "Trailer", "key": "v"},
+            {"site": "YouTube", "type": "Teaser", "key": "teaser"},
+            {"site": "YouTube", "type": "Trailer", "key": "trailer"},
+        ]},
+    }  # fmt: skip
+    out = _extras(r, "R")
+    assert out["tagline"] == "Believe the unbelievable." and out["rating"] == 8.2
+    assert out["certification"] == "R"
+    assert (
+        out["trailer_url"] == "https://www.youtube.com/watch?v=trailer"
+    )  # a trailer over a teaser
+    assert [c["name"] for c in out["cast"]] == ["Keanu Reeves", "Nobody"]
+    assert (
+        out["cast"][0]["photo_url"].endswith("/w185/k.jpg") and out["cast"][1]["photo_url"] is None
+    )
+    assert out["cast"][1]["character"] is None
+    # nothing given: nothing shown
+    assert _extras({}, None) == {"tagline": None, "rating": None, "certification": None,
+                                 "cast": [], "trailer_url": None}  # fmt: skip
+    # the US certification first, else any
+    rd = {"results": [{"iso_3166_1": "GB", "release_dates": [{"certification": "15"}]},
+                      {"iso_3166_1": "US", "release_dates": [{"certification": ""},
+                                                             {"certification": "R"}]}]}  # fmt: skip
+    assert _movie_certification(rd) == "R"
+    assert _movie_certification({"results": rd["results"][:1]}) == "15"
+    assert _movie_certification(None) is None
+    cr = {
+        "results": [{"iso_3166_1": "DE", "rating": "16"}, {"iso_3166_1": "US", "rating": "TV-MA"}]
+    }
+    assert _tv_certification(cr) == "TV-MA" and _tv_certification({}) is None

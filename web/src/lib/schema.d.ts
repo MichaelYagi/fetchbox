@@ -1696,6 +1696,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media-servers/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Link
+         * @description Where to watch a title: the first media server that has it (Plex), or null.
+         */
+        get: operations["media_link_api_v1_media_servers_link_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media-servers/{server_id}": {
         parameters: {
             query?: never;
@@ -3673,6 +3693,15 @@ export interface components {
             /** Title Id */
             title_id: string;
         };
+        /** CastMember */
+        CastMember: {
+            /** Character */
+            character?: string | null;
+            /** Name */
+            name: string;
+            /** Photo Url */
+            photo_url?: string | null;
+        };
         /** CheckReportOut */
         CheckReportOut: {
             /** Checked At */
@@ -4140,6 +4169,11 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "downloading" | "paused" | "completed" | "failed" | "removed";
+            /**
+             * Title Id
+             * @description The title it's for (in lists)
+             */
+            title_id?: string | null;
         };
         /** EditionIn */
         EditionIn: {
@@ -5207,6 +5241,16 @@ export interface components {
              */
             qualities: string[];
         };
+        /** MediaLinkOut */
+        MediaLinkOut: {
+            /** Server */
+            server: string;
+            /**
+             * Url
+             * @description Opens the title in the server's web app
+             */
+            url: string;
+        };
         /** MediaServerIn */
         MediaServerIn: {
             /**
@@ -5387,6 +5431,13 @@ export interface components {
              * @default []
              */
             backdrop_urls: string[];
+            /**
+             * Cast
+             * @default []
+             */
+            cast: components["schemas"]["CastMember"][];
+            /** Certification */
+            certification?: string | null;
             /** Digital Date */
             digital_date?: string | null;
             /**
@@ -5417,16 +5468,22 @@ export interface components {
             physical_date?: string | null;
             /** Poster Url */
             poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
             /** Release Date */
             release_date?: string | null;
             /** Runtime */
             runtime?: number | null;
             /** Status */
             status?: string | null;
+            /** Tagline */
+            tagline?: string | null;
             /** Theatrical Date */
             theatrical_date?: string | null;
             /** Tmdb Id */
             tmdb_id: number;
+            /** Trailer Url */
+            trailer_url?: string | null;
             /** Year */
             year?: number | null;
         };
@@ -6679,6 +6736,8 @@ export interface components {
             name?: string | null;
             /** Number */
             number: number;
+            /** Poster Url */
+            poster_url?: string | null;
         };
         /** SeasonFolderOut */
         SeasonFolderOut: {
@@ -6722,6 +6781,13 @@ export interface components {
              */
             backdrop_urls: string[];
             /**
+             * Cast
+             * @default []
+             */
+            cast: components["schemas"]["CastMember"][];
+            /** Certification */
+            certification?: string | null;
+            /**
              * Ended
              * @default false
              */
@@ -6752,6 +6818,8 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
             /** Runtime */
             runtime?: number | null;
             /**
@@ -6761,8 +6829,12 @@ export interface components {
             seasons: components["schemas"]["SeasonDetail"][];
             /** Status */
             status?: string | null;
+            /** Tagline */
+            tagline?: string | null;
             /** Tmdb Id */
             tmdb_id: number;
+            /** Trailer Url */
+            trailer_url?: string | null;
             /** Tvdb Id */
             tvdb_id?: number | null;
             /** Year */
@@ -12329,6 +12401,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    media_link_api_v1_media_servers_link_get: {
+        parameters: {
+            query: {
+                kind: string;
+                name: string;
+                year?: number | null;
+                tmdb_id?: number | null;
+                imdb_id?: string | null;
+                tvdb_id?: number | null;
+                mbid?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaLinkOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

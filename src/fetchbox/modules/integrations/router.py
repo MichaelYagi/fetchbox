@@ -103,6 +103,30 @@ async def list_servers(request: Request) -> list[MediaServerOut]:
     return [_out(svc, r) for r in await svc.all()]
 
 
+class MediaLinkOut(BaseModel):
+    server: str
+    url: str = Field(description="Opens the title in the server's web app")
+
+
+@router.get("/link", response_model=MediaLinkOut | None, dependencies=_read)
+async def media_link(
+    request: Request,
+    kind: str,
+    name: str,
+    year: int | None = None,
+    tmdb_id: int | None = None,
+    imdb_id: str | None = None,
+    tvdb_id: int | None = None,
+    mbid: str | None = None,
+) -> MediaLinkOut | None:
+    """Where to watch a title: the first media server that has it (Plex), or null."""
+    guids = [g for g in (
+        tmdb_id and f"tmdb://{tmdb_id}", imdb_id and f"imdb://{imdb_id}",
+        tvdb_id and f"tvdb://{tvdb_id}", mbid and f"mbid://{mbid}") if g]  # fmt: skip
+    hit = await _svc(request).link(kind, guids, name, year)
+    return MediaLinkOut(server=hit[0], url=hit[1]) if hit else None
+
+
 @router.get("/kinds", response_model=list[str], dependencies=_read)
 async def server_kinds(request: Request) -> list[str]:
     return _svc(request).kinds()

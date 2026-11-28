@@ -1271,6 +1271,41 @@
     "title": "CalendarEntry",
     "type": "object"
    },
+   "CastMember": {
+    "properties": {
+     "character": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Character"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "photo_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo Url"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "CastMember",
+    "type": "object"
+   },
    "CheckReportOut": {
     "properties": {
      "checked_at": {
@@ -2438,6 +2473,18 @@
       ],
       "title": "Status",
       "type": "string"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The title it's for (in lists)",
+      "title": "Title Id"
      }
     },
     "required": [
@@ -5237,6 +5284,25 @@
     "title": "MediaKindOut",
     "type": "object"
    },
+   "MediaLinkOut": {
+    "properties": {
+     "server": {
+      "title": "Server",
+      "type": "string"
+     },
+     "url": {
+      "description": "Opens the title in the server's web app",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "server",
+     "url"
+    ],
+    "title": "MediaLinkOut",
+    "type": "object"
+   },
    "MediaServerIn": {
     "properties": {
      "enabled": {
@@ -5624,6 +5690,25 @@
       "title": "Backdrop Urls",
       "type": "array"
      },
+     "cast": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/CastMember"
+      },
+      "title": "Cast",
+      "type": "array"
+     },
+     "certification": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Certification"
+     },
      "digital_date": {
       "anyOf": [
        {
@@ -5718,6 +5803,17 @@
       ],
       "title": "Poster Url"
      },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
      "release_date": {
       "anyOf": [
        {
@@ -5752,6 +5848,17 @@
       ],
       "title": "Status"
      },
+     "tagline": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tagline"
+     },
      "theatrical_date": {
       "anyOf": [
        {
@@ -5767,6 +5874,17 @@
      "tmdb_id": {
       "title": "Tmdb Id",
       "type": "integer"
+     },
+     "trailer_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trailer Url"
      },
      "year": {
       "anyOf": [
@@ -8541,6 +8659,17 @@
      "number": {
       "title": "Number",
       "type": "integer"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
      }
     },
     "required": [
@@ -8637,6 +8766,25 @@
       "title": "Backdrop Urls",
       "type": "array"
      },
+     "cast": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/CastMember"
+      },
+      "title": "Cast",
+      "type": "array"
+     },
+     "certification": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Certification"
+     },
      "ended": {
       "default": false,
       "title": "Ended",
@@ -8712,6 +8860,17 @@
       ],
       "title": "Poster Url"
      },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
      "runtime": {
       "anyOf": [
        {
@@ -8742,9 +8901,31 @@
       ],
       "title": "Status"
      },
+     "tagline": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tagline"
+     },
      "tmdb_id": {
       "title": "Tmdb Id",
       "type": "integer"
+     },
+     "trailer_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trailer Url"
      },
      "tvdb_id": {
       "anyOf": [
@@ -18982,6 +19163,157 @@
      }
     ],
     "summary": "Server Kinds",
+    "tags": [
+     "integrations"
+    ]
+   }
+  },
+  "/api/v1/media-servers/link": {
+   "get": {
+    "description": "Where to watch a title: the first media server that has it (Plex), or null.",
+    "operationId": "media_link_api_v1_media_servers_link_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tmdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tmdb Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Imdb Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tvdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tvdb Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "mbid",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mbid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MediaLinkOut"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Media Link Api V1 Media Servers Link Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Media Link",
     "tags": [
      "integrations"
     ]

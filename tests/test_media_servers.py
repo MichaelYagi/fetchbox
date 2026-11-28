@@ -38,6 +38,7 @@ class FakeServers:
                            "Location": [{"id": 1, "path": "/data/movies"}]}]  # fmt: skip
         self.plex_files: list[str] = []  # what /library/sections/*/all lists
         self.plex_dirs: dict[str, list[str]] = {}  # folder -> what Plex's browser shows in it
+        self.plex_titles: list[dict[str, Any]] = []  # what /hub/search finds
         self.down = False
 
     def handle(self, req: httpx.Request) -> httpx.Response:
@@ -72,6 +73,12 @@ class FakeServers:
                     return httpx.Response(404)
                 paths = [{"path": p} for p in self.plex_dirs[folder]]
                 return httpx.Response(200, json={"MediaContainer": {"Path": paths}})
+            if req.url.path == "/":
+                return httpx.Response(200, json={"MediaContainer": {"machineIdentifier": "abc123"}})
+            if req.url.path == "/hub/search":
+                q = req.url.params["query"].lower()
+                hits = [m for m in self.plex_titles if q in m["title"].lower()]
+                return httpx.Response(200, json={"MediaContainer": {"Hub": [{"Metadata": hits}]}})
             if req.url.path.startswith("/library/sections/") and req.url.path.endswith("/refresh"):
                 self.plex_refreshed.append((req.url.path.split("/")[3], req.url.params["path"]))
                 return httpx.Response(200)
@@ -394,3 +401,31 @@ async def test_a_deleted_file_makes_plex_rescan_its_folder(
 
     await until(refreshed, within=10)
     assert servers.plex_refreshed == [("1", "/data/movies/Dune (2021)")]
+
+
+async def test_open_in_plex(c: httpx.AsyncClient, servers: FakeServers) -> None:
+    servers.plex_titles = [
+        {"type": "movie", "title": "The Matrix", "year": 1999, "ratingKey": "12",
+         "Guid": [{"id": "imdb://tt0133093"}, {"id": "tmdb://603"}]},
+        {"type": "movie", "title": "The Matrix", "year": 2021, "ratingKey": "99", "Guid": []},
+        {"type": "show", "title": "Severance", "year": 2022, "ratingKey": "40", "Guid": []},
+    ]  # fmt: skip
+    q = {"kind": "movie", "name": "The Matrix", "year": 1999, "tmdb_id": 603}
+    assert (await c.get("/media-servers/link", params=q)).json() is None  # no server yet
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    # by its TMDB id, not the other Matrix
+    r = (await c.get("/media-servers/link", params=q)).json()
+    assert r == {"server": "Plex", "url": "https://app.plex.tv/desktop/#!/server/abc123/details"
+                 "?key=%2Flibrary%2Fmetadata%2F12"}  # fmt: skip
+    # no ids in Plex: the name and year
+    r = (await c.get("/media-servers/link", params={"kind": "series", "name": "Severance",
+                                                    "year": 2022})).json()  # fmt: skip
+    assert r["url"].endswith("%2F40")
+    # a movie isn't a show; one Plex doesn't have; Plex down: none (never an error)
+    q2 = {"kind": "series", "name": "The Matrix", "year": 1999}
+    assert (await c.get("/media-servers/link", params=q2)).json() is None
+    q3 = {"kind": "movie", "name": "Dune", "year": 2024}
+    assert (await c.get("/media-servers/link", params=q3)).json() is None
+    servers.down = True
+    assert (await c.get("/media-servers/link", params=q)).json() is None

@@ -193,12 +193,14 @@ button,
 button:hover:not(:disabled) {
 	background: var(--surface-2);
 }
-button.primary {
+button.primary,
+a.button.primary {
 	background: var(--accent);
 	border-color: var(--accent);
 	color: var(--accent-text);
 }
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled),
+a.button.primary:hover {
 	filter: brightness(1.08);
 	background: var(--accent);
 }
