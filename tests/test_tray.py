@@ -215,3 +215,15 @@ def test_access_from_other_devices_is_saved_in_config(tmp_path: Path) -> None:
     sup.set_shared(True)
     assert sup.shared and load_settings(data).host == "0.0.0.0"
     assert 'host = "127.0.0.1"' not in (data / "config.toml").read_text()
+
+
+def test_no_new_browser_tab_after_an_update(tmp_path: Path) -> None:
+    """The tray opens Fetchbox in the browser as it starts, but not right after a new
+    version was installed: the tab is still there, and a new one each update is noise."""
+    from fetchbox.tray import opens_on_start
+
+    assert opens_on_start(tmp_path, "0.10.12")  # the very first start: the setup opens
+    assert opens_on_start(tmp_path, "0.10.12")  # a start like any other: as before
+    assert not opens_on_start(tmp_path, "0.10.13")  # the first start after an update
+    assert opens_on_start(tmp_path, "0.10.13")  # then as before
+    assert not opens_on_start(tmp_path, "0.10.12")  # a different version again, say back

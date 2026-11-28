@@ -441,6 +441,25 @@ class Updates:
         quit_tray()
 
 
+LAST_VERSION = "last-version"  # the version the tray last started (in the data folder)
+
+
+def opens_on_start(data_dir: Path, version: str = fetchbox.__version__) -> bool:
+    """Whether to open Fetchbox in the browser as the tray starts: yes on a start like any
+    other (and the very first, for the first-run setup), no right after a new version was
+    installed (by Fetchbox's own update or by hand): the browser tab you had is still
+    there, and a new one each update is noise. Records this version for the next start."""
+    marker = data_dir / LAST_VERSION
+    try:
+        last = marker.read_text(encoding="utf-8").strip()
+    except OSError:
+        last = ""
+    with contextlib.suppress(OSError):
+        data_dir.mkdir(parents=True, exist_ok=True)
+        marker.write_text(version, encoding="utf-8")
+    return not last or last == version
+
+
 def run(settings: Settings) -> int:
     try:
         import pystray
@@ -522,7 +541,7 @@ def run(settings: Settings) -> int:
         pystray.MenuItem("Quit Fetchbox", quit_),
     )
     icon = pystray.Icon("fetchbox", icon_image(), "Fetchbox", menu)
-    opened = False
+    opened = not opens_on_start(settings.data_dir)  # (just updated: no new tab)
 
     def watch() -> None:
         nonlocal opened
@@ -532,7 +551,7 @@ def run(settings: Settings) -> int:
             updates.maybe_check()
             if updates.asked():
                 install_update(icon)
-            if sup.healthy and not opened:  # first start: open the UI once it answers
+            if sup.healthy and not opened:  # on start: open the UI once it answers
                 opened = True
                 open_ui()
             bad = not sup.healthy and not sup.status.startswith(("Starting", "Stopping"))
