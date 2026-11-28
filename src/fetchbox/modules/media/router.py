@@ -24,6 +24,7 @@ from fetchbox.modules.media.service import (
     available_from,
     calendar,
 )
+from fetchbox.modules.releases.rules import default_profile_id
 
 Availability = Literal["announced", "in_cinemas", "released"]
 router = APIRouter(tags=["media"])
@@ -211,20 +212,24 @@ TITLE_SORT = Sort(
 class TitleIn(BaseModel):
     kind: Literal["movie", "series"] = "movie"
     tmdb_id: int = Field(gt=0)
-    profile_id: str
+    profile_id: str | None = Field(
+        default=None, description="Empty: the default quality in Settings > Download rules"
+    )
     monitored: bool = Field(default=True, description="Movies: monitored or not")
-    monitor_mode: SeriesMode = Field(
-        default="all",
-        description="Series: all, future, missing, first_season, latest_season or none",
+    monitor_mode: SeriesMode | None = Field(
+        default=None,
+        description="Series: all, future, missing, first_season, latest_season or none; "
+        "empty: the Download rules' default",
     )
-    minimum_availability: Availability = Field(
-        default="released",
+    minimum_availability: Availability | None = Field(
+        default=None,
         description="Movies: start searching once it is announced, in cinemas, or released "
-        "(digital or physical)",
+        "(digital or physical); empty: the Download rules' default",
     )
-    search: bool = Field(
-        default=True,
-        description="Search for it now; otherwise at the regular missing-search interval",
+    search: bool | None = Field(
+        default=None,
+        description="Search for it now; otherwise at the regular missing-search interval. "
+        "Empty: the Download rules' default",
     )
     folder: str | None = Field(
         default=None,
@@ -303,14 +308,21 @@ async def add_title(
     """Add a movie or series by TMDB id with a quality profile. A movie gets one wanted
     item; a series one per episode, monitored per `monitor_mode` (specials never)."""
     svc = _svc(request)
-    hours = request.app.state.config.current.search.missing_every_hours
-    later = None if body.search else utcnow() + timedelta(hours=hours)
+    cfg = request.app.state.config.current
+    rules = cfg.rules.of(body.kind)  # Settings > Download rules fills in what wasn't given
+    profile_id = body.profile_id or await default_profile_id(
+        request.app.state.profiles, cfg.rules, body.kind
+    )
+    if profile_id is None:
+        raise ProblemError(422, "Validation Failed", "no quality profile for movies and shows")
+    search = rules.search_on_add if body.search is None else body.search
+    later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
     folder = _folder(request, body.kind, body.folder, p)
     if body.kind == "series":
         t = await svc.add_series(
             body.tmdb_id,
-            profile_id=body.profile_id,
-            monitor_mode=body.monitor_mode,
+            profile_id=profile_id,
+            monitor_mode=body.monitor_mode or rules.series_mode,
             actor=p.actor(),
             search_after=later,
             folder=folder,
@@ -319,11 +331,11 @@ async def add_title(
     else:
         t = await svc.add_movie(
             body.tmdb_id,
-            profile_id=body.profile_id,
+            profile_id=profile_id,
             monitored=body.monitored,
             actor=p.actor(),
             search_after=later,
-            minimum_availability=body.minimum_availability,
+            minimum_availability=body.minimum_availability or rules.minimum_availability,
             folder=folder,
             title_folder=own_folder(body.title_folder),
         )

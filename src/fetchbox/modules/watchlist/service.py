@@ -28,6 +28,7 @@ from fetchbox.modules.integrations.service import IntegrationsService
 from fetchbox.modules.media.models import Title
 from fetchbox.modules.media.service import MediaService
 from fetchbox.modules.profiles.service import ProfilesService
+from fetchbox.modules.releases.rules import default_profile_id
 from fetchbox.modules.system.config import ConfigService
 from fetchbox.modules.watchlist.models import PlexAccount, TraktUser, WatchlistItem
 from fetchbox.providers.media_servers.plex_tv import PlexTv, PlexTvError, WatchItem
@@ -396,12 +397,19 @@ class WatchlistService:
             return (await s.execute(q)).scalar_one_or_none()
 
     async def _profile(self, kind: str) -> str | None:
+        """The Download rules' default for the type (a quality chosen for the watchlist
+        before there were Download rules still counts)."""
         cfg = self.config.current.watchlist
         chosen = cfg.series_profile_id if kind == "series" else cfg.movie_profile_id
         video = [p for p in await self.profiles.list_profiles() if p.media == "video"]
         if chosen and any(p.id == chosen for p in video):
             return chosen
-        return video[0].id if video else None
+        return await default_profile_id(self.profiles, self.config.current.rules, kind)
+
+    def _series_mode(self) -> Any:
+        """The Download rules' TV default, unless the watchlist had its own set."""
+        own = self.config.current.watchlist.series_mode
+        return own if own != "all" else self.config.current.rules.series.series_mode
 
     async def _add(self, item: WatchlistItem, actor: Actor) -> tuple[str, str | None, str | None]:
         """Add it to the library and search for it: (state, reason, title id)."""
@@ -413,7 +421,7 @@ class WatchlistService:
             if item.kind == "series":
                 t = await self.media.add_series(
                     item.tmdb_id, profile_id=profile, actor=actor,
-                    monitor_mode=self.config.current.watchlist.series_mode,
+                    monitor_mode=self._series_mode(),
                 )  # fmt: skip
             else:
                 t = await self.media.add_movie(

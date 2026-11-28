@@ -41,7 +41,8 @@ from fetchbox.modules.releases.decision import (
 )
 from fetchbox.modules.releases.decision import select as pick_releases
 from fetchbox.modules.releases.grabs import GrabsService, Reason, blocklist_keys, grabbed_keys
-from fetchbox.modules.releases.models import Grab
+from fetchbox.modules.releases.models import Grab, GrabItem
+from fetchbox.modules.releases.rules import compile_rules
 from fetchbox.modules.releases.search import SearchOutcome, dedupe, search
 from fetchbox.modules.releases.targets import movie_target, series_target
 from fetchbox.modules.sources.service import SourcesService
@@ -146,6 +147,38 @@ class ReleasesService:
         # client is rejected, saying so, instead of grabbed and stuck
         self.protocols: Callable[[], Awaitable[frozenset[str]]] | None = None
 
+    async def recent_names(self, kind: str, limit: int = 40) -> list[str]:
+        """Release names seen lately for a media type, for previewing Download rules: what
+        was searched for (still in the cache) and what was grabbed, newest first."""
+        from fetchbox.modules.media.models import Title
+
+        cached = list(reversed(self.cache._data.values()))
+        async with self.db.sessionmaker() as s:
+            kinds = dict(
+                (
+                    await s.execute(
+                        select(WantedItem.id, Title.kind)
+                        .join(Title, Title.id == WantedItem.title_id)
+                        .where(WantedItem.id.in_({c.wanted_item_id for c in cached}))
+                    )
+                ).all()
+            )
+            grabbed = (
+                await s.execute(
+                    select(Grab.release_title)
+                    .join(GrabItem, GrabItem.grab_id == Grab.id)
+                    .join(WantedItem, WantedItem.id == GrabItem.wanted_item_id)
+                    .join(Title, Title.id == WantedItem.title_id)
+                    .where(Title.kind == kind)
+                    .order_by(Grab.created_at.desc())
+                    .limit(limit)
+                )
+            ).scalars()
+            names = [c.decision.candidate.title for c in cached
+                     if kinds.get(c.wanted_item_id) == kind]  # fmt: skip
+            names += list(grabbed)
+        return list(dict.fromkeys(names))[:limit]
+
     async def plan(self, items: list[WantedItem], *, season_query: bool = False) -> Plan:
         """Build a search for some wanted items of one title: a movie, one episode, or
         episodes of one season (``season_query``: ask indexers for the season, so packs
@@ -205,14 +238,26 @@ class ReleasesService:
         async with self.db.sessionmaker() as s:
             blocked = await blocklist_keys(s, title.id)
             grabbed = [k for w in items for k in await grabbed_keys(s, w.id)]
+        # Download rules: Never / Must include reject; Prefer words and patterns score (as
+        # formats for video, as a rank for music); the preferred protocol breaks ties
+        rules_cfg = self.config.current.rules
+        rules = compile_rules(rules_cfg, title.kind)
+        extra, extra_scores = rules.formats() if title.kind != "music" else ([], {})
+        if extra_scores:
+            profile = profile.model_copy(
+                update={"format_scores": {**profile.format_scores, **extra_scores}}
+            )
         ctx = DecisionContext(
             profile=profile,
-            formats=await self.profiles.format_specs(),
+            formats=[*await self.profiles.format_specs(), *extra],
             blocklist=blocked,
             grabbed=grabbed,
             min_seeders=cfg.min_seeders,
             season_pack_share=cfg.season_pack_share,
+            rules=rules.rules(),
             protocols=await self.protocols() if self.protocols else DecisionContext.protocols,
+            prefer_protocol=rules_cfg.prefer_protocol,
+            bonus=rules.bonus if title.kind == "music" and rules.prefer else None,
         )
         return Plan(title.id, target, query, ctx, by_key)
 

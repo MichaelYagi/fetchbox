@@ -15,7 +15,9 @@ from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.releases.decision import Decision
 from fetchbox.modules.releases.grabs import GrabsService
 from fetchbox.modules.releases.models import Grab
+from fetchbox.modules.releases.rules import preview
 from fetchbox.modules.releases.service import ReleasesService
+from fetchbox.modules.system.config import RulesConfig
 
 router = APIRouter(prefix="/releases", tags=["releases"])
 _read = [Depends(require("releases:read"))]
@@ -255,3 +257,37 @@ async def add_blocklist(body: BlockIn, request: Request, p: CurrentPrincipal) ->
 async def delete_blocklist(entry_id: str, request: Request, p: CurrentPrincipal) -> Response:
     await _grabs(request).unblock(entry_id, actor=p.actor())
     return Response(status_code=204)
+
+
+# ---- Download rules ------------------------------------------------------------------------
+
+rules_router = APIRouter(prefix="/download-rules", tags=["releases"])
+
+
+class RulesPreviewIn(BaseModel):
+    kind: str = Field(
+        min_length=2, max_length=10, description="movie, series, music, or a plugin's"
+    )
+    rules: RulesConfig | None = Field(
+        default=None, description="Rules to try (unsaved); empty: the saved ones"
+    )
+    titles: list[str] | None = Field(
+        default=None, max_length=200, description="Release names to try; empty: recent ones"
+    )
+
+
+class RulesPreviewRow(BaseModel):
+    title: str
+    rejected: str | None = Field(description="Why the rules would never take it")
+    bonus: int = Field(description="What Prefer words and patterns add to its rank")
+    matched: list[str]
+
+
+@rules_router.post("/preview", response_model=list[RulesPreviewRow], dependencies=_read)
+async def preview_rules(body: RulesPreviewIn, request: Request) -> list[RulesPreviewRow]:
+    """What some Download rules (saved, or a draft) make of release names: recent ones of
+    that media type, or the ones given."""
+    svc = _svc(request)
+    rules = body.rules or request.app.state.config.current.rules
+    titles = body.titles if body.titles is not None else await svc.recent_names(body.kind)
+    return [RulesPreviewRow(**r) for r in preview(rules, body.kind, titles)]

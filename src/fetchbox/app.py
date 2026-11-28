@@ -97,6 +97,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     sources_router.definitions_router,
     releases_router.router,
     releases_router.grabs_router,
+    releases_router.rules_router,
     downloads_router.router,
     storage_router.router,
     library_router.router,

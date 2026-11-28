@@ -13,10 +13,12 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from fetchbox.core.db import utcnow
+from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.media.music import MusicService
 from fetchbox.modules.media.router import TitleOut, WantedOut, _folder, _one, own_folder
+from fetchbox.modules.releases.rules import default_profile_id
 
 router = APIRouter(tags=["music"])
 _read = [Depends(require("media:read"))]
@@ -65,15 +67,20 @@ async def search_artists(
 
 class ArtistIn(BaseModel):
     mbid: str = Field(min_length=36, max_length=36, description="MusicBrainz artist id")
-    profile_id: str
+    profile_id: str | None = Field(
+        default=None, description="Empty: the default quality in Settings > Download rules"
+    )
     monitor_mode: Literal["all", "future", "latest", "none"] = Field(
         default="all",
         description="all; future: released after adding; latest: the newest and future ones",
     )
-    album_kinds: list[AlbumKind] = Field(
-        default=["album"], description="Which kinds are wanted (studio albums by default)"
+    album_kinds: list[AlbumKind] | None = Field(
+        default=None,
+        description="Which kinds are wanted; empty: the Download rules' (studio albums at first)",
     )
-    search: bool = Field(default=False, description="Search for wanted albums now")
+    search: bool | None = Field(
+        default=None, description="Search for wanted albums now; empty: the Download rules'"
+    )
     folder: str | None = Field(
         default=None,
         max_length=4000,
@@ -101,13 +108,20 @@ async def add_artist(
 ) -> TitleOut:
     """Add an artist with all their albums; the chosen kinds are wanted per the mode."""
     music = _music(request)
-    hours = request.app.state.config.current.search.missing_every_hours
-    later = None if body.search else utcnow() + timedelta(hours=hours)
+    cfg = request.app.state.config.current
+    rules = cfg.rules.music  # Settings > Download rules fills in what wasn't given
+    profile_id = body.profile_id or await default_profile_id(
+        request.app.state.profiles, cfg.rules, "music"
+    )
+    if profile_id is None:
+        raise ProblemError(422, "Validation Failed", "no quality profile for music")
+    search = rules.search_on_add if body.search is None else body.search
+    later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
     t = await music.add_artist(
         body.mbid,
-        profile_id=body.profile_id,
+        profile_id=profile_id,
         monitor_mode=body.monitor_mode,
-        album_kinds=list(body.album_kinds),
+        album_kinds=list(body.album_kinds if body.album_kinds is not None else rules.album_kinds),
         actor=p.actor(),
         search_after=later,
         folder=_folder(request, "music", body.folder, p),
