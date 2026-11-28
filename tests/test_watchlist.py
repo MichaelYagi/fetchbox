@@ -348,3 +348,13 @@ async def test_check_now_reads_the_watchlists(
 
     await until(done, within=15)
     assert [t["name"] for t in (await c.get("/titles")).json()["items"]] == ["Dune"]
+    # what each watchlist had, for Check now to say; and on the account, for the card
+    result = (await c.get(f"/jobs/{job_id}")).json()["result"]
+    assert result["watchlists"] == [{"name": "michael", "source": "Plex", "titles": 1, "new": 1}]
+    assert (await c.get("/watchlist/accounts")).json()[0]["last_count"] == 1
+
+    # an empty watchlist says so (0 titles), rather than nothing at all
+    plex.watchlists[TOKEN] = []
+    out = await _sync(c, server)
+    assert out["watchlists"] == [{"name": "michael", "source": "Plex", "titles": 0, "new": 0}]
+    assert (await c.get("/watchlist/accounts")).json()[0]["last_count"] == 0
