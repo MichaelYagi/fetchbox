@@ -286,6 +286,22 @@ class IntegrationsService:
             raise ConflictError(f"{row.name} has no token")
         return row.name, token.get_secret_value()
 
+    async def link(
+        self, kind: str, guids: list[str], name: str, year: int | None
+    ) -> tuple[str, str] | None:
+        """(server name, web address) of the first enabled server that has this title."""
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                url = await p.link(kind, guids, name, year)
+            finally:
+                await p.aclose()
+            if url:
+                return row.name, url
+        return None
+
     def view(self, row: MediaServer) -> dict[str, Any]:
         cls = self.providers.get("media_server", row.kind)
         return mask_settings(cls.Settings, row.settings)

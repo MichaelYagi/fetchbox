@@ -35,7 +35,23 @@ class TitleSummary(BaseModel):
     poster_url: str | None = None
 
 
-class MovieDetail(TitleSummary):
+class CastMember(BaseModel):
+    name: str
+    character: str | None = None
+    photo_url: str | None = None
+
+
+class Extras(BaseModel):
+    """What a title page shows beyond the basics (all optional)."""
+
+    tagline: str | None = None
+    rating: float | None = None  # 0-10, TMDB's users
+    certification: str | None = None  # e.g. PG-13, TV-MA (US)
+    cast: list[CastMember] = []
+    trailer_url: str | None = None  # YouTube
+
+
+class MovieDetail(TitleSummary, Extras):
     kind: MediaKind = "movie"
     imdb_id: str | None = None
     runtime: int | None = None  # minutes
@@ -66,9 +82,10 @@ class SeasonDetail(BaseModel):
     air_date: date | None = None
     episode_count: int = 0
     episodes: list[EpisodeDetail] = []
+    poster_url: str | None = None
 
 
-class SeriesDetail(TitleSummary):
+class SeriesDetail(TitleSummary, Extras):
     kind: MediaKind = "series"
     imdb_id: str | None = None
     tvdb_id: int | None = None

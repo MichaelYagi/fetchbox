@@ -72,6 +72,7 @@ class DownloadOut(_Versioned):
         description="When the seeding goal was met and the torrent was stopped"
     )
     live: LiveOut | None = Field(description="From the client's last poll (active downloads)")
+    title_id: str | None = Field(default=None, description="The title it's for (in lists)")
     imported_to: str | None = Field(
         default=None, description="Where the imported file is in the library"
     )
@@ -85,6 +86,7 @@ def _out(
     d: Download,
     response: Response | None = None,
     imported: dict[str, tuple[str, str]] | None = None,
+    titles: dict[str, str] | None = None,
 ) -> DownloadOut:
     t = svc.live.get(d.id)
     where, how = (imported or {}).get(d.id, (None, None))
@@ -115,6 +117,7 @@ def _out(
         else None,
         imported_to=where,
         imported_as=how,
+        title_id=(titles or {}).get(d.grab_id),
     )
     if response is not None:
         response.headers["ETag"] = out.etag
@@ -150,7 +153,8 @@ async def list_downloads(
     svc = _svc(request)
     rows = await svc.downloads(status)
     imported = await svc.imported_to([d.id for d in rows if d.import_status == "imported"])
-    return [_out(svc, d, imported=imported) for d in rows]
+    titles = await svc.titles_of([d.grab_id for d in rows])
+    return [_out(svc, d, imported=imported, titles=titles) for d in rows]
 
 
 @router.get("/downloads/limits", response_model=LimitsIO, dependencies=_read)

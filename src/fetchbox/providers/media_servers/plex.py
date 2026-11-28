@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from typing import Any, ClassVar
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr, field_validator
@@ -80,6 +81,36 @@ class PlexProvider(MediaServerProvider):
         if r.status_code >= 400:
             raise MediaServerError("unavailable", f"Plex returned HTTP {r.status_code}")
         return r
+
+    async def link(self, kind: str, guids: list[str], name: str, year: int | None) -> str | None:
+        """Search Plex by name, match by TMDB/IMDb/TVDB/MusicBrainz id (else by name and
+        year), and link to it in Plex's web app."""
+        want = {"movie": "movie", "series": "show", "music": "artist"}.get(kind)
+        if want is None:
+            return None
+        try:
+            ident = (await self._get("/")).json()["MediaContainer"]["machineIdentifier"]
+            r = await self._get("/hub/search", query=name, includeGuids=1, limit=20)
+            hubs = r.json()["MediaContainer"].get("Hub") or []
+        except (MediaServerError, ValueError, KeyError, TypeError):
+            return None
+        items = [m for h in hubs for m in h.get("Metadata") or [] if m.get("type") == want]
+        wanted = {g.lower() for g in guids}
+
+        def ids(m: dict[str, Any]) -> set[str]:
+            return {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+
+        hit = next((m for m in items if ids(m) & wanted), None)
+        if hit is None:
+            hit = next(
+                (m for m in items if str(m.get("title", "")).casefold() == name.casefold()
+                 and (year is None or m.get("year") in (None, year))),
+                None,
+            )  # fmt: skip
+        if hit is None or not hit.get("ratingKey"):
+            return None
+        key = quote(f"/library/metadata/{hit['ratingKey']}", safe="")
+        return f"https://app.plex.tv/desktop/#!/server/{ident}/details?key={key}"
 
     async def libraries(self) -> list[Library]:
         r = await self._get("/library/sections")

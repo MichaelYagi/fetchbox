@@ -79,6 +79,7 @@ async def test_grab_downloads_to_completion(
     await until(lambda: _has(c, "downloading"), within=20)
     d = await _download(c)
     assert d is not None and d["info_hash"] == made.info_hash and d["grab_id"] == g["grab"]["id"]
+    assert d["title_id"] == g["movie"]["id"]  # (the Library's shelves and posters use it)
     assert await _wanted_state(c, g["movie"]["id"]) == "downloading"
     engine_of(server).connect_peer(made.info_hash, "127.0.0.1", seed.listen_port or 0)
 

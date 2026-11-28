@@ -7,6 +7,7 @@
 	import Path from '#lib/Path.svelte';
 	import { profileMedia } from '#lib/kinds.ts';
 	import ReleasesTable from '#lib/ReleasesTable.svelte';
+	import { generated } from '#lib/PosterCard.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
 	import { ago, ApiError, bytes, del, duration, get, patch, post, put, type S, type Title } from '#lib/api.ts';
 
@@ -14,10 +15,6 @@
 	let title = $state<Title | null>(null);
 	// The header's text, measured: the poster beside it is as tall (see .poster)
 	let infoHeight = $state(0);
-	// Under the name: runtime and genres, a dot only between what's there
-	const details = $derived(
-		title ? [title.runtime ? `${title.runtime} min` : null, title.genres.join(', ') || null].filter(Boolean) : []
-	);
 	let files = $state<S['FileOut'][]>([]);
 	// where its files go (or went): its library folder and its own folder in there
 	let folder = $state<S['TitleFolderOut'] | null>(null);
@@ -33,6 +30,9 @@
 	// Pictures from TMDB, when it has them: a scene behind the header, a frame per episode.
 	// Fetched once per title (not with the 5-second refresh); nothing waits for them.
 	let backdrop = $state<string | null>(null);
+	// From TMDB too: tagline, rating, certification, cast, trailer, season posters
+	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null }>({ cast: [] });
+	let seasonPosters = $state<Record<number, string>>({});
 	let stills = $state<Record<string, string>>({});
 	let picturesFor = '';
 	$effect(() => {
@@ -43,11 +43,17 @@
 		picturesFor = key;
 		backdrop = null;
 		stills = {};
+		extra = { cast: [] };
+		seasonPosters = {};
 		const path = t.kind === 'movie' ? `/discovery/movies/${t.tmdb_id}` : `/discovery/series/${t.tmdb_id}`;
 		get<S['MovieDetail'] | S['SeriesDetail']>(path)
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
+				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url };
+				const sp: Record<number, string> = {};
+				for (const season of 'seasons' in d ? d.seasons : []) if (season.poster_url) sp[season.number] = season.poster_url;
+				seasonPosters = sp;
 				const got: Record<string, string> = {};
 				for (const season of 'seasons' in d ? d.seasons : [])
 					for (const ep of season.episodes ?? []) if (ep.still_url) got[`${ep.season}:${ep.number}`] = ep.still_url;
@@ -55,6 +61,30 @@
 			})
 			.catch(() => {});
 	});
+	// Open in Plex: only when a media server has it (asked once per title)
+	let watchAt = $state<S['MediaLinkOut'] | null>(null);
+	let linkFor = '';
+	$effect(() => {
+		const t = title;
+		if (!t || !['movie', 'series', 'music'].includes(t.kind) || linkFor === t.id) return;
+		linkFor = t.id;
+		watchAt = null;
+		const q: Record<string, string | number> = { kind: t.kind, name: t.name };
+		if (t.year) q.year = t.year;
+		if (t.tmdb_id) q.tmdb_id = t.tmdb_id;
+		if (t.imdb_id) q.imdb_id = t.imdb_id;
+		if (t.tvdb_id) q.tvdb_id = t.tvdb_id;
+		if (t.mbid) q.mbid = t.mbid;
+		get<S['MediaLinkOut'] | null>('/media-servers/link', q)
+			.then((l) => linkFor === t.id && (watchAt = l))
+			.catch(() => {});
+	});
+	// The ⋯ menu: closes once something in it is chosen
+	let menuOpen = $state(false);
+	const pick = (fn: () => unknown) => () => {
+		menuOpen = false;
+		fn();
+	};
 	let editions = $state<Record<string, S['EditionOut'][]>>({});
 	let showKinds = $state<Record<string, boolean>>({});
 	let error = $state('');
@@ -401,6 +431,42 @@
 		return dest.path.replace(/[\\/]+$/, '') + sep + rel;
 	}
 
+	// The strip under the title: what's in the library, at a glance
+	const strip = $derived.by(() => {
+		if (!title) return [] as [string, string][];
+		const out: [string, string][] = [];
+		const total = files.reduce((n, f) => n + f.size, 0);
+		const c = title.episodes ?? title.albums ?? title.items ?? null;
+		if (c && c.monitored) {
+			if (!c.acquired) return out;
+			out.push(['check', c.missing ? `${c.acquired} of ${c.monitored} ${title.episodes ? 'episodes' : title.albums ? 'albums' : 'items'}` : 'In your library']);
+		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In your library']);
+		else return out;
+		const f = files[0];
+		if (f && files.length === 1) {
+			out.push(['film', String(f.quality.name)]);
+			const m = (f.mediainfo ?? {}) as Record<string, any>;
+			if (total) out.push(['disk', bytes(total)]);
+			if (m.hdr?.length) out.push(['sun', m.hdr.join(' ')]);
+			const audio = (m.audio_codecs ?? []) as string[];
+			if (audio.some((a) => /atmos/i.test(a))) out.push(['sound', 'Atmos']);
+			else if (audio.length) out.push(['sound', [audio[0], m.audio_channels].filter(Boolean).join(' ')]);
+		} else if (total) out.push(['disk', bytes(total)]);
+		return out;
+	});
+	// History: an icon and a colour per kind of event
+	const MARK: Record<string, [string, string]> = {
+		grabbed: ['↓', 'accent'],
+		imported: ['✓', 'ok'],
+		upgraded: ['↑', 'ok'],
+		failed: ['✕', 'error'],
+		deleted: ['−', 'warn'],
+		unlocked: ['◌', 'muted'],
+		sidecar_added: ['+', 'accent'],
+		sidecar_removed: ['−', 'muted'],
+		plugin_action: ['◆', 'accent']
+	};
+
 	const EVENTS: Record<string, string> = {
 		grabbed: 'Grabbed',
 		imported: 'Imported',
@@ -432,6 +498,13 @@
 	}
 </script>
 
+{#snippet plex()}
+	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title="Open it in {watchAt?.server}">▶ Open in Plex</a>
+{/snippet}
+{#snippet trailer()}
+	{#if extra.trailer_url}<a class="button" href={extra.trailer_url} target="_blank" rel="noreferrer">Trailer</a>{/if}
+{/snippet}
+
 <main>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
@@ -439,18 +512,40 @@
 	{#if title === null}
 		{#if !error}<p class="muted">Loading…</p>{/if}
 	{:else}
-		<div class="head" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
+		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
 			{#if title.poster_url}<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="" style:--info-height={posterHeight ? `${posterHeight}px` : null} />{/if}
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
-					<h1>{title.name} <span class="muted">{title.year ?? ''}</span></h1>
-					<div class="row muted small dots">
-						{#each details as d, i (i)}<span>{d}</span>{/each}
+					<h1>{title.name} <span class="muted year">{title.year ?? ''}</span></h1>
+					{#if extra.tagline}<p class="tagline">{extra.tagline}</p>{/if}
+					<div class="row muted small dots facts">
+						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
+						{#if extra.rating}<span class="rating" title="TMDB users' rating">★ {extra.rating.toFixed(1)}</span>{/if}
+						{#if title.runtime}<span>{title.runtime} min</span>{/if}
 						{#if title.tmdb_id}
 							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a></span>
 						{/if}
 					</div>
+					{#if title.genres.length}
+						<div class="pills">{#each title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
+					{/if}
 				</div>
+				{#if strip.length}
+					<div class="strip" aria-label="In your library">
+						{#each strip as [icon, text], i (i)}
+							<span class="strip-item" class:ok={icon === 'check'}>
+								<svg viewBox="0 0 16 16" aria-hidden="true">
+									{#if icon === 'check'}<path d="M3 8.5l3 3 7-7" />
+									{:else if icon === 'film'}<rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M5 3v10M11 3v10M2 8h3M11 8h3" />
+									{:else if icon === 'disk'}<ellipse cx="8" cy="4" rx="5.5" ry="2" /><path d="M2.5 4v8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V4M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2" />
+									{:else if icon === 'sun'}<circle cx="8" cy="8" r="3" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3" />
+									{:else}<path d="M2 6h3l4-3v10l-4-3H2zM11.5 5.5a3.5 3.5 0 010 5M13.5 3.5a6.5 6.5 0 010 9" />{/if}
+								</svg>
+								{text}
+							</span>
+						{/each}
+					</div>
+				{/if}
 				{#if title.overview}<p class="overview">{title.overview}</p>{/if}
 				{#if folder}
 					<!-- the title's folder, as this system sees it; Change moves it -->
@@ -510,14 +605,22 @@
 							Monitored
 						</label>
 					</div>
-					<div class="row">
-						<button class="primary" onclick={searchNow} disabled={!!busy}>Search now</button>
-						<button onclick={interactive} disabled={!!busy}>{busy === 'interactive' ? 'Searching…' : 'Choose a release'}</button>
-						{#if wanted.state === 'acquired'}
-							{#if wanted.lock}<button onclick={unlock} disabled={!!busy}>Unlock</button>{/if}
-							<button onclick={redownload} disabled={!!busy}>Redownload</button>
-						{/if}
-						<button class="danger" onclick={remove} disabled={!!busy}>Remove</button>
+					{@const watching = wanted.state === 'acquired' && !!watchAt}
+					<div class="row actions">
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>Search now</button>{/if}
+						{@render trailer()}
+						<details class="more" bind:open={menuOpen}>
+							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<div class="menu" role="menu">
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search now</button>{/if}
+								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? 'Searching…' : 'Choose a release'}</button>
+								{#if wanted.state === 'acquired'}
+									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>Unlock</button>{/if}
+									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>Redownload</button>
+								{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+							</div>
+						</details>
 					</div>
 					<div class="row small muted">
 						<label class="inline">
@@ -559,10 +662,17 @@
 							</select>
 						</label>
 					</div>
-					<div class="row">
-						<button class="primary" onclick={searchNow} disabled={!!busy} title="Every wanted, released album still to get">Search all missing</button>
-						{#if title.mbid}<a class="button" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
-						<button class="danger" onclick={remove} disabled={!!busy}>Remove</button>
+					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
+					<div class="row actions">
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every wanted, released album still to get">Search all missing</button>{/if}
+						<details class="more" bind:open={menuOpen}>
+							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<div class="menu" role="menu">
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
+								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+							</div>
+						</details>
 					</div>
 				{:else if series}
 					{#if title.episodes}
@@ -586,9 +696,17 @@
 							</select>
 						</label>
 					</div>
-					<div class="row">
-						<button class="primary" onclick={searchNow} disabled={!!busy} title="Every season with aired episodes still to get">Search all missing</button>
-						<button class="danger" onclick={remove} disabled={!!busy}>Remove</button>
+					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
+					<div class="row actions">
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every season with aired episodes still to get">Search all missing</button>{/if}
+						{@render trailer()}
+						<details class="more" bind:open={menuOpen}>
+							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<div class="menu" role="menu">
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+							</div>
+						</details>
 					</div>
 				{:else if pluginTitle}
 					{#if pluginItems.length}
@@ -609,15 +727,33 @@
 							<button class="small" onclick={savePq} disabled={!!busy}>Save</button>
 						</div>
 					{/if}
-					<div class="row">
+					<div class="row actions">
 						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every wanted, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
-		<button onclick={refreshPlugin} disabled={!!busy} title="Ask the plugin again for its items">Refresh</button>
-						<button class="danger" onclick={remove} disabled={!!busy}>Remove</button>
+						<details class="more" bind:open={menuOpen}>
+							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<div class="menu" role="menu">
+								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title="Ask the plugin again for its items">Refresh</button>
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+							</div>
+						</details>
 					</div>
 					{#if busy === 'search'}<p class="muted small">Searching your indexers for each {itemWord}: this can take a minute.</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
 				{/if}
 			</div>
 		</div>
+
+		{#if extra.cast.length}
+			<h2>Cast</h2>
+			<div class="cast">
+				{#each extra.cast as m, i (i)}
+					<div class="person">
+						{#if m.photo_url}<img src={m.photo_url} alt="" loading="lazy" />{:else}<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{/if}
+						<span class="who">{m.name}</span>
+						{#if m.character}<span class="muted small role">{m.character}</span>{/if}
+					</div>
+				{/each}
+			</div>
+		{/if}
 
 		{#if music}
 			{#each albumKinds as g (g.kind)}
@@ -627,7 +763,24 @@
 					</button>
 				</h2>
 				{#if kindOpen(g.kind, g.items)}
-					{#each g.items as a (a.id)}
+					<div class="albums">
+						{#each g.items as a (a.id)}
+							<div class="album-tile" class:unmonitored={!a.wanted.monitored} class:selected={!!openAlbum[a.id]}>
+								<button class="cover-btn" onclick={() => toggleAlbum(a)} aria-expanded={!!openAlbum[a.id]} title={a.name}>
+									<span class="art" style:background-image={a.cover_url ? null : generated(a.name)}>
+										{#if a.cover_url}<img src={a.cover_url} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} />{:else}<span class="gen">{a.name}</span>{/if}
+									</span>
+									<span class="a-name">{a.name}</span>
+								</button>
+								<span class="a-meta small">
+									<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>
+									{#if a.wanted.state === 'missing' && !released(a)}<span class="muted">Not out</span>{:else}<Badge state={a.wanted.state} />{/if}
+									<input type="checkbox" title="Wanted" aria-label="{a.name} wanted" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+								</span>
+							</div>
+						{/each}
+					</div>
+					{#each g.items.filter((x) => openAlbum[x.id]) as a (a.id)}
 						<div class="card album" class:unmonitored={!a.wanted.monitored}>
 							<div class="album-head">
 								{#if a.cover_url}<img class="cover" src={a.cover_url} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} />{:else}<div class="cover"></div>{/if}
@@ -731,9 +884,16 @@
 								<tr class="season-head">
 									<td colspan="4">
 										<div class="season-name">
-											<button class="link" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
-												{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong>
-												<span class="muted small">{seasonCount(x)}</span>
+											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
+												{#if seasonPosters[x.number]}<img class="season-poster" src={seasonPosters[x.number]} alt="" loading="lazy" />{/if}
+												<span class="season-label">
+													<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
+													<span class="muted small">{seasonCount(x)}</span>
+													{#if x.episodes.length}
+														{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
+														<span class="season-bar" aria-hidden="true"><span style:width="{(100 * got) / x.episodes.length}%"></span></span>
+													{/if}
+												</span>
 											</button>
 											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">Choose a release</span><span class="short">Choose</span></button>
 											{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
@@ -753,7 +913,7 @@
 							{#if open[x.number]}
 								<tbody>
 									{#each x.episodes as e (e.id)}
-										<tr class:unmonitored={!e.wanted.monitored}>
+										<tr class:unmonitored={!e.wanted.monitored} class="ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}">
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
@@ -834,19 +994,21 @@
 		{#if history.length === 0}
 			<p class="muted">Nothing yet.</p>
 		{:else}
-			<div class="card table-wrap">
-				<table>
-					<tbody>
-						{#each grouped as { h, n } (h.id)}
-							<tr>
-								<td class="when muted small">{ago(h.created_at)}</td>
-								<td><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{n} episodes</span>{/if}</td>
-								<td class="small what">{describe(h)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+			<ol class="timeline">
+				{#each grouped as { h, n } (h.id)}
+					{@const [icon, tone] = MARK[h.type] ?? ['•', 'muted']}
+					<li>
+						<span class="mark {tone}" aria-hidden="true">{icon}</span>
+						<div class="event">
+							<div class="spread">
+								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{n} episodes</span>{/if}</span>
+								<span class="muted small when" title={new Date(h.created_at).toLocaleString()}>{ago(h.created_at)}</span>
+							</div>
+							{#if describe(h)}<div class="small what">{describe(h)}</div>{/if}
+						</div>
+					</li>
+				{/each}
+			</ol>
 		{/if}
 	{/if}
 </main>
@@ -880,17 +1042,361 @@
 	}
 	/* A scene from the title behind the whole header, evenly toned down so the text on it
 	   stays readable in every theme; the poster sits on top of it */
+	/* The hero: the scene runs the page's full width, taller, and fades into the page */
 	.head.backdrop {
-		padding: 1.25rem;
-		border-radius: var(--radius);
+		padding: 3.5rem max(1.25rem, calc((100vw - 100%) / 2)) 1.5rem;
+		margin: -1rem calc((100% - 100vw) / 2) 0;
+		min-height: 22rem;
 		background-image:
 			linear-gradient(
-				color-mix(in srgb, var(--bg) 72%, transparent),
-				color-mix(in srgb, var(--bg) 72%, transparent)
+				to bottom,
+				color-mix(in srgb, var(--bg) 45%, transparent) 0%,
+				color-mix(in srgb, var(--bg) 70%, transparent) 55%,
+				var(--bg) 100%
 			),
+			linear-gradient(to right, color-mix(in srgb, var(--bg) 55%, transparent), transparent 70%),
 			var(--backdrop);
 		background-size: cover;
-		background-position: center 25%;
+		background-position: center 20%;
+	}
+	.hero h1 {
+		font-size: clamp(1.75rem, 3.2vw, 2.6rem);
+		line-height: 1.1;
+		letter-spacing: -0.01em;
+	}
+	.hero h1 .year {
+		font-weight: 400;
+	}
+	.tagline {
+		margin: 0.2rem 0 0.4rem;
+		font-style: italic;
+		font-size: 1.05rem;
+		color: var(--muted);
+	}
+	.cert {
+		border: 1px solid currentColor;
+		border-radius: 3px;
+		padding: 0 0.3rem;
+		font-weight: 600;
+		font-size: 0.8em;
+	}
+	.rating {
+		color: var(--warn);
+		font-weight: 600;
+	}
+	.pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.5rem;
+	}
+	.pill {
+		font-size: 0.8rem;
+		padding: 0.15rem 0.6rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: color-mix(in srgb, var(--surface) 75%, transparent);
+	}
+	.strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1rem;
+		padding: 0.5rem 0.75rem;
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--surface) 80%, transparent);
+		border: 1px solid var(--border);
+		font-size: 0.9rem;
+		width: fit-content;
+		max-width: 100%;
+	}
+	.strip-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.strip-item.ok {
+		color: var(--ok);
+		font-weight: 600;
+	}
+	.strip svg {
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		opacity: 0.85;
+	}
+	/* one main button, the rest in ⋯ */
+	.actions {
+		align-items: center;
+	}
+	.more {
+		position: relative;
+	}
+	.more summary {
+		list-style: none;
+		cursor: pointer;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+	}
+	.more summary::-webkit-details-marker {
+		display: none;
+	}
+	.menu {
+		position: absolute;
+		z-index: 15;
+		top: calc(100% + 0.3rem);
+		left: 0;
+		min-width: 12rem;
+		display: grid;
+		padding: 0.3rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow, 0 6px 20px rgb(0 0 0 / 0.3));
+	}
+	.menu > button,
+	.menu > a {
+		text-align: left;
+		border: 0;
+		background: none;
+		padding: 0.45rem 0.6rem;
+		border-radius: calc(var(--radius) - 2px);
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.menu > button:hover:not(:disabled),
+	.menu > a:hover {
+		background: var(--surface-2);
+		text-decoration: none;
+	}
+	.menu > button.danger {
+		color: var(--error);
+	}
+	/* cast */
+	.cast {
+		display: flex;
+		gap: 1rem;
+		overflow-x: auto;
+		padding-bottom: 0.4rem;
+	}
+	.person {
+		flex: 0 0 92px;
+		display: grid;
+		justify-items: center;
+		text-align: center;
+		gap: 0.15rem;
+	}
+	.person img,
+	.person .face {
+		width: 76px;
+		height: 76px;
+		border-radius: 50%;
+		object-fit: cover;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+	.person .face {
+		display: grid;
+		place-items: center;
+		font-weight: 700;
+		color: var(--muted);
+	}
+	.who {
+		font-size: 0.85rem;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+	.role {
+		line-height: 1.2;
+	}
+	/* seasons */
+	.season-btn {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		text-align: left;
+	}
+	.season-poster {
+		width: 46px;
+		aspect-ratio: 2 / 3;
+		object-fit: cover;
+		border-radius: 4px;
+		flex: none;
+		background: var(--surface-2);
+	}
+	.season-label {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.season-bar {
+		display: block;
+		width: 10rem;
+		max-width: 100%;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--surface-2);
+		overflow: hidden;
+	}
+	.season-bar span {
+		display: block;
+		height: 100%;
+		background: var(--ok);
+	}
+	tr.ep td:first-child {
+		border-left: 3px solid transparent;
+	}
+	tr.ep.got td:first-child {
+		border-left-color: var(--ok);
+	}
+	tr.ep.wanting td:first-child {
+		border-left-color: var(--warn);
+	}
+	tr.ep.upcoming td {
+		font-style: italic;
+	}
+	tr.ep.upcoming .still {
+		opacity: 0.5;
+	}
+	/* albums: an artwork grid; the one chosen opens below it */
+	.albums {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+		gap: 1rem;
+		margin-bottom: 0.75rem;
+	}
+	.album-tile {
+		display: grid;
+		gap: 0.3rem;
+		min-width: 0;
+	}
+	.album-tile.unmonitored .art {
+		opacity: 0.55;
+	}
+	.cover-btn {
+		display: grid;
+		gap: 0.35rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text);
+		text-align: left;
+		cursor: pointer;
+		font: inherit;
+	}
+	.cover-btn .art {
+		position: relative;
+		display: block;
+		aspect-ratio: 1;
+		border-radius: var(--radius);
+		overflow: hidden;
+		background-color: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+	.cover-btn .art img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+	.cover-btn .gen {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: 0.5rem;
+		text-align: center;
+		color: #fff;
+		font-weight: 700;
+		text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+	}
+	.cover-btn:hover,
+	.cover-btn:active,
+	.cover-btn:focus {
+		background: none;
+	}
+	.cover-btn:hover .art,
+	.cover-btn:focus-visible .art,
+	.album-tile.selected .art {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.a-name {
+		font-weight: 600;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.a-meta {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.a-meta input {
+		margin-left: auto;
+	}
+	/* history: a timeline */
+	.timeline {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		position: relative;
+	}
+	/* the line joins one event to the next (none after the last) */
+	.timeline li:not(:last-child)::before {
+		content: '';
+		position: absolute;
+		left: calc(0.875rem - 1px);
+		top: 2.1rem;
+		bottom: -0.35rem;
+		width: 2px;
+		background: var(--border);
+	}
+	.timeline li {
+		position: relative;
+		display: flex;
+		gap: 0.8rem;
+		padding: 0.35rem 0;
+	}
+	.mark {
+		position: relative;
+		flex: none;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		font-size: 0.85rem;
+		font-weight: 800;
+		background: var(--surface);
+		border: 2px solid currentColor;
+	}
+	.mark.ok {
+		color: var(--ok);
+	}
+	.mark.accent {
+		color: var(--accent);
+	}
+	.mark.error {
+		color: var(--error);
+	}
+	.mark.warn {
+		color: var(--warn);
+	}
+	.mark.muted {
+		color: var(--muted);
+	}
+	.event {
+		flex: 1;
+		min-width: 0;
+		padding: 0.15rem 0 0.35rem;
+	}
+	.event .what {
+		overflow-wrap: anywhere;
+		color: var(--muted);
 	}
 	.phone-state {
 		display: none;
@@ -901,7 +1407,7 @@
 		gap: 0.6rem;
 	}
 	.still {
-		width: 96px;
+		width: 136px;
 		aspect-ratio: 16 / 9;
 		object-fit: cover;
 		border-radius: 4px;
@@ -910,7 +1416,7 @@
 	}
 	@media (max-width: 560px) {
 		.still {
-			width: 64px;
+			width: 84px;
 		}
 	}
 	/* Beside the text and as tall as it, as wide as that makes a 2:3 poster: the whole
@@ -939,6 +1445,10 @@
 		.head {
 			flex-direction: column;
 			gap: 1rem;
+		}
+		.head.backdrop {
+			padding-top: 1.25rem;
+			min-height: 0;
 		}
 		.poster,
 		.poster.square {
@@ -1169,7 +1679,6 @@
 	}
 	.when {
 		white-space: nowrap;
-		width: 7rem;
 	}
 	.file {
 		gap: 0.4rem;

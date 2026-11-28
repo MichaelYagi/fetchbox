@@ -957,6 +957,20 @@ class DownloadsService:
             deleted_data=delete_data,
         )
 
+    async def titles_of(self, grab_ids: list[str]) -> dict[str, str]:
+        """grab id -> the title it's for (the Library's posters and shelves link to it)."""
+        if not grab_ids:
+            return {}
+        async with self.db.sessionmaker() as s:
+            rows = (
+                await s.execute(
+                    select(GrabItem.grab_id, WantedItem.title_id)
+                    .join(WantedItem, WantedItem.id == GrabItem.wanted_item_id)
+                    .where(GrabItem.grab_id.in_(set(grab_ids)))
+                )
+            ).all()
+        return {g: t for g, t in rows}
+
     async def imported_to(self, download_ids: list[str]) -> dict[str, tuple[str, str]]:
         """download id -> (where its file is in the library, how: hardlink / copy / ...),
         from the import history; the newest import wins."""

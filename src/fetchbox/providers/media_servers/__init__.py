@@ -118,5 +118,11 @@ class MediaServerProvider(Provider):
         """Does the server see this file or folder? None: it can't tell (never raises)."""
         return None
 
+    async def link(self, kind: str, guids: list[str], name: str, year: int | None) -> str | None:
+        """A web address that opens this title on the server (``guids`` like
+        ``tmdb://603``, ``imdb://tt0133093``), or None: not there, or it can't say
+        (never raises)."""
+        return None
+
     async def aclose(self) -> None:
         return None
