@@ -184,3 +184,33 @@ async def test_a_whole_volume_is_its_issues(server: Running, c: httpx.AsyncClien
         assert ("Saga v2.cbz", [ids[3]]) in got and ("Saga 1.cbz", [ids[1]]) in got
     finally:
         await server.app.state.plugins.host.unload("volumes")
+
+
+async def test_download_rules_apply_to_a_plugins_type(
+    saga: str, server: Running, c: httpx.AsyncClient
+) -> None:
+    """A plugin's type gets Download rules like any other: its default formats, the
+    Everything list, and its own Never and Prefer words."""
+    # the type's default formats: a title that chose none takes them
+    r = await c.patch("/system/config", json={"rules": {"kinds": {"strips": {
+        "qualities": ["CBR"], "cutoff": "CBR"}}}})  # fmt: skip
+    assert r.status_code == 200, r.text
+    q = (await c.get(f"/plugins/titles/{saga}/qualities")).json()
+    assert (q["qualities"], q["cutoff"]) == (["CBR"], "CBR")
+
+    pipeline = server.app.state.plugin_pipeline
+    title = await server.app.state.media.get_title(saga)
+    k = server.app.state.plugin_titles.kind("strips")[0]
+    rows = await pipeline._rows(saga)
+    details = pipeline._details(title, rows)
+
+    def rel(name: str) -> ReleaseCandidate:
+        return ReleaseCandidate(title=name, info_hash=name.encode().hex()[:40].ljust(40, "0"))
+
+    found = [rel("Saga 1 SHADY.cbr"), rel("Saga 1.cbr"), rel("Saga 2.cbr"), rel("Saga 2 HQ.cbr")]
+    rules = {"never": ["SHADY"], "kinds": {"strips": {"prefer": ["HQ"]}}}
+    await c.patch("/system/config", json={"rules": rules})
+    picks = await pipeline.decide(title, k, details, rows, found, allowed=["CBR"], current={})
+    names = [p.candidate.title for p in picks]
+    assert "Saga 1 SHADY.cbr" not in names  # Never, on Everything: for plugin types too
+    assert names.index("Saga 2 HQ.cbr") < names.index("Saga 2.cbr")  # Prefer ranks it first

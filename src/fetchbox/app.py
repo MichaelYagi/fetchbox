@@ -333,6 +333,7 @@ def create_app(
             app.state.plugin_titles, sources=sources, grabs=grabs, library=library
         )
         app.state.plugin_pipeline = pipeline
+        pipeline.rules = lambda: config.current.rules
         library.plugin_import = pipeline.import_download
         autosearch.plugin_rss = pipeline.rss
 

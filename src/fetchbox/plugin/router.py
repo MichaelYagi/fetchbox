@@ -136,6 +136,7 @@ class MediaKindOut(BaseModel):
     plural: str
     levels: list[str]
     plugin: str
+    qualities: list[str] = Field(default=[], description="Its formats, best first")
 
 
 class HitOut(BaseModel):
@@ -187,10 +188,11 @@ def _titles(request: Request) -> PluginTitles:
 async def media_kinds(request: Request) -> list[MediaKindOut]:
     """The media kinds running plugins add (none without one): Add page buttons, Library tabs."""
     out = []
-    for kid, _k, got in _titles(request).running():
+    for kid, mk, got in _titles(request).running():
         d = kinds.get(kid)
         out.append(MediaKindOut(id=kid, name=d.label, plural=d.plural, levels=list(d.levels),
-                           plugin=got.ctx.plugin_id))  # fmt: skip
+                           plugin=got.ctx.plugin_id,
+                           qualities=list(mk.qualities.names)))  # fmt: skip
     return out
 
 

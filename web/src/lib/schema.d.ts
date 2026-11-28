@@ -788,6 +788,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/download-rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Rules
+         * @description What some Download rules (saved, or a draft) make of release names: recent ones of
+         *     that media type, or the ones given.
+         */
+        post: operations["preview_rules_api_v1_download_rules_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads": {
         parameters: {
             query?: never;
@@ -3478,12 +3499,9 @@ export interface components {
         ArtistIn: {
             /**
              * Album Kinds
-             * @description Which kinds are wanted (studio albums by default)
-             * @default [
-             *       "album"
-             *     ]
+             * @description Which kinds are wanted; empty: the Download rules' (studio albums at first)
              */
-            album_kinds: ("album" | "ep" | "single" | "live" | "compilation" | "other")[];
+            album_kinds?: ("album" | "ep" | "single" | "live" | "compilation" | "other")[] | null;
             /**
              * Folder
              * @description Its own library folder. Empty, or the default folder for its kind: the one set in Settings (and it follows that). An existing folder is reused; another path becomes a new library folder
@@ -3501,14 +3519,16 @@ export interface components {
              * @enum {string}
              */
             monitor_mode: "all" | "future" | "latest" | "none";
-            /** Profile Id */
-            profile_id: string;
+            /**
+             * Profile Id
+             * @description Empty: the default quality in Settings > Download rules
+             */
+            profile_id?: string | null;
             /**
              * Search
-             * @description Search for wanted albums now
-             * @default false
+             * @description Search for wanted albums now; empty: the Download rules'
              */
-            search: boolean;
+            search?: boolean | null;
             /**
              * Title Folder
              * @description Its own folder inside the library folder (an existing one: new files join it). Empty: the naming decides, when the first file is filed
@@ -4982,6 +5002,80 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * KindRules
+         * @description Download rules for one media type (Movies, TV, Music, or a plugin's).
+         */
+        KindRules: {
+            /**
+             * Album Kinds
+             * @description Music: which kinds of release are wanted
+             * @default [
+             *       "album"
+             *     ]
+             */
+            album_kinds: string[];
+            /**
+             * Cutoff
+             * @description Plugin types: good enough at
+             */
+            cutoff?: string | null;
+            /**
+             * Default Profile Id
+             * @description The quality profile new titles get; empty: the first one
+             */
+            default_profile_id?: string | null;
+            /**
+             * Minimum Availability
+             * @description Movies: when to start searching
+             * @default released
+             * @enum {string}
+             */
+            minimum_availability: "announced" | "in_cinemas" | "released";
+            /**
+             * Must
+             * @description When set, a release's name must contain at least one of these
+             * @default []
+             */
+            must: string[];
+            /**
+             * Never
+             * @description Releases whose names contain any of these are never taken
+             * @default []
+             */
+            never: string[];
+            /**
+             * Patterns
+             * @description Advanced: regular expressions
+             * @default []
+             */
+            patterns: components["schemas"]["PatternRule"][];
+            /**
+             * Prefer
+             * @description Each of these in a release's name ranks it higher
+             * @default []
+             */
+            prefer: string[];
+            /**
+             * Qualities
+             * @description Plugin types: accepted formats
+             * @default []
+             */
+            qualities: string[];
+            /**
+             * Search On Add
+             * @description Search for a new title straight away
+             * @default true
+             */
+            search_on_add: boolean;
+            /**
+             * Series Mode
+             * @description TV: which episodes of a new show
+             * @default all
+             * @enum {string}
+             */
+            series_mode: "all" | "future" | "missing" | "first_season" | "latest_season" | "none";
+        };
         /** Library */
         Library: {
             /** Id */
@@ -5101,6 +5195,12 @@ export interface components {
             plugin: string;
             /** Plural */
             plural: string;
+            /**
+             * Qualities
+             * @description Its formats, best first
+             * @default []
+             */
+            qualities: string[];
         };
         /** MediaServerIn */
         MediaServerIn: {
@@ -5661,6 +5761,25 @@ export interface components {
              * @enum {string}
              */
             type: "edition" | "release_group" | "release_title";
+        };
+        /**
+         * PatternRule
+         * @description An advanced release-name rule: a regular expression and what it's worth.
+         */
+        PatternRule: {
+            /** Name */
+            name?: string | null;
+            /**
+             * Pattern
+             * @description A regular expression
+             */
+            pattern: string;
+            /**
+             * Score
+             * @description Added when it matches
+             * @default 10
+             */
+            score: number;
         };
         /** PermissionOut */
         PermissionOut: {
@@ -6365,6 +6484,113 @@ export interface components {
              */
             version: number;
         };
+        /**
+         * RulesConfig
+         * @description Settings > Download rules: one place for what gets downloaded, per media type.
+         */
+        RulesConfig: {
+            /**
+             * Kinds
+             * @description A plugin's media types
+             * @default {}
+             */
+            kinds: {
+                [key: string]: components["schemas"]["KindRules"];
+            };
+            /**
+             * @default {
+             *       "album_kinds": [
+             *         "album"
+             *       ],
+             *       "minimum_availability": "released",
+             *       "must": [],
+             *       "never": [],
+             *       "patterns": [],
+             *       "prefer": [],
+             *       "qualities": [],
+             *       "search_on_add": true,
+             *       "series_mode": "all"
+             *     }
+             */
+            movie: components["schemas"]["KindRules"];
+            /**
+             * @default {
+             *       "album_kinds": [
+             *         "album"
+             *       ],
+             *       "minimum_availability": "released",
+             *       "must": [],
+             *       "never": [],
+             *       "patterns": [],
+             *       "prefer": [],
+             *       "qualities": [],
+             *       "search_on_add": false,
+             *       "series_mode": "all"
+             *     }
+             */
+            music: components["schemas"]["KindRules"];
+            /**
+             * Never
+             * @description Everything: releases whose names contain any of these are never taken, for every media type (no exceptions)
+             * @default []
+             */
+            never: string[];
+            /**
+             * Prefer Protocol
+             * @description Between equally good releases, which to take
+             * @default either
+             * @enum {string}
+             */
+            prefer_protocol: "either" | "torrent" | "usenet";
+            /**
+             * @default {
+             *       "album_kinds": [
+             *         "album"
+             *       ],
+             *       "minimum_availability": "released",
+             *       "must": [],
+             *       "never": [],
+             *       "patterns": [],
+             *       "prefer": [],
+             *       "qualities": [],
+             *       "search_on_add": true,
+             *       "series_mode": "all"
+             *     }
+             */
+            series: components["schemas"]["KindRules"];
+        };
+        /** RulesPreviewIn */
+        RulesPreviewIn: {
+            /**
+             * Kind
+             * @description movie, series, music, or a plugin's
+             */
+            kind: string;
+            /** @description Rules to try (unsaved); empty: the saved ones */
+            rules?: components["schemas"]["RulesConfig"] | null;
+            /**
+             * Titles
+             * @description Release names to try; empty: recent ones
+             */
+            titles?: string[] | null;
+        };
+        /** RulesPreviewRow */
+        RulesPreviewRow: {
+            /**
+             * Bonus
+             * @description What Prefer words and patterns add to its rank
+             */
+            bonus: number;
+            /** Matched */
+            matched: string[];
+            /**
+             * Rejected
+             * @description Why the rules would never take it
+             */
+            rejected: string | null;
+            /** Title */
+            title: string;
+        };
         /** SampleOut */
         SampleOut: {
             /** Label */
@@ -6945,32 +7171,30 @@ export interface components {
             kind: "movie" | "series";
             /**
              * Minimum Availability
-             * @description Movies: start searching once it is announced, in cinemas, or released (digital or physical)
-             * @default released
-             * @enum {string}
+             * @description Movies: start searching once it is announced, in cinemas, or released (digital or physical); empty: the Download rules' default
              */
-            minimum_availability: "announced" | "in_cinemas" | "released";
+            minimum_availability?: ("announced" | "in_cinemas" | "released") | null;
             /**
              * Monitor Mode
-             * @description Series: all, future, missing, first_season, latest_season or none
-             * @default all
-             * @enum {string}
+             * @description Series: all, future, missing, first_season, latest_season or none; empty: the Download rules' default
              */
-            monitor_mode: "all" | "future" | "missing" | "first_season" | "latest_season" | "none";
+            monitor_mode?: ("all" | "future" | "missing" | "first_season" | "latest_season" | "none") | null;
             /**
              * Monitored
              * @description Movies: monitored or not
              * @default true
              */
             monitored: boolean;
-            /** Profile Id */
-            profile_id: string;
+            /**
+             * Profile Id
+             * @description Empty: the default quality in Settings > Download rules
+             */
+            profile_id?: string | null;
             /**
              * Search
-             * @description Search for it now; otherwise at the regular missing-search interval
-             * @default true
+             * @description Search for it now; otherwise at the regular missing-search interval. Empty: the Download rules' default
              */
-            search: boolean;
+            search?: boolean | null;
             /**
              * Title Folder
              * @description Its own folder inside the library folder (an existing one: new files join it). Empty: the naming decides, when the first file is filed
@@ -9831,6 +10055,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_rules_api_v1_download_rules_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulesPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesPreviewRow"][];
                 };
             };
             /** @description Validation Error */

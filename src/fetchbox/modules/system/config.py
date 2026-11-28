@@ -138,6 +138,10 @@ class KindRules(BaseModel):
         default=["album"], description="Music: which kinds of release are wanted"
     )
     search_on_add: bool = Field(default=True, description="Search for a new title straight away")
+    # a plugin's type (Comics): the formats a new title takes, best first, and when it's
+    # good enough (empty: every format the plugin has; the best)
+    qualities: list[str] = Field(default=[], description="Plugin types: accepted formats")
+    cutoff: str | None = Field(default=None, description="Plugin types: good enough at")
 
     @field_validator("never", "must", "prefer")
     @classmethod

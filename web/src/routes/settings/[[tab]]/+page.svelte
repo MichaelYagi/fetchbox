@@ -14,6 +14,7 @@
 	import NetworkCard from '#lib/NetworkCard.svelte';
 	import NotificationsCard from '#lib/NotificationsCard.svelte';
 	import PlexWatchlistCard from '#lib/PlexWatchlistCard.svelte';
+	import DownloadRules from '#lib/DownloadRules.svelte';
 	import Path from '#lib/Path.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -25,6 +26,7 @@
 		['general', 'General'],
 		['sources', 'Sources'],
 		['library', 'Library'],
+		['rules', 'Download rules'],
 		['connections', 'Connections'],
 		['network', 'Network'],
 		['plugins', 'Plugins'],
@@ -829,6 +831,14 @@
 				<LibraryCheckCard />
 			</div>
 		{/if}
+	</section>
+	</div>
+
+	<div hidden={tab !== 'rules'}>
+	<section id="rules">
+		<h2>Download rules</h2>
+		<p class="muted small">What gets downloaded, in one place: quality and sizes, words in release names to prefer or avoid, and what a new title gets. A title's own choices still win.</p>
+		{#if tab === 'rules'}<DownloadRules />{/if}
 	</section>
 	</div>
 

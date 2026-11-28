@@ -17,7 +17,6 @@
 
 	let accounts = $state<Account[]>([]);
 	let items = $state<Item[]>([]);
-	let profiles = $state<S['ProfileOut'][]>([]);
 	let cfg = $state<Watchlist | null>(null);
 	let busy = $state('');
 	let error = $state('');
@@ -29,12 +28,6 @@
 	// Plex servers under Media servers: the token each was added with reads its watchlist too
 	let servers = $state<{ id: string; name: string; kind: string }[]>([]);
 
-	const MODES: [string, string][] = [
-		['all', 'Every episode'],
-		['future', 'New episodes only'],
-		['first_season', 'The first season'],
-		['latest_season', 'The latest season']
-	];
 	const STATE: Record<string, [string, string]> = {
 		added: ['ok', 'Added'],
 		waiting: ['warn', 'Waiting'],
@@ -54,12 +47,8 @@
 			]);
 			servers = all.filter((x) => x.kind === 'plex');
 			if (!cfg) {
-				const [c, p] = await Promise.all([
-					get<S['ConfigOut']>('/system/config'),
-					get<S['ProfileOut'][]>('/quality-profiles')
-				]);
+				const c = await get<S['ConfigOut']>('/system/config');
 				cfg = c.config.watchlist as Watchlist;
-				profiles = p.filter((x) => x.media === 'video');
 			}
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
@@ -226,28 +215,10 @@
 	{/if}
 
 	{#if following && cfg}
-		<div class="options">
-			<label class="field"
-				><span>Movies' quality</span>
-				<select value={cfg.movie_profile_id ?? ''} onchange={(e) => save({ movie_profile_id: e.currentTarget.value || null })}>
-					<option value="">{profiles[0]?.name ?? 'The first profile'} (the first)</option>
-					{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-				</select></label
-			>
-			<label class="field"
-				><span>Shows' quality</span>
-				<select value={cfg.series_profile_id ?? ''} onchange={(e) => save({ series_profile_id: e.currentTarget.value || null })}>
-					<option value="">{profiles[0]?.name ?? 'The first profile'} (the first)</option>
-					{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-				</select></label
-			>
-			<label class="field"
-				><span>Of a show, download</span>
-				<select value={cfg.series_mode} onchange={(e) => save({ series_mode: e.currentTarget.value as Watchlist['series_mode'] })}>
-					{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
-				</select></label
-			>
-		</div>
+		<p class="muted small">
+			Watchlisted titles get the defaults in <a href="/settings/rules">Download rules</a>: the quality for movies and for
+			shows, and which episodes of a show.
+		</p>
 		<label class="check">
 			<input type="checkbox" checked={cfg.ask_first} onchange={(e) => save({ ask_first: e.currentTarget.checked })} />
 			Ask me first: watchlisted titles wait here for approval instead of downloading
