@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Path from '#lib/Path.svelte';
+	import Cover from '#lib/Cover.svelte';
 	import { defaultProfileId, kindOf } from '#lib/kinds.ts';
 	import { ApiError, bytes, get, post, type S } from '#lib/api.ts';
 
@@ -240,7 +241,7 @@
 						bind:checked={chosen[item.folder]}
 						disabled={item.status === 'imported' || !item.match}
 					/>
-					{#if matchImage(item.match)}<img src={matchImage(item.match)} alt="" loading="lazy" />{:else}<div class="noposter"></div>{/if}
+					<Cover src={matchImage(item.match)} name={item.match?.name ?? item.folder} width="46px" radius="4px" />
 					<div class="body">
 						<div class="folder" title={item.folder}>{item.folder}</div>
 						<div class="muted small">
@@ -265,7 +266,7 @@
 							</form>
 							{#each found as m (m.tmdb_id)}
 								<button class="pick" onclick={() => pick(item, m)}>
-									{#if m.poster_url}<img src={m.poster_url} alt="" />{/if}
+									<Cover src={m.poster_url} name={m.name} width="46px" radius="4px" />
 									<span><strong>{m.name}</strong> {m.year ?? ''}<br /><span class="muted small">{m.overview.slice(0, 140)}</span></span>
 								</button>
 							{/each}
@@ -322,15 +323,6 @@
 	}
 	.item > input {
 		margin-top: 0.4rem;
-	}
-	img,
-	.noposter {
-		width: 46px;
-		aspect-ratio: 2 / 3;
-		object-fit: cover;
-		border-radius: 4px;
-		background: var(--surface-2);
-		flex: none;
 	}
 	.body {
 		flex: 1;

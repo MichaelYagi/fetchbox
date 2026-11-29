@@ -23,23 +23,13 @@
 		return null;
 	}
 
-	// TMDB posters come in sizes: a tiny one blurs in while the real one loads
-	const tiny = (url: string) => (url.includes('image.tmdb.org/t/p/') ? url.replace(/\/t\/p\/[a-z0-9]+\//, '/t/p/w92/') : null);
-
-	// A title with no poster gets one: its name on a gradient of its own (stable per name)
-	function hue(name: string): number {
-		let h = 0;
-		for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
-		return h;
-	}
-	export const generated = (name: string) => {
-		const h = hue(name);
-		return `linear-gradient(160deg, hsl(${h} 45% 38%), hsl(${(h + 50) % 360} 50% 20%))`;
-	};
-	export { tiny };
+	// (the generated poster lives in Cover.svelte; re-exported for older imports)
+	export { generated } from './Cover.svelte';
 </script>
 
 <script lang="ts">
+	import Cover from './Cover.svelte';
+
 	let {
 		title,
 		progress = null,
@@ -49,18 +39,14 @@
 
 	const stage = $derived(stageOf(title, progress != null));
 	const c = $derived(counts(title));
-	let loaded = $state(false);
-	const CHIP: Record<Stage, string> = { acquired: 'In your library', missing: 'Missing', downloading: 'Downloading', unmonitored: 'Not monitored' };
+	const CHIP: Record<Stage, string> = { acquired: 'In your library', missing: 'Missing', downloading: 'Downloading', unmonitored: 'Not wanted' };
 	const ring = $derived(progress == null ? 0 : Math.max(0.02, Math.min(progress, 1)));
 </script>
 
 <a class="card-poster" href="/title/{title.id}" title={title.name}>
-	<div class="art" style:background-image={title.poster_url ? (tiny(title.poster_url) ? `url(${tiny(title.poster_url)})` : 'none') : generated(title.name)}>
-		{#if title.poster_url}
-			<img src={title.poster_url} alt="" loading="lazy" class:loaded onload={() => (loaded = true)} />
-		{:else}
-			<span class="gen-name">{title.name}</span>
-		{/if}
+	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
+	<div class="art">
+		<Cover src={title.poster_url} name={title.name} fill radius="0" />
 		<span class="chip {stage}" title={CHIP[stage]} aria-label={CHIP[stage]}>
 			{#if stage === 'downloading'}
 				<svg viewBox="0 0 20 20" aria-hidden="true">
@@ -111,39 +97,6 @@
 		background-size: cover;
 		background-position: center;
 		border: 1px solid var(--border);
-	}
-	/* the tiny poster, blurred, until the real one has loaded */
-	.art::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: inherit;
-		filter: blur(12px);
-		transform: scale(1.1);
-	}
-	img {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		opacity: 0;
-		transition: opacity 0.3s ease;
-	}
-	img.loaded {
-		opacity: 1;
-	}
-	.gen-name {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		padding: 0.75rem;
-		text-align: center;
-		font-weight: 700;
-		color: #fff;
-		text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
-		line-height: 1.25;
 	}
 	.chip {
 		position: absolute;

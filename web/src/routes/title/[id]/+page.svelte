@@ -7,7 +7,7 @@
 	import Path from '#lib/Path.svelte';
 	import { profileMedia } from '#lib/kinds.ts';
 	import ReleasesTable from '#lib/ReleasesTable.svelte';
-	import { generated } from '#lib/PosterCard.svelte';
+	import Cover from '#lib/Cover.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
 	import { ago, ApiError, bytes, del, duration, get, patch, post, put, type S, type Title } from '#lib/api.ts';
 
@@ -100,6 +100,13 @@
 			root.style.removeProperty('--page-width');
 		};
 	});
+	// where the poster goes: Plex when you have it there, else TMDB
+	const posterHref = $derived(
+		watchAt?.url ??
+			(title?.tmdb_id && (title.kind === 'movie' || title.kind === 'series')
+				? `https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}`
+				: null)
+	);
 	// an episode you have, where Plex has it: its page there
 	const plexEp = (season: number, e: S['EpisodeOut']) =>
 		e.wanted.state === 'acquired' ? watchAt?.episodes?.[`${season}:${e.number}`] : undefined;
@@ -569,17 +576,15 @@
 		{#if !error}<p class="muted">Loading…</p>{/if}
 	{:else}
 		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
-			{#if title.poster_url}
-				<!-- the poster opens it in Plex when you have it, else on TMDB -->
-				{@const posterHref = watchAt?.url ?? (title.tmdb_id && (title.kind === 'movie' || title.kind === 'series') ? `https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}` : null)}
-				{#if posterHref}
-					{@const where = watchAt ? 'Plex' : 'TMDB'}
-					<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title="{title.name} in {where}">
-						<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="{title.name} in {where}" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
-					</a>
-				{:else}
-					<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
-				{/if}
+			<!-- the poster opens it in Plex when you have it, else on TMDB; every title has
+			     one: its name on its colour until the picture loads (or when there's none) -->
+			{#if posterHref}
+				{@const where = watchAt ? 'Plex' : 'TMDB'}
+				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title="{title.name} in {where}">
+					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} alt="{title.name} in {where}" fill eager /></span>
+				</a>
+			{:else}
+				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} fill eager /></span>
 			{/if}
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
@@ -650,7 +655,7 @@
 				{/if}
 				{#if wanted}
 					<div class="row">
-						<Badge state={wanted.state} />
+						<Badge state={wanted.state} monitored={wanted.monitored} />
 						{#if wanted.lock}<span class="badge" title="Automatic search leaves it alone">Locked</span>{/if}
 						{#if wanted.state === 'acquired'}
 							<span class="badge {wanted.cutoff_met ? 'ok' : 'warn'}">
@@ -839,14 +844,13 @@
 						{#each g.items as a (a.id)}
 							<div class="album-tile" class:unmonitored={!a.wanted.monitored} class:selected={!!openAlbum[a.id]}>
 								<button class="cover-btn" onclick={() => toggleAlbum(a)} aria-expanded={!!openAlbum[a.id]} title={a.name}>
-									<span class="art" style:background-image={a.cover_url ? null : generated(a.name)}>
-										{#if a.cover_url}<img src={a.cover_url} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} />{:else}<span class="gen">{a.name}</span>{/if}
-									</span>
+									<!-- the name on its colour first; the cover fades in over it (see Cover) -->
+									<span class="art"><Cover src={a.cover_url} name={a.name} fill radius="0" /></span>
 									<span class="a-name">{a.name}</span>
 								</button>
 								<span class="a-meta small">
 									<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>
-									{#if a.wanted.state === 'missing' && !released(a)}<span class="muted">Not out</span>{:else}<Badge state={a.wanted.state} />{/if}
+									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not wanted</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">Not out</span>{:else}<Badge state={a.wanted.state} />{/if}
 									<input type="checkbox" title="Wanted" aria-label="{a.name} wanted" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 								</span>
 							</div>
@@ -855,7 +859,7 @@
 					{#each g.items.filter((x) => openAlbum[x.id]) as a (a.id)}
 						<div class="card album" class:unmonitored={!a.wanted.monitored}>
 							<div class="album-head">
-								{#if a.cover_url}<img class="cover" src={a.cover_url} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} />{:else}<div class="cover"></div>{/if}
+								<span class="cover cover-box"><Cover src={a.cover_url} name={a.name} fill radius="4px" /></span>
 								<div class="grow">
 									<button class="link" onclick={() => toggleAlbum(a)} aria-expanded={!!openAlbum[a.id]}>
 										<strong>{a.name}</strong>
@@ -865,7 +869,9 @@
 									</div>
 								</div>
 								<div class="row">
-									{#if a.wanted.state === 'missing' && !released(a)}
+									{#if a.wanted.state === 'missing' && !a.wanted.monitored}
+										<span class="muted small">Not wanted</span>
+									{:else if a.wanted.state === 'missing' && !released(a)}
 										<span class="muted small">{a.release_date ? `Out ${a.release_date}` : 'Not out yet'}</span>
 									{:else}<Badge state={a.wanted.state} />{/if}
 									<input type="checkbox" title="Wanted" aria-label="Wanted" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
@@ -928,7 +934,7 @@
 								<td class="num muted">{i.number ?? ''}</td>
 								<td>{i.name ?? `#${i.number ?? ''}`}</td>
 								<td class="muted small date">{i.released ?? ''}</td>
-								<td><Badge state={i.state} />{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}</td>
+								<td><Badge state={i.state} monitored={i.monitored} />{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}</td>
 								<td><input type="checkbox" title="Wanted" aria-label="Wanted" checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
 								<td class="act">
 									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title="Search for this {itemWord} and grab the best release">Search</button>
@@ -961,9 +967,9 @@
 											{#if seasonPosters[x.number]}
 												{@const plexSeason = watchAt?.seasons?.[String(x.number)]}
 												{#if plexSeason}
-													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in Plex"><img class="season-poster" src={seasonPosters[x.number]} alt="{seasonName(x.number)} in Plex" loading="lazy" /></a>
-												{:else}<img class="season-poster" src={seasonPosters[x.number]} alt="" loading="lazy" />{/if}
-											{:else if Object.keys(seasonPosters).length}<span class="season-poster none" aria-hidden="true">{x.number || 'S'}</span>{/if}
+													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in Plex"><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt="{seasonName(x.number)} in Plex" fill radius="4px" /></span></a>
+												{:else}<span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} fill radius="4px" /></span>{/if}
+											{:else if Object.keys(seasonPosters).length}<span class="season-poster"><Cover name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
 												<span class="season-label">
 													<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
@@ -1442,19 +1448,14 @@
 		text-align: left;
 	}
 	.season-poster {
+		position: relative;
+		display: block;
 		width: 46px;
 		aspect-ratio: 2 / 3;
-		object-fit: cover;
 		border-radius: 4px;
+		overflow: hidden;
 		flex: none;
 		background: var(--surface-2);
-	}
-	.season-poster.none {
-		display: grid;
-		place-items: center;
-		font-weight: 700;
-		color: var(--muted);
-		border: 1px solid var(--border);
 	}
 	.season-label {
 		display: grid;
@@ -1525,22 +1526,10 @@
 		background-color: var(--surface-2);
 		border: 1px solid var(--border);
 	}
-	.cover-btn .art img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
+	.cover-box {
+		position: relative;
 		display: block;
-	}
-	.cover-btn .gen {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		padding: 0.5rem;
-		text-align: center;
-		color: #fff;
-		font-weight: 700;
-		text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+		overflow: hidden;
 	}
 	.cover-btn:hover,
 	.cover-btn:active,
@@ -1651,11 +1640,13 @@
 	/* Beside the text and as tall as it, as wide as that makes a 2:3 poster: the whole
 	   poster, never cropped; between 270px and 540px tall */
 	.poster {
+		position: relative;
+		display: block;
+		overflow: hidden;
 		flex: none;
 		height: clamp(270px, var(--info-height, 270px), 540px);
 		width: auto;
 		aspect-ratio: 2 / 3;
-		object-fit: cover;
 		border-radius: var(--radius);
 		background: var(--surface-2);
 	}

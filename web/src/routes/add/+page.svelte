@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
+	import Cover from '#lib/Cover.svelte';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, type CoreKind } from '#lib/kinds.ts';
 
@@ -440,11 +441,7 @@
 						onclick={mine ? undefined : () => pickIf(adding === null && !!profile, open)}
 						onkeydown={mine ? undefined : (e: KeyboardEvent) => pickKey(e, adding === null && !!profile, open)}
 					>
-						{#if r.poster_url}
-							<img src={r.poster_url} alt="" loading="lazy" />
-						{:else}
-							<div class="noposter"></div>
-						{/if}
+						<Cover src={r.poster_url} name={r.name} width="72px" radius="6px" />
 						<div class="body">
 							<div class="spread">
 								<strong>{r.name} {r.year ? `(${r.year})` : ''}</strong>
@@ -466,8 +463,8 @@
 			{@const name = pending.kind === 'music' ? pending.a.name : `${pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
 			<form method="dialog" class="stack" onsubmit={confirmAdd}>
 				<div class="head">
-					{#if pending.kind !== 'music' && pending.r.poster_url}
-						<img src={pending.r.poster_url} alt="" />
+					{#if pending.kind !== 'music'}
+						<Cover src={pending.r.poster_url} name={pending.r.name} width="56px" radius="6px" eager />
 					{/if}
 					<div>
 						<h2 id="add-title">Add {name}</h2>
@@ -741,9 +738,6 @@
 	.head p {
 		margin: 0;
 	}
-	.head img {
-		width: 56px;
-	}
 	.field {
 		display: grid;
 		gap: 0.3rem;
@@ -849,8 +843,8 @@
 		color: var(--muted);
 		white-space: nowrap;
 	}
-	img,
-	.noposter {
+	/* (screenshots: see .shots and .stage) */
+	img {
 		width: 72px;
 		aspect-ratio: 2 / 3;
 		object-fit: cover;
