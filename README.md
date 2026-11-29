@@ -94,8 +94,10 @@ they come back after an image update; or copy a `.whl` into `/config/plugins/dro
 Each release has a Windows installer (and a portable .zip), macOS disk images (Apple
 Silicon and Intel), and for Linux a .deb (a service), an AppImage and a plain binary.
 Windows and macOS start in the tray / menu bar, open Fetchbox in your browser, and
-update themselves from the tray menu. They're unsigned: the bundled README.txt explains
-getting past SmartScreen or Gatekeeper. Building them yourself: `packaging/README.md`.
+update themselves from the tray menu. The Windows build is unsigned; the macOS one is
+signed with Fetchbox's own certificate (the same every release, so macOS keeps its folder
+permissions across updates), not Apple's. The bundled README.txt explains getting past
+SmartScreen or Gatekeeper the first time. Building them yourself: `packaging/README.md`.
 
 ### Recommended setup: a Mac, a NAS and Plex
 
