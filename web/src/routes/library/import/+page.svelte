@@ -305,10 +305,6 @@
 		margin-bottom: 0.75rem;
 		flex-wrap: wrap;
 	}
-	.tabs button.on {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
 	.list {
 		display: grid;
 		gap: 0.5rem;

@@ -166,6 +166,20 @@ main {
 .dots > .badge::after {
 	content: none !important;
 }
+/* Tabs (Library, Add, Activity, Import, Download rules): a row of buttons, the chosen one
+   filled with the theme's accent */
+[role='tablist'] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin-bottom: 0.75rem;
+}
+[role='tablist'] > [role='tab'][aria-selected='true'],
+[role='tablist'] > [role='tab'][aria-selected='true']:hover:not(:disabled) {
+	background: var(--accent);
+	color: var(--accent-text);
+	border-color: var(--accent);
+}
 .spread {
 	display: flex;
 	justify-content: space-between;

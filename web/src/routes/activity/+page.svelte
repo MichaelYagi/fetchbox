@@ -165,10 +165,6 @@
 </main>
 
 <style>
-	.tabs button.active {
-		border-color: var(--accent);
-		color: var(--text);
-	}
 	.filters {
 		margin: 0.5rem 0 0.75rem;
 	}

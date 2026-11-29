@@ -751,16 +751,6 @@
 	.end {
 		justify-content: flex-end;
 	}
-	.tabs {
-		display: flex;
-		gap: 0.25rem;
-		margin-bottom: 0.75rem;
-	}
-	.tabs button.active {
-		background: var(--accent);
-		color: var(--accent-text);
-		border-color: var(--accent);
-	}
 	.grow {
 		flex: 1;
 		min-width: 12rem;
