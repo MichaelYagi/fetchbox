@@ -163,9 +163,13 @@
 	// Settings > Download rules: what a new title of each type gets (changeable per title)
 	type KindRules = { default_profile_id: string | null; series_mode: string; minimum_availability: string; album_kinds: string[]; search_on_add: boolean };
 	let rules = $state<Record<string, KindRules> | null>(null);
+	let tmdbKey = $state(true); // a TMDB key set (else TVmaze and Wikidata are searched)
 	$effect(() => {
 		get<S['ConfigOut']>('/system/config')
-			.then((c) => (rules = c.config.rules as Record<string, KindRules>))
+			.then((c) => {
+				rules = c.config.rules as Record<string, KindRules>;
+				tmdbKey = !!(c.config.tmdb as { api_key?: string | null } | undefined)?.api_key;
+			})
 			.catch(() => {});
 	});
 
@@ -368,6 +372,11 @@
 		</div>
 		{#if kind === 'music'}
 			<p class="muted small hint">Artists, albums and track lists come from MusicBrainz.</p>
+		{:else if !tmdbKey && (kind === 'movie' || kind === 'series')}
+			<p class="muted small hint">
+				{kind === 'series' ? 'Shows come from TVmaze' : 'Movies come from Wikidata and Wikipedia'}, no key needed. Not finding it, or want
+				a poster for every movie? <a href="/settings/sources#tmdb">Add a TMDB key</a> (optional).
+			</p>
 		{/if}
 	</form>
 

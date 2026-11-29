@@ -33,7 +33,7 @@
 	const done = (i: number): boolean => {
 		const s = status;
 		if (!s) return false;
-		return [false, saved.has(1), s.tmdb, s.indexers > 0, saved.has(4) || s.download_clients > 0, s.media_servers > 0, false][i] ?? false;
+		return [false, saved.has(1), true, s.indexers > 0, saved.has(4) || s.download_clients > 0, s.media_servers > 0, false][i] ?? false;
 	};
 	const go = (i: number) => ((step = i), (error = ''), (note = ''));
 	const skip = () => ((skipped = new Set([...skipped, step])), go(step + 1));
@@ -185,15 +185,17 @@
 		{:else if step === 2}
 			<h2>Movies and TV information</h2>
 			<p class="muted">
-				Movies and shows are looked up on TMDB, which needs a free key: sign up at
+				<strong>Nothing to do here unless you want to.</strong> Without a key, shows come from TVmaze and movies from
+				Wikidata and Wikipedia; music from MusicBrainz. <strong>Optional:</strong> a free TMDB key gives the fuller experience
+				(a poster for every movie, scenes behind the title, release dates by kind): sign up at
 				<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">themoviedb.org/settings/api</a> and paste
-				the API key (v3) or the read access token. Music needs nothing (MusicBrainz).
+				the API key (v3) or the read access token. You can add it later in Settings.
 			</p>
 			{#if status?.tmdb}<p class="ok small">✓ A TMDB key is set.</p>{/if}
 			<label class="field"><span>TMDB API key</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
 			<div class="row">
 				<button class="primary" onclick={saveTmdb} disabled={busy || !tmdbKey.trim()}>Save</button>
-				<button onclick={() => go(step + 1)}>{status?.tmdb ? 'Continue' : 'Skip'}</button>
+				<button onclick={() => go(step + 1)}>{status?.tmdb ? 'Continue' : 'Continue without a key'}</button>
 			</div>
 		{:else if step === 3}
 			<h2>Indexer</h2>
@@ -267,7 +269,7 @@
 		{:else}
 			<h2>Done</h2>
 			<ul class="summary">
-				<li>{status?.tmdb ? '✓' : '·'} Movies and TV information {status?.tmdb ? '' : '(skipped: needed to add movies and shows)'}</li>
+				<li>✓ Movies and TV information {status?.tmdb ? '(TMDB)' : '(TVmaze and Wikidata; a TMDB key is optional)'}</li>
 				<li>{status?.indexers ? '✓' : '·'} Indexer {status?.indexers ? '' : '(skipped: only public-domain films can be found)'}</li>
 				<li>✓ Downloads: {status?.download_clients ? 'your client' : 'the built-in engine'}</li>
 				<li>{status?.media_servers ? '✓' : '·'} Media server {status?.media_servers ? '' : '(skipped)'}</li>

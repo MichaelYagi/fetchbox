@@ -272,6 +272,8 @@
 		}
 	}
 
+	// back to the key-free sources
+	const removeTmdb = () => act('tmdb', () => patch('/system/config', { tmdb: { api_key: null } }), 'TMDB key removed: using TVmaze and Wikidata.');
 	const saveTmdb = (e: SubmitEvent) => {
 		e.preventDefault();
 		act('tmdb', () => patch('/system/config', { tmdb: { api_key: tmdbKey.trim() || null } }), 'TMDB key saved.').then(
@@ -408,7 +410,7 @@
 	</nav>
 	<div class="panes">
 	<div hidden={tab !== 'general'}>
-	<p class="muted small setup-again">New here, or starting over? <a href="/setup">Run the setup</a>: library folders, TMDB, an indexer, downloads and Plex, one step at a time.</p>
+	<p class="muted small setup-again">New here, or starting over? <a href="/setup">Run the setup</a>: library folders, an indexer, downloads and Plex, one step at a time.</p>
 	{#if session.host}
 		<section id="computer">
 			<h2>This computer</h2>
@@ -492,13 +494,18 @@
 
 	<div hidden={tab !== 'sources'}>
 	<section id="tmdb">
-		<h2>Movie and show information (TMDB)</h2>
+		<h2>Movie and show information</h2>
 		<form class="card stack" onsubmit={saveTmdb}>
+			<p class="small">
+				{#if config?.config.tmdb.api_key}<strong>Using TMDB</strong> (a key is set).{:else}<strong>Using TVmaze and Wikidata</strong>: no key needed.{/if}
+			</p>
 			<p class="muted small">
-				Searching for movies needs a free API key from
+				Without a key, shows come from <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">TVmaze</a> and movies from
+				<a href="https://www.wikidata.org" target="_blank" rel="noreferrer">Wikidata</a> and Wikipedia.
+				<strong>Optional:</strong> a free TMDB key gives the fuller experience: a poster for every movie, scenes behind the
+				title, release dates for cinemas, digital and disc, and search in your language. Get one at
 				<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">themoviedb.org/settings/api</a>
 				(the v3 key or the v4 read access token).
-				{#if config?.config.tmdb.api_key}A key is set.{:else}<strong>No key is set yet.</strong>{/if}
 			</p>
 			{#if config?.overridden.includes('tmdb.api_key')}
 				<p class="notice warn">Set by the FETCHBOX_TMDB_API_KEY environment variable.</p>
@@ -506,6 +513,9 @@
 				<div class="row">
 					<input class="grow" type="password" placeholder={config?.config.tmdb.api_key ? '••••••••  (replace)' : 'API key'} bind:value={tmdbKey} autocomplete="off" />
 					<button class="primary" disabled={!tmdbKey.trim() || busy === 'tmdb'}>Save</button>
+					{#if config?.config.tmdb.api_key}
+						<button type="button" onclick={removeTmdb} disabled={busy === 'tmdb'} title="Back to TVmaze and Wikidata">Remove key</button>
+					{/if}
 				</div>
 			{/if}
 		</form>

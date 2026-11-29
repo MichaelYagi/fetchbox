@@ -31,7 +31,7 @@
 	// Fetched once per title (not with the 5-second refresh); nothing waits for them.
 	let backdrop = $state<string | null>(null);
 	// From TMDB too: tagline, rating, certification, cast, trailer, season posters
-	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null }>({ cast: [] });
+	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null; credits?: S['Credit'][] }>({ cast: [] });
 	let seasonPosters = $state<Record<number, string>>({});
 	let stills = $state<Record<string, string>>({});
 	let picturesFor = '';
@@ -50,7 +50,7 @@
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
-				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url };
+				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url, credits: d.credits ?? [] };
 				const sp: Record<number, string> = {};
 				for (const season of 'seasons' in d ? d.seasons : []) if (season.poster_url) sp[season.number] = season.poster_url;
 				seasonPosters = sp;
@@ -594,7 +594,7 @@
 					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
 					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
-						{#if extra.rating}<span class="rating" title="TMDB users' rating">★ {extra.rating.toFixed(1)}</span>{/if}
+						{#if extra.rating}<span class="rating" title="Viewers' rating">★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{title.runtime} min</span>{/if}
 						{#if title.tmdb_id}
 							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a></span>
@@ -602,6 +602,12 @@
 					</div>
 					{#if title.genres.length}
 						<div class="pills">{#each title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
+					{/if}
+					<!-- where it came from, without a TMDB key (their licences ask for credit) -->
+					{#if extra.credits?.length}
+						<div class="muted small credits">
+							Info from {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={cr.url} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
+						</div>
 					{/if}
 				</div>
 				{#if strip.length}
@@ -1232,6 +1238,9 @@
 	}
 	.facts {
 		column-gap: 0.75rem;
+	}
+	.credits {
+		margin-top: 0.4rem;
 	}
 	.pills {
 		display: flex;

@@ -20,6 +20,7 @@ from fetchbox.providers.metadata import (
     SeriesDetail,
     TitleSummary,
 )
+from fetchbox.providers.metadata.open import OpenProvider
 from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
 from fetchbox.providers.metadata.tvdb import TvdbClient, TvdbError
 
@@ -61,12 +62,6 @@ def problem(exc: MetadataError) -> ProblemError:
         "unavailable": (502, "Bad Gateway"),
     }[exc.kind]
     return ProblemError(status, title, exc.message, slug=f"metadata-{exc.kind.replace('_', '-')}")
-
-
-NOT_CONFIGURED = (
-    "No TMDB API key is set. Get a free key at themoviedb.org/settings/api and save it "
-    'with PATCH /system/config {"tmdb": {"api_key": "..."}}'
-)
 
 
 class DiscoveryService:
@@ -122,19 +117,24 @@ class DiscoveryService:
 
     @property
     def configured(self) -> bool:
+        """Movies and shows can be looked up: always (TMDB with a key, else key-free)."""
+        return True
+
+    @property
+    def tmdb_key(self) -> bool:
+        """A TMDB key is set: TMDB, the fuller experience (else TVmaze and Wikidata)."""
         return self.config.current.tmdb.api_key is not None
 
     def provider(self) -> MetadataProvider:
         if self._provider is None:
             tmdb = self.config.current.tmdb
-            if tmdb.api_key is None:
-                raise ProblemError(
-                    503, "Metadata Not Configured", NOT_CONFIGURED, slug="metadata-not-configured"
+            if tmdb.api_key is None:  # the default: no key needed
+                self._provider = OpenProvider(transport=self.transport)
+            else:
+                settings = TmdbSettings(
+                    api_key=tmdb.api_key, language=tmdb.language, include_adult=tmdb.include_adult
                 )
-            settings = TmdbSettings(
-                api_key=tmdb.api_key, language=tmdb.language, include_adult=tmdb.include_adult
-            )
-            self._provider = TmdbProvider(settings, transport=self.transport)
+                self._provider = TmdbProvider(settings, transport=self.transport)
         return self._provider
 
     async def search(self, q: str, kind: MediaKind, year: int | None) -> list[TitleSummary]:
@@ -171,10 +171,10 @@ class DiscoveryService:
         return out
 
     async def health(self) -> HealthStatus:
-        if not self.configured:
-            return HealthStatus(
-                status="warning",
-                message="No TMDB API key: searching for and adding titles is unavailable",
-            )
         res = await self.provider().test()
-        return HealthStatus(status="ok" if res.ok else "error", message=res.message)
+        if not res.ok:
+            return HealthStatus(status="error", message=res.message)
+        if not self.tmdb_key:
+            return HealthStatus(status="ok", message=f"{res.message}; a TMDB key adds posters "
+                                "for every movie, backdrops and release dates by kind")  # fmt: skip
+        return HealthStatus(status="ok", message=res.message)

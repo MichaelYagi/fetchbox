@@ -65,11 +65,8 @@ async def test_move_from_radarr_and_sonarr(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, media: Path
 ) -> None:
     server.app.state.migrator.transport = fake_arr(media)
-    # without a TMDB key: refused up front, not every title skipped at the end
-    await c.patch("/system/config", json={"tmdb": {"api_key": None}})
-    r = await c.post("/library/migrate/scan", json={"kind": "radarr",
-                     "url": "http://radarr:7878", "api_key": KEY})  # fmt: skip
-    assert r.status_code == 409 and "TMDB key" in r.text
+    # (a TMDB key isn't needed: without one titles are looked up key-free, as
+    # tests/test_open_metadata.py checks; this test uses the fake TMDB)
     from tests.fake_tmdb import V3_KEY
 
     await c.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
@@ -174,7 +171,7 @@ async def test_move_from_lidarr(c: httpx.AsyncClient, server: Running, tmp_path:
 
     lidarr = {"kind": "lidarr", "url": "http://lidarr:8686", "api_key": KEY}
     r = await c.post("/library/migrate/scan", json={**lidarr, "kind": "radarr"})
-    assert r.status_code == 409  # Radarr would need TMDB; and it's Lidarr there anyway
+    assert r.status_code == 422  # it's Lidarr there, not Radarr
     scan = (await _job(c, (await c.post("/library/migrate/scan", json=lidarr)).json()["id"]))[
         "result"
     ]

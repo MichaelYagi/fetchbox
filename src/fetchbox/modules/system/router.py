@@ -161,7 +161,7 @@ async def setup_status(request: Request) -> SetupStatus:
         for d in await st.storage.destinations()
         if d.is_default and d.media_kind in ("movie", "series", "music")
     ]
-    tmdb = bool(st.discovery.configured)
+    tmdb = bool(st.discovery.tmdb_key)  # optional now: the fuller experience
     fresh = not tmdb and not indexers and not titles
     return SetupStatus(
         show=fresh and not cfg.setup.dismissed,
