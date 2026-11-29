@@ -716,6 +716,15 @@
 												Pick your VPN's connection to keep torrent traffic on it. With the kill switch, every torrent pauses
 												while the VPN is down and resumes when it's back. Saving this restarts the engine briefly.
 											</p>
+											{#if interfaces.length && !interfaces.some((n) => n.vpn)}
+												<!-- no VPN among this computer's connections: say where it might be -->
+												<p class="muted small">
+													No VPN here? Fetchbox only sees the connections of the computer it runs on: connect your VPN app
+													and Edit again. In WSL, Windows' VPN is hidden unless WSL mirrors Windows' network
+													(<code>networkingMode=mirrored</code> under <code>[wsl2]</code> in <code>.wslconfig</code>, then
+													<code>wsl --shutdown</code>). A VPN on your router has no connection here to pick.
+												</p>
+											{/if}
 										</div>
 									{/if}
 									{#if c.kind !== 'builtin' && c.kind !== 'direct'}
