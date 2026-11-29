@@ -138,7 +138,13 @@ async def test_new_episodes_join_the_show_folder_already_there(
 
     await until(imported, within=90)
     files = sorted(f["relative_path"] for f in (await c.get(f"/titles/{t['id']}/files")).json())
-    assert files and all(f.startswith("Severance/Season 1/Severance - S01E0") for f in files), files
+    # all in the folder already there: the downloaded ones named by the naming, and the
+    # episode that was there before (counted as in the library by the folder rescan, when it
+    # has run: right after start, so it may or may not have yet)
+    assert files and all(f.startswith("Severance/Season 1/") for f in files), files
+    downloaded = [f for f in files if not f.endswith("/Severance.S01E09.mkv")]
+    assert downloaded and all(f.startswith("Severance/Season 1/Severance - S01E0")
+                              for f in downloaded), files  # fmt: skip
     assert not (root / "Severance (2022) {tvdb-371980}").exists()  # no second show folder
     assert not (root / "Severance" / "Season 01").exists()  # no second season folder
 
