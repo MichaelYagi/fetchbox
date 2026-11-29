@@ -29,9 +29,9 @@ async def test_defaults_are_seeded_once(server: Running, settings: Any) -> None:
         profiles = (await c.get("/quality-profiles")).json()
         formats = (await c.get("/custom-formats")).json()
     video = [p["name"] for p in profiles if p["media"] == "video"]
-    assert video == ["1080p", "2160p", "480p", "720p", "Any"]
+    assert video == ["2160p", "1080p", "720p", "480p", "Any"]  # best first
     music = [p["name"] for p in profiles if p["media"] == "music"]
-    assert music == ["Any audio", "High-quality lossy", "Lossless"]
+    assert music == ["Lossless", "High-quality lossy", "Any audio"]
     hd = next(p for p in profiles if p["name"] == "1080p")
     assert hd["cutoff"] == "WEB 1080p" and hd["languages"] == ["original"]
     assert {f["name"] for f in formats} >= {"Hardcoded subtitles", "3D", "Dolby Vision"}
@@ -223,3 +223,33 @@ async def test_old_defaults_get_the_new_ones_once(server: Running) -> None:
         await s.commit()
     await svc.seed_defaults()
     assert "480p" not in {p.name for p in await svc.list_profiles()}
+
+
+async def test_profiles_come_best_first(c: httpx.AsyncClient) -> None:
+    """Every quality dropdown shows them in this order: by the quality each aims for, the
+    one that takes anything last (not by name: 1080p, 2160p, 480p, 720p, Any)."""
+    names = [p["name"] for p in (await c.get("/quality-profiles")).json()]
+    video = [n for n in names if n in {"2160p", "1080p", "720p", "480p", "Any"}]
+    music = [n for n in names if n in {"Lossless", "High-quality lossy", "Any audio"}]
+    assert video == ["2160p", "1080p", "720p", "480p", "Any"]
+    assert music == ["Lossless", "High-quality lossy", "Any audio"]
+    music_only = [
+        p["name"] for p in (await c.get("/quality-profiles", params={"media": "music"})).json()
+    ]
+    assert music_only == ["Lossless", "High-quality lossy", "Any audio"]
+
+
+async def test_a_new_titles_default_profile(server: Any) -> None:
+    """Download rules' choice; else 1080p (Lossless for music), not just the first listed."""
+    from fetchbox.modules.releases.rules import default_profile_id
+    from fetchbox.modules.system.config import RulesConfig
+
+    profiles = server.app.state.profiles
+    by_name = {p.name: p.id for p in await profiles.list_profiles()}
+    none_set = RulesConfig()
+    assert await default_profile_id(profiles, none_set, "movie") == by_name["1080p"]
+    assert await default_profile_id(profiles, none_set, "series") == by_name["1080p"]
+    assert await default_profile_id(profiles, none_set, "music") == by_name["Lossless"]
+    chosen = RulesConfig.model_validate({"movie": {"default_profile_id": by_name["720p"]}})
+    assert await default_profile_id(profiles, chosen, "movie") == by_name["720p"]
+    assert await default_profile_id(profiles, chosen, "series") == by_name["1080p"]

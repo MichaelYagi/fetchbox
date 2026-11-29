@@ -103,10 +103,14 @@ def preview(cfg: RulesConfig, kind: str, titles: list[str]) -> list[dict[str, An
 
 async def default_profile_id(profiles: Any, cfg: RulesConfig, kind: str) -> str | None:
     """The quality profile a new title of this type gets: the one chosen in Download rules,
-    else the first profile for its media (video or music)."""
+    else 1080p (Lossless for music), else the best one for its media (video or music).
+    The pages pick the same (web/src/lib/kinds.ts, defaultProfileId)."""
+    from fetchbox.modules.profiles.service import FALLBACK_PROFILE
+
     media = "music" if kind == "music" else "video"
     mine = [p for p in await profiles.list_profiles() if p.media == media]
     chosen = cfg.of(kind).default_profile_id
     if chosen and any(p.id == chosen for p in mine):
         return chosen
-    return mine[0].id if mine else None
+    named = next((p for p in mine if p.name == FALLBACK_PROFILE[media]), None)
+    return named.id if named else (mine[0].id if mine else None)

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
+	import { defaultProfileId } from '#lib/kinds.ts';
 
 	// Settings > Download rules: what gets downloaded, per media type and for everything.
 	// Quality profiles (shared by Movies and TV; Music has its own), release-name words,
@@ -98,7 +99,8 @@
 	const media = $derived(tab === 'music' ? 'music' : 'video');
 	const mine = $derived(profiles.filter((p) => p.media === media));
 	const kr = $derived(rules && (tab === 'movie' || tab === 'series' || tab === 'music') ? rules[tab as Kind] : null);
-	const effectiveDefault = (kind: Kind) => (rules?.[kind].default_profile_id && profiles.some((p) => p.id === rules![kind].default_profile_id) ? rules![kind].default_profile_id : profiles.find((p) => p.media === (kind === 'music' ? 'music' : 'video'))?.id) ?? null;
+	// what a new title gets: the one chosen here, else 1080p (Lossless), as the server picks
+	const effectiveDefault = (kind: Kind) => defaultProfileId(kind, profiles, rules) || null;
 	const others = (kind: Kind) => titles.filter((t) => t.kind === kind && t.profile_id !== effectiveDefault(kind)).length;
 
 	// The tiers a profile can have: every tier any profile of this media has, best first
