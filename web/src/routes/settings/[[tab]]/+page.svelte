@@ -495,49 +495,34 @@
 	<div hidden={tab !== 'sources'}>
 	<section id="tmdb">
 		<h2>Movie and show information</h2>
-		<form class="card stack meta" onsubmit={saveTmdb}>
+		<!-- what's used now, under the heading; then the optional keys, TMDB's and TVDB's alike -->
+		<p class="small intro">
 			{#if config?.config.tmdb.api_key}
-				<!-- a key is set: TMDB -->
-				<p class="state ok-text">✓ <strong>Using TMDB</strong>, with your key.</p>
-				{#if config?.overridden.includes('tmdb.api_key')}
-					<p class="notice warn">The key is set by the FETCHBOX_TMDB_API_KEY environment variable.</p>
-				{:else}
-					<div class="row">
-						<input class="grow" type="password" placeholder="Paste a new TMDB key to replace it" aria-label="New TMDB key" bind:value={tmdbKey} autocomplete="off" />
-						<button class="primary" disabled={!tmdbKey.trim() || busy === 'tmdb'}>Replace</button>
-						<button type="button" onclick={removeTmdb} disabled={busy === 'tmdb'}>Remove key</button>
-					</div>
-					<p class="muted small">Remove it to go back to TVmaze and Wikidata (no key needed).</p>
-				{/if}
+				<span class="ok-text">✓</span> <strong>Using TMDB</strong> for movies and shows (your key); music from MusicBrainz.
 			{:else}
-				<!-- the default: nothing to do -->
-				<p class="state ok-text">✓ <strong>Working, no key needed.</strong></p>
-				<p class="muted small">
-					Shows come from <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">TVmaze</a>, movies from
-					<a href="https://www.wikidata.org" target="_blank" rel="noreferrer">Wikidata</a> and Wikipedia, music from MusicBrainz.
-				</p>
-				<details class="tmdb-more">
-					<summary>Optional: a poster for every movie, with a free TMDB key</summary>
-					<div class="stack">
-						<p class="small">
-							TMDB (The Movie Database) is a free movie and TV database. With a key from it, Fetchbox uses TMDB instead: a poster
-							for every movie, scenes behind the title, release dates for cinemas, digital and disc, and search in your language.
-						</p>
-						<ol class="small steps">
-							<li>Make a free account at <a href="https://www.themoviedb.org/signup" target="_blank" rel="noreferrer">themoviedb.org</a>.</li>
-							<li>In its <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Settings → API</a>, request a key (personal use).</li>
-							<li>Copy the <strong>API Key</strong> (or the longer API Read Access Token) and paste it here.</li>
-						</ol>
-						{#if config?.overridden.includes('tmdb.api_key')}
-							<p class="notice warn">Set by the FETCHBOX_TMDB_API_KEY environment variable.</p>
-						{:else}
-							<div class="row">
-								<input class="grow" type="password" placeholder="TMDB API key" aria-label="TMDB API key" bind:value={tmdbKey} autocomplete="off" />
-								<button class="primary" disabled={!tmdbKey.trim() || busy === 'tmdb'}>Use TMDB</button>
-							</div>
-						{/if}
-					</div>
-				</details>
+				<span class="ok-text">✓</span> <strong>Using TVmaze and Wikidata: no key needed.</strong>
+				Shows come from <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">TVmaze</a>, movies from
+				<a href="https://www.wikidata.org" target="_blank" rel="noreferrer">Wikidata</a> and Wikipedia, music from MusicBrainz.
+			{/if}
+		</p>
+		<form class="card stack" onsubmit={saveTmdb}>
+			<p class="muted small">
+				<strong>Posters for every movie, optional:</strong> a free key from TMDB (The Movie Database) adds a poster for every
+				movie, scenes behind the title, release dates for cinemas, digital and disc, and search in your language. Get an API
+				key at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">themoviedb.org/settings/api</a>
+				(the API Key, or the longer API Read Access Token).
+				{#if config?.config.tmdb.api_key}A key is set.{/if}
+			</p>
+			{#if config?.overridden.includes('tmdb.api_key')}
+				<p class="notice warn">The key is set by the FETCHBOX_TMDB_API_KEY environment variable.</p>
+			{:else}
+				<div class="row">
+					<input class="grow" type="password" placeholder={config?.config.tmdb.api_key ? '••••••••  (replace)' : 'TMDB API key'} bind:value={tmdbKey} autocomplete="off" />
+					<button class="primary" disabled={!tmdbKey.trim() || busy === 'tmdb'}>Save</button>
+					{#if config?.config.tmdb.api_key}
+						<button type="button" onclick={removeTmdb} disabled={busy === 'tmdb'} title="Back to TVmaze and Wikidata: no key needed">Remove key</button>
+					{/if}
+				</div>
 			{/if}
 		</form>
 		<form class="card stack tvdb" style:margin-top="0.75rem" onsubmit={saveTvdb}>
@@ -1062,28 +1047,11 @@
 		background: var(--warn-bg);
 		color: var(--text);
 	}
-	.meta .state {
-		margin: 0;
+	.intro {
+		margin: 0 0 0.75rem;
 	}
 	.ok-text {
 		color: var(--ok);
-	}
-	.ok-text strong {
-		color: var(--text);
-	}
-	.tmdb-more summary {
-		cursor: pointer;
-		color: var(--accent);
-	}
-	.tmdb-more > .stack {
-		margin-top: 0.6rem;
-		gap: 0.5rem;
-	}
-	.steps {
-		margin: 0;
-		padding-left: 1.2rem;
-		display: grid;
-		gap: 0.2rem;
 	}
 	.inline-check {
 		display: flex;
