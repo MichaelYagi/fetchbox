@@ -200,8 +200,9 @@
 		{:else if step === 3}
 			<h2>Indexer</h2>
 			<p class="muted">
-				Fetchbox searches indexers for releases. With <a href="https://prowlarr.com" target="_blank" rel="noreferrer">Prowlarr</a>
-				it uses every indexer Prowlarr has, torrent and Usenet, including ones added later. Without one, it finds only public-domain films (Internet Archive).
+				<strong>Recommended:</strong> Fetchbox searches indexers for releases. With <a href="https://prowlarr.com" target="_blank" rel="noreferrer">Prowlarr</a>
+				it uses every indexer Prowlarr has, torrent and Usenet, including ones added later. You can skip this and add it later
+				(Settings → Sources): without one, Fetchbox still works, but finds only public-domain films (Internet Archive).
 			</p>
 			{#if status?.indexers}<p class="ok small">✓ {status.indexers} indexer{status.indexers === 1 ? '' : 's'} set up.</p>{/if}
 			<label class="field"><span>Prowlarr address</span><input bind:value={prowlarr.url} placeholder="http://192.168.1.10:9696" spellcheck="false" /></label>
