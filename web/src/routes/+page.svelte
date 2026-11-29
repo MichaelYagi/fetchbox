@@ -246,7 +246,11 @@
 		display: flex;
 		gap: 0.9rem;
 		overflow-x: auto;
-		padding-bottom: 0.6rem;
+		/* room inside the row for a hovered poster's outline (a scrolling row clips
+		   what's past its edges), taken back outside so the posters stay lined up */
+		padding: 5px 5px 0.6rem;
+		margin: -5px -5px 0;
+		scroll-padding-inline: 5px;
 		scroll-snap-type: x proximity;
 	}
 	/* a slim scrollbar in the theme's colours: Chrome, Edge and Safari style it below

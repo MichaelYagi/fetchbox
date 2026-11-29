@@ -1205,7 +1205,9 @@
 		display: flex;
 		gap: 1rem;
 		overflow-x: auto;
-		padding-bottom: 0.6rem;
+		/* room for a hovered photo's outline (see the Library's shelves) */
+		padding: 5px 5px 0.6rem;
+		margin: -5px -5px 0;
 	}
 	.cast::-webkit-scrollbar {
 		height: 6px;
