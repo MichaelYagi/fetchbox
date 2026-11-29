@@ -351,6 +351,7 @@
 		}, `Grabbed ${r.candidate.title}.`);
 	const searchSeason = (n: number) =>
 		act('search', () => post(`/titles/${id}/seasons/${n}/search`), `Searching ${seasonName(n)}: a season pack if there is one, else each episode.`);
+	const ticked = (x: S['SeasonOut']) => x.episodes.filter((e) => e.wanted.monitored).length;
 	const monitorSeason = (n: number, on: boolean) =>
 		act('monitor', () => patch(`/titles/${id}/seasons/${n}`, { monitored: on }));
 	const monitorEpisode = (w: S['WantedOut'], on: boolean) =>
@@ -968,6 +969,10 @@
 												<span class="season-label">
 													<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
 													<span class="muted small">{seasonCount(x)}</span>
+													{#if x.monitored && x.episodes.length && ticked(x) < x.episodes.length}
+														<!-- the season's own setting, said, not hidden in the checkbox -->
+														<span class="muted small new-eps">New episodes in this season will be downloaded</span>
+													{/if}
 													{#if x.episodes.length}
 														{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
 														<span class="season-bar" aria-hidden="true"><span style:width="{(100 * got) / x.episodes.length}%"></span></span>
@@ -983,7 +988,17 @@
 										</div>
 									</td>
 									<td>
-										<input type="checkbox" title="Monitor the whole season" aria-label="Season monitored" checked={x.monitored} onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)} disabled={!!busy} />
+										<!-- what its episodes are: all ticked, none, or some (–); clicking ticks or
+										     unticks them all (a season with none listed yet: its own setting) -->
+										<input
+											type="checkbox"
+											title={x.episodes.length ? 'Want every episode of this season, or none' : 'Want this season’s episodes when they’re listed'}
+											aria-label="Whole season wanted"
+											checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
+											indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
+											onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
+											disabled={!!busy}
+										/>
 									</td>
 									<td class="act"><button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title="Search for the season's missing episodes">Search</button></td>
 									<td class="rest"></td>
