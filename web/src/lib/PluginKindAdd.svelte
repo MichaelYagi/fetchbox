@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S } from './api.ts';
+	import Cover from './Cover.svelte';
 
 	// Adding a title of a plugin's media kind (a comic series): the kind's own search, the
 	// same clickable results and an Add dialog asking which of its items to want.
@@ -95,7 +96,7 @@
 			{#each hits as h (h.ref)}
 				{#if h.title_id}
 					<a class="card result pick" href="/title/{h.title_id}" aria-label="{h.name}: in your library">
-						{#if h.poster_url}<img src={h.poster_url} alt="" loading="lazy" />{:else}<div class="noposter"></div>{/if}
+						<Cover src={h.poster_url} name={h.name} width="72px" radius="6px" />
 						<div class="body">
 							<div class="spread"><strong>{h.name} {h.year ? `(${h.year})` : ''}</strong><span class="owned small">In library</span></div>
 							<p class="muted small overview">{h.overview}</p>
@@ -104,7 +105,7 @@
 				{:else}
 					<div class="card result pick" class:chosen={pending?.ref === h.ref} role="button" tabindex="0"
 						aria-label="Add {h.name}" onclick={() => (pending = h)} onkeydown={(e) => pickKey(e, h)}>
-						{#if h.poster_url}<img src={h.poster_url} alt="" loading="lazy" />{:else}<div class="noposter"></div>{/if}
+						<Cover src={h.poster_url} name={h.name} width="72px" radius="6px" />
 						<div class="body">
 							<strong>{h.name} {h.year ? `(${h.year})` : ''}</strong>
 							<p class="muted small overview">{h.overview}</p>
@@ -159,15 +160,6 @@
 		background: color-mix(in srgb, var(--accent) 9%, var(--surface));
 		box-shadow: 0 0 0 1px var(--accent);
 		outline: none;
-	}
-	img,
-	.noposter {
-		width: 72px;
-		aspect-ratio: 2 / 3;
-		object-fit: cover;
-		border-radius: 6px;
-		background: var(--surface-2);
-		flex: none;
 	}
 	.body {
 		flex: 1;
