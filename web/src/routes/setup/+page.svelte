@@ -192,7 +192,7 @@
 				the API key (v3) or the read access token. You can add it later in Settings.
 			</p>
 			{#if status?.tmdb}<p class="ok small">✓ A TMDB key is set.</p>{/if}
-			<label class="field"><span>TMDB API key</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
+			<label class="field"><span>TMDB API key (optional)</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
 			<div class="row">
 				<button class="primary" onclick={saveTmdb} disabled={busy || !tmdbKey.trim()}>Save</button>
 				<button onclick={() => go(step + 1)}>{status?.tmdb ? 'Continue' : 'Continue without a key'}</button>
