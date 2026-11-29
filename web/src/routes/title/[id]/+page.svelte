@@ -102,6 +102,11 @@
 	let showKinds = $state<Record<string, boolean>>({});
 	let error = $state('');
 	let message = $state('');
+	$effect(() => {
+		if (!message) return;
+		const t = setTimeout(() => (message = ''), 8000);
+		return () => clearTimeout(t);
+	});
 	let busy = $state('');
 	// Plugins' actions for one episode (none when no plugin offers any)
 	let itemActions = $state<Act[]>([]);
@@ -519,8 +524,8 @@
 {/snippet}
 
 <main>
-	{#if error}<p class="notice error">{error}</p>{/if}
-	{#if message}<p class="notice">{message}</p>{/if}
+	<!-- the page couldn't load: say so here (once it has, notices float: see the end) -->
+	{#if error && title === null}<p class="notice error">{error}</p>{/if}
 
 	{#if title === null}
 		{#if !error}<p class="muted">Loading…</p>{/if}
@@ -1037,7 +1042,17 @@
 	{/if}
 </main>
 
-{#if toast}<p class="notice toast" role="status">{toast}</p>{/if}
+<!-- Notices float at the bottom, over the page, without moving it: what an action did
+     (gone after a few seconds), an error (until closed), a plugin's answer -->
+<div class="toasts">
+	{#if error && title !== null}
+		<p class="notice error" role="alert">{error}<button class="dismiss" onclick={() => (error = '')} aria-label="Dismiss">×</button></p>
+	{/if}
+	{#if message}
+		<p class="notice" role="status">{message}<button class="dismiss" onclick={() => (message = '')} aria-label="Dismiss">×</button></p>
+	{/if}
+	{#if toast}<p class="notice" role="status">{toast}</p>{/if}
+</div>
 
 <style>
 	.sidecar {
@@ -1047,14 +1062,47 @@
 		gap: 0.4rem;
 		padding-left: 1rem;
 	}
-	.toast {
+	.toasts {
 		position: fixed;
 		left: 50%;
 		bottom: 1rem;
 		transform: translateX(-50%);
 		z-index: 20;
+		width: max-content;
 		max-width: min(36rem, calc(100vw - 2rem));
+		display: grid;
+		gap: 0.5rem;
+		pointer-events: none;
+	}
+	.toasts > .notice {
+		margin: 0;
+		display: flex;
+		align-items: flex-start;
+		gap: 0.75rem;
 		box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+		pointer-events: auto;
+		animation: toast-in 0.2s ease;
+	}
+	@keyframes toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(0.5rem);
+		}
+	}
+	.dismiss {
+		margin-left: auto;
+		border: 0;
+		background: none;
+		padding: 0 0.15rem;
+		font-size: 1.15rem;
+		line-height: 1;
+		color: inherit;
+		opacity: 0.7;
+		cursor: pointer;
+	}
+	.dismiss:hover:not(:disabled) {
+		opacity: 1;
+		background: none;
 	}
 	.file .delete {
 		margin-left: auto;
