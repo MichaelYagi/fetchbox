@@ -639,6 +639,29 @@ def _existing(request: Request) -> ExistingLibrary:
     return svc
 
 
+class RescanOut(BaseModel):
+    adopted: int = Field(description="Files already in its folder now counted as in the library")
+    by_plex: int = Field(description="Of those, placed by Plex (their names didn't say)")
+    unplaced: list[str] = Field(
+        description="Video files in its folder that neither their name nor Plex places: left alone"
+    )
+    folder: str | None = Field(description="The folder looked in")
+
+
+@router.post(
+    "/titles/{title_id}/rescan",
+    response_model=RescanOut,
+    dependencies=_write,
+    responses=pr(404),
+)
+async def rescan_title(title_id: str, request: Request, p: CurrentPrincipal) -> RescanOut:
+    """Look in a movie's or show's folder for files already there that Fetchbox doesn't
+    know: its episodes (by name, else by Plex) or the movie count as in the library, where
+    they are. Nothing is moved, renamed or searched for."""
+    out = await _existing(request).rescan(title_id, actor=p.actor())
+    return RescanOut.model_validate(out)
+
+
 @router.post(
     "/library/scan",
     status_code=202,

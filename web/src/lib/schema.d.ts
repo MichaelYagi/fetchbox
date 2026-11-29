@@ -2869,6 +2869,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rescan Title
+         * @description Look in a movie's or show's folder for files already there that Fetchbox doesn't
+         *     know: its episodes (by name, else by Plex) or the movie count as in the library, where
+         *     they are. Nothing is moved, renamed or searched for.
+         */
+        post: operations["rescan_title_api_v1_titles__title_id__rescan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}/search": {
         parameters: {
             query?: never;
@@ -6514,6 +6536,29 @@ export interface components {
             title: string;
             /** Title Id */
             title_id: string;
+        };
+        /** RescanOut */
+        RescanOut: {
+            /**
+             * Adopted
+             * @description Files already in its folder now counted as in the library
+             */
+            adopted: number;
+            /**
+             * By Plex
+             * @description Of those, placed by Plex (their names didn't say)
+             */
+            by_plex: number;
+            /**
+             * Folder
+             * @description The folder looked in
+             */
+            folder: string | null;
+            /**
+             * Unplaced
+             * @description Video files in its folder that neither their name nor Plex places: left alone
+             */
+            unplaced: string[];
         };
         /** ResetIn */
         ResetIn: {
@@ -15557,6 +15602,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    rescan_title_api_v1_titles__title_id__rescan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RescanOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

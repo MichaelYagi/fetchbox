@@ -151,3 +151,90 @@ async def test_scan_needs_a_folder_and_a_known_destination(c: httpx.AsyncClient)
     assert r.status_code == 404
     r = await c.post("/library/import", json={"destination_id": "nope", "items": []})
     assert r.status_code == 422
+
+
+async def _eps(c: httpx.AsyncClient, tid: str) -> dict[tuple[int, int], dict[str, Any]]:
+    seasons = (await c.get(f"/titles/{tid}/episodes")).json()
+    return {(s["number"], e["number"]): e["wanted"] for s in seasons for e in s["episodes"]}
+
+
+async def test_a_shows_episodes_already_in_its_folder_count(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Added with "Only new episodes" to a folder that already had its episodes (from
+    before Fetchbox): they're in the library, not missing, and stay not wanted (nothing
+    searched or upgraded). By name, however named; then by Plex; never guessed."""
+    from fetchbox.providers.media_servers import MediaLink
+
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "future",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    r = await c.post("/titles", json=body)
+    assert r.status_code in (200, 201), r.text
+    tid = r.json()["id"]
+    folder = Path((await c.get(f"/titles/{tid}/folder")).json()["path"])
+    root = Path((await _dest(c, "series"))["path"])
+    rel = folder.relative_to(root).as_posix()
+    _write(root, f"{rel}/Season 01/Severance - S01E01 - Good News About Hell.mkv")
+    _write(root, f"{rel}/Season 01/severance.s01e02.720p.hdtv.x264-grp.mkv")
+    _write(root, f"{rel}/Season 02/S02E03.mkv")
+    _write(root, f"{rel}/Season 01/In Perpetuity.mkv", size=77 * KB)  # only Plex knows
+    _write(root, f"{rel}/Season 01/Behind the scenes.mkv")  # nothing places it
+    _write(root, f"{rel}/Season 01/sample.mkv")  # a sample: not even looked at
+    eps = await _eps(c, tid)
+    assert eps[(1, 1)]["state"] == "missing" and not eps[(1, 1)]["monitored"]  # as it was
+
+    asked: list[str] = []
+
+    async def plex(kind: str, guids: list[str], name: str, year: int | None) -> Any:
+        asked.append(name)  # once for the whole show
+        # the same name but another size: not this file
+        files = {"In Perpetuity.mkv": (1, 3, 77 * KB), "Behind the scenes.mkv": (1, 4, 1)}
+        return "Plex", MediaLink(url="x", files=files)
+
+    server.app.state.existing.link_lookup = plex
+    out = (await c.post(f"/titles/{tid}/rescan")).json()
+    assert (out["adopted"], out["by_plex"]) == (4, 1) and asked == ["Severance"]
+    assert out["unplaced"] == [f"{rel}/Season 01/Behind the scenes.mkv"]
+    eps = await _eps(c, tid)
+    got = {k for k, w in eps.items() if w["state"] == "acquired"}
+    assert got == {(1, 1), (1, 2), (1, 3), (2, 3)}
+    assert not any(eps[k]["monitored"] for k in got)  # "Only new episodes" is untouched
+    files = (await c.get(f"/titles/{tid}/files")).json()
+    assert {f["link_mode"] for f in files} == {"existing"}  # where they were
+    assert (folder / "Season 01" / "In Perpetuity.mkv").exists()  # not moved or renamed
+    t = (await c.get(f"/titles/{tid}")).json()
+    assert t["episodes"]["acquired"] == 4
+
+    # again: nothing new to count (the extra nothing places is asked about again: Plex
+    # may have matched it since)
+    asked.clear()
+    assert (await c.post(f"/titles/{tid}/rescan")).json()["adopted"] == 0
+    assert asked == ["Severance"]
+    _write(root, f"{rel}/Season 02/Severance.S02E05.1080p.WEB-DL.mkv")
+    out = await server.app.state.existing.rescan_all()  # the scheduled job
+    assert out["adopted"] == 1 and out["unplaced"] == 1
+    assert (await _eps(c, tid))[(2, 5)]["state"] == "acquired"
+    rows = (await c.get("/activity", params={"limit": 50})).json()["items"]
+    assert any("already there" in str(a) for a in rows)
+
+
+async def test_a_movie_already_in_its_folder_counts(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    r = await c.post("/titles", json={"tmdb_id": 438631, "profile_id": await standard_hd(c),
+                                      "search": False})  # fmt: skip
+    tid = r.json()["id"]
+    folder = Path((await c.get(f"/titles/{tid}/folder")).json()["path"])
+    root = Path((await _dest(c, "movie"))["path"])
+    rel = folder.relative_to(root).as_posix()
+    _write(root, f"{rel}/Dune.2021.1080p.BluRay.x264-GRP.mkv", size=900 * KB)
+    _write(root, f"{rel}/Dune.2021.trailer.mkv", size=10 * KB)
+    out = (await c.post(f"/titles/{tid}/rescan")).json()
+    assert out["adopted"] == 1
+    [f] = (await c.get(f"/titles/{tid}/files")).json()
+    assert f["relative_path"].endswith("BluRay.x264-GRP.mkv")  # the biggest
+    assert (await c.get(f"/titles/{tid}")).json()["wanted"][0]["state"] == "acquired"
+    # a title with no folder on disk: nothing to do, no error
+    r = await c.post("/titles", json={"tmdb_id": 194, "profile_id": await standard_hd(c),
+                                      "search": False})  # fmt: skip
+    assert (await c.post(f"/titles/{r.json()['id']}/rescan")).json()["adopted"] == 0

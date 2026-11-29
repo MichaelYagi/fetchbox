@@ -50,6 +50,8 @@ log = structlog.get_logger(__name__)
 
 SCAN_JOB = "library.scan"
 APPLY_JOB = "library.import_existing"
+RESCAN_JOB = "library.rescan_folders"
+RESCAN_EVERY = timedelta(hours=6)
 LOOKUPS_AT_ONCE = 4
 # Adding many titles at once mustn't start hundreds of searches: the first search waits.
 FIRST_SEARCH_AFTER = timedelta(hours=1)
@@ -80,6 +82,23 @@ def _is_video(name: str) -> bool:
     return PurePosixPath(name).suffix.lower().lstrip(".") in VIDEO_EXTS and not name.startswith(
         "._"
     )
+
+
+def _videos_in(folder: Path, root: Path) -> list[tuple[str, int]]:
+    """Video files under a title's folder (no samples, hidden or recycled ones): their
+    paths relative to the library folder, and sizes."""
+    out: list[tuple[str, int]] = []
+    for dirpath, dirnames, filenames in os.walk(folder):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d != RECYCLE_DIR
+                       and not _SAMPLE.search(d)]  # fmt: skip
+        for f in filenames:
+            if _is_video(f) and not _SAMPLE.search(f):
+                full = Path(dirpath) / f
+                try:
+                    out.append((full.relative_to(root).as_posix(), full.stat().st_size))
+                except OSError:
+                    continue
+    return sorted(out)
 
 
 def _scan_tree(root: Path, kind: str) -> list[dict[str, Any]]:
@@ -130,8 +149,29 @@ class ExistingLibrary:
         self.discovery = discovery
         self.library = library
         self.music: Any = None  # ExistingMusic, set by the app (music folders)
+        # Plex's view of a show, set by the app (integrations' link): which episode a file
+        # is, for files whose names don't say
+        self.link_lookup: Any = None
 
-    def register_jobs(self) -> None:
+    def register_jobs(self, scheduler: Any = None) -> None:
+        @self.jobs.handler(RESCAN_JOB, queue="maintenance", max_attempts=1)
+        async def rescan_all(ctx: JobContext) -> dict[str, Any]:
+            return await self.rescan_all(progress=ctx.progress)
+
+        if scheduler is not None:
+            from fetchbox.core.schedules import ScheduleDef
+
+            # first right after this version starts (shows added before it: their files
+            # already there were never looked at), then every few hours
+            scheduler.define(
+                ScheduleDef(
+                    RESCAN_JOB, RESCAN_JOB, RESCAN_EVERY,
+                    "Look in movies' and shows' folders for files already there: they "
+                    "count as in the library (nothing is moved or renamed)",
+                    run_at_start=True,
+                )
+            )  # fmt: skip
+
         @self.jobs.handler(SCAN_JOB, queue="net", max_attempts=1)
         async def scan(ctx: JobContext) -> dict[str, Any]:
             return await self.scan(ctx.payload["destination_id"], progress=ctx.progress)
@@ -385,6 +425,133 @@ class ExistingLibrary:
             if keys and await self.library.adopt(title, dest, p, [by_key[k] for k in keys]):
                 count += 1
         return count
+
+    # ---- files already in a title's folder ------------------------------------------------
+
+    async def rescan(self, title_id: str, *, actor: Actor) -> dict[str, Any]:
+        """Look in one title's folder for video files Fetchbox doesn't know: those that are
+        its episodes (or the movie) count as in the library, where they are. Nothing is
+        moved, renamed or searched for. Episodes by file name, then by Plex (its matching,
+        for names that don't say); a file neither places is left alone and listed."""
+        out = await self._rescan(await self.media.get_title(title_id))
+        if out["adopted"]:
+            await self._announce(actor, 1, out["adopted"], [out["folder"]])
+        return out
+
+    async def rescan_all(
+        self, progress: Callable[[float, str | None], Coroutine[Any, Any, None]] | None = None
+    ) -> dict[str, Any]:
+        """Every movie's and show's folder (the scheduled job)."""
+        titles = [t for t in await self.media.all_titles() if t.kind in ("movie", "series")]
+        adopted, titles_with, folders, unplaced = 0, 0, [], 0
+        for n, t in enumerate(titles, 1):
+            try:
+                r = await self._rescan(t)
+            except Exception:  # one title's folder mustn't stop the rest
+                log.exception("library.rescan_failed", title=t.name)
+                continue
+            if r["adopted"]:
+                adopted += r["adopted"]
+                titles_with += 1
+                folders.append(r["folder"])
+            unplaced += len(r["unplaced"])
+            if progress and (n % 10 == 0 or n == len(titles)):
+                await progress(n / len(titles), f"{n} of {len(titles)}")
+        if adopted:
+            await self._announce(
+                Actor(type="system", id="library", name="Library check"),
+                titles_with,
+                adopted,
+                folders,
+            )
+        return {"titles": len(titles), "adopted": adopted, "titles_with_files": titles_with,
+                "unplaced": unplaced}  # fmt: skip
+
+    async def _announce(self, actor: Actor, titles: int, files: int, folders: list[str]) -> None:
+        # Activity ("Imported what was already there"), and Plex rescans those folders
+        await self.library.bus.emit(
+            "library.imported_existing",
+            subject=Subject(type="library", id="rescan"),
+            actor=actor,
+            count=titles,
+            files=files,
+            folders=sorted(set(folders)),
+        )
+
+    async def _rescan(self, title: Title) -> dict[str, Any]:
+        empty: dict[str, Any] = {"adopted": 0, "by_plex": 0, "unplaced": [], "folder": None}
+        if title.kind not in ("movie", "series"):
+            return empty
+        where = await self.library.title_folder(title.id)
+        dest = where["library_folder"]
+        root, folder = Path(dest.path), Path(where["path"])
+        if folder == root or not await asyncio.to_thread(folder.is_dir):
+            return {**empty, "folder": str(folder)}
+        files = await asyncio.to_thread(_videos_in, folder, root)
+        async with self.db.sessionmaker() as s:
+            known = set(
+                (
+                    await s.execute(
+                        select(MediaFile.relative_path).where(
+                            MediaFile.destination_id == dest.id,
+                            MediaFile.relative_path.in_([p for p, _ in files]),
+                        )
+                    )
+                ).scalars()
+            )
+        new = [(p, size) for p, size in files if p not in known]
+        out: dict[str, Any] = {**empty, "folder": str(folder)}
+        if not new:
+            return out
+        adopted = 0
+        if title.kind == "movie":
+            wanted = (await self.media.wanted_for([title.id])).get(title.id, [])
+            biggest = max(new, key=lambda f: f[1])[0]
+            adopted = int(await self.library.adopt(title, dest, biggest, wanted))
+        else:
+            rows = await self.media.episode_items(title.id)
+            by_key = {(n, ep.number): w for n, ep, w in rows}
+            by_air = {ep.air_date: (n, ep.number) for n, ep, _ in rows if ep.air_date}
+            by_abs = {ep.absolute_number: (n, ep.number) for n, ep, _ in rows
+                      if ep.absolute_number}  # fmt: skip
+            left: list[tuple[str, int]] = []
+            for p, size in new:
+                keys = [k for k in file_episodes(p, by_air, by_abs) if k in by_key]
+                if not keys:
+                    left.append((p, size))
+                elif await self.library.adopt(title, dest, p, [by_key[k] for k in keys]):
+                    adopted += 1
+            if left and self.link_lookup is not None:
+                plex = await self._plex_episodes(title)
+                for p, size in list(left):
+                    hit = plex.get(PurePosixPath(p).name)
+                    # the same file: Plex's name and size (when it gives one)
+                    if hit and (hit[2] is None or hit[2] == size) and (hit[0], hit[1]) in by_key:
+                        if await self.library.adopt(title, dest, p, [by_key[(hit[0], hit[1])]]):
+                            adopted += 1
+                            out["by_plex"] += 1
+                        left.remove((p, size))
+            out["unplaced"] = [p for p, _ in left]
+        if adopted:
+            rel = folder.relative_to(root).as_posix()
+            await self.library.settle_found(title, dest, rel, new=False)
+            log.info("library.rescanned", title=title.name, adopted=adopted,
+                     by_plex=out["by_plex"], unplaced=len(out["unplaced"]))  # fmt: skip
+        out["adopted"] = adopted
+        return out
+
+    async def _plex_episodes(self, title: Title) -> dict[str, tuple[int, int, int | None]]:
+        """Plex's episode files for this show: file name -> (season, episode, size). One
+        request for the whole show; nothing when no Plex has it."""
+        guids = [g for g in (
+            title.tmdb_id and f"tmdb://{title.tmdb_id}", title.imdb_id and f"imdb://{title.imdb_id}",
+            title.tvdb_id and f"tvdb://{title.tvdb_id}") if g]  # fmt: skip
+        try:
+            hit = await self.link_lookup("series", guids, title.name, title.year)
+        except Exception:
+            log.exception("library.rescan_plex_failed", title=title.name)
+            return {}
+        return dict(hit[1].files) if hit else {}
 
 
 def _size(p: Path) -> int | None:

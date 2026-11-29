@@ -103,6 +103,8 @@ class MediaLink(BaseModel):
     url: str
     seasons: dict[int, str] = {}  # a show's: season number -> its page
     episodes: dict[str, str] = {}  # "season:episode" -> its page (episodes it has)
+    # a show's files: file name -> (season, episode, size), which episode Plex says it is
+    files: dict[str, tuple[int, int, int | None]] = {}
 
 
 class MediaServerProvider(Provider):

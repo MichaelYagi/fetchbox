@@ -258,7 +258,8 @@ def create_app(
             db, jobs, storage=storage, media=media, discovery=discovery, library=library
         )
         existing.music = ExistingMusic(db, music=music, profiles=profiles)
-        existing.register_jobs()
+        existing.link_lookup = integrations.link  # Plex: which episode a file is
+        existing.register_jobs(state.scheduler)
         library_check = LibraryCheck(db, bus, jobs, storage)
         library_check.register_jobs(state.scheduler)
         state.health.register(

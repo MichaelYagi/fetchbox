@@ -8234,6 +8234,48 @@
     "title": "RenameStepOut",
     "type": "object"
    },
+   "RescanOut": {
+    "properties": {
+     "adopted": {
+      "description": "Files already in its folder now counted as in the library",
+      "title": "Adopted",
+      "type": "integer"
+     },
+     "by_plex": {
+      "description": "Of those, placed by Plex (their names didn't say)",
+      "title": "By Plex",
+      "type": "integer"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The folder looked in",
+      "title": "Folder"
+     },
+     "unplaced": {
+      "description": "Video files in its folder that neither their name nor Plex places: left alone",
+      "items": {
+       "type": "string"
+      },
+      "title": "Unplaced",
+      "type": "array"
+     }
+    },
+    "required": [
+     "adopted",
+     "by_plex",
+     "unplaced",
+     "folder"
+    ],
+    "title": "RescanOut",
+    "type": "object"
+   },
    "ResetIn": {
     "properties": {
      "confirm": {
@@ -24460,6 +24502,71 @@
     "summary": "Refresh Title",
     "tags": [
      "media"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/rescan": {
+   "post": {
+    "description": "Look in a movie's or show's folder for files already there that Fetchbox doesn't\nknow: its episodes (by name, else by Plex) or the movie count as in the library, where\nthey are. Nothing is moved, renamed or searched for.",
+    "operationId": "rescan_title_api_v1_titles__title_id__rescan_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RescanOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Rescan Title",
+    "tags": [
+     "library"
     ]
    }
   },

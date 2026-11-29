@@ -360,13 +360,15 @@
 	const setAvailability = (v: string) =>
 		act('availability', () => patch(`/titles/${id}`, { minimum_availability: v }, title!.etag));
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
+	// Missing only when wanted (ticked), out and not here; unticked and not here: not wanted
 	function epState(e: S['EpisodeOut']): string {
+		if (e.wanted.state === 'missing' && !e.wanted.monitored) return 'Not wanted';
 		if (e.wanted.state === 'missing' && !aired(e)) return e.air_date ? `Airs ${e.air_date}` : 'Not aired';
 		return '';
 	}
 	function seasonCount(x: S['SeasonOut']): string {
 		const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length;
-		return x.episodes.length ? `${got} of ${x.episodes.length} downloaded` : 'no episodes yet';
+		return x.episodes.length ? `${got} of ${x.episodes.length} in your library` : 'no episodes yet';
 	}
 	// ---- music ----
 	const ARTIST_MODES: [string, string][] = [
@@ -451,6 +453,15 @@
 		if (!(await ask('Blocklist the current release, move the file to the recycle folder, and download again?', 'Download again', true))) return;
 		act('redownload', () => post(`/wanted/${wanted!.id}/redownload`), 'Searching for a new copy.');
 	};
+	// Files already in its folder that Fetchbox didn't know (from before it): counted as in
+	// the library, where they are
+	const rescan = () =>
+		act('rescan', async () => {
+			const r = await post<S['RescanOut']>(`/titles/${id}/rescan`);
+			const parts = [r.adopted ? `Found ${r.adopted} file${r.adopted === 1 ? '' : 's'} already there${r.by_plex ? ` (${r.by_plex} placed by Plex)` : ''}: in your library now.` : 'Nothing new in its folder.'];
+			if (r.unplaced.length) parts.push(`Couldn't tell which episode ${r.unplaced.length === 1 ? 'this is' : 'these are'}: ${r.unplaced.map((p) => p.split('/').pop()).join(', ')}.`);
+			message = parts.join(' ');
+		});
 	const remove = async () => {
 		if (!(await ask(`Remove ${title!.name} from Fetchbox? Files on disk are kept.`, 'Remove', true))) return;
 		act('delete', async () => {
@@ -675,6 +686,7 @@
 									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>Unlock</button>{/if}
 									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>Redownload</button>
 								{/if}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
 						</details>
@@ -761,6 +773,7 @@
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
 						</details>
