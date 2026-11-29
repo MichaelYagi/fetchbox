@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 from urllib.parse import quote
 
 import httpx
+import structlog
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from fetchbox.core.providers import TestResult, registry
@@ -24,6 +25,9 @@ from fetchbox.providers.media_servers import (
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 KINDS = {"movie": "movie", "show": "series", "artist": "music"}
 ITEM_TYPES = {"movie": 1, "series": 4, "music": 10}  # movies, episodes, tracks: what has files
+
+
+log = structlog.get_logger(__name__)
 
 
 class PlexSettings(BaseModel):
@@ -88,26 +92,64 @@ class PlexProvider(MediaServerProvider):
         want = {"movie": "movie", "series": "show", "music": "artist"}.get(kind)
         if want is None:
             return None
-        try:
-            ident = (await self._get("/")).json()["MediaContainer"]["machineIdentifier"]
-            r = await self._get("/hub/search", query=name, includeGuids=1, limit=20)
-            hubs = r.json()["MediaContainer"].get("Hub") or []
-        except (MediaServerError, ValueError, KeyError, TypeError):
-            return None
-        items = [m for h in hubs for m in h.get("Metadata") or [] if m.get("type") == want]
         wanted = {g.lower() for g in guids}
 
         def ids(m: dict[str, Any]) -> set[str]:
             return {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
 
-        hit = next((m for m in items if ids(m) & wanted), None)
-        if hit is None:
-            hit = next(
+        def pick(items: list[dict[str, Any]]) -> dict[str, Any] | None:
+            items = [m for m in items if m.get("type") == want and m.get("ratingKey")]
+            return next((m for m in items if ids(m) & wanted), None) or next(
                 (m for m in items if str(m.get("title", "")).casefold() == name.casefold()
                  and (year is None or m.get("year") in (None, year))),
                 None,
             )  # fmt: skip
-        if hit is None or not hit.get("ratingKey"):
+
+        try:
+            ident = (await self._get("/")).json()["MediaContainer"]["machineIdentifier"]
+        except (MediaServerError, ValueError, KeyError, TypeError) as exc:
+            log.info("plex.link", name=name, outcome="no server identity", error=str(exc))
+            return None
+        hit, seen = None, 0
+        # Plex's search first; then its libraries of this kind, filtered by title
+        try:
+            r = await self._get("/hubs/search", query=name, includeGuids=1, limit=20)
+            items = [m for h in r.json()["MediaContainer"].get("Hub") or []
+                     for m in h.get("Metadata") or []]  # fmt: skip
+            seen += len(items)
+            hit = pick(items)
+        except (MediaServerError, ValueError, KeyError, TypeError) as exc:
+            log.info("plex.link", name=name, outcome="search failed", error=str(exc))
+        if hit is None:
+            plex_type = {"movie": 1, "show": 2, "artist": 8}[want]
+            try:
+                libs = [lib for lib in await self.libraries() if lib.kind == kind]
+            except MediaServerError:
+                libs = []
+            # by title; then, when Plex knows it under another name, the whole library by
+            # id (Plex can't filter by TMDB/IMDb id)
+            for by_title in (True, False):
+                if hit is not None or (not by_title and not wanted):
+                    break
+                for lib in libs:
+                    params: dict[str, Any] = {"type": plex_type, "includeGuids": 1}
+                    if by_title:
+                        params["title"] = name
+                    try:
+                        r = await self._get(f"/library/sections/{lib.id}/all", **params)
+                        items = r.json()["MediaContainer"].get("Metadata") or []
+                    except (MediaServerError, ValueError, KeyError, TypeError):
+                        continue
+                    seen += len(items)
+                    if by_title:
+                        hit = pick(items)
+                    else:
+                        hit = next((m for m in items if m.get("type") == want
+                                    and m.get("ratingKey") and ids(m) & wanted), None)  # fmt: skip
+                    if hit:
+                        break
+        if hit is None:
+            log.info("plex.link", name=name, year=year, outcome="not found", candidates=seen)
             return None
         key = quote(f"/library/metadata/{hit['ratingKey']}", safe="")
         return f"https://app.plex.tv/desktop/#!/server/{ident}/details?key={key}"

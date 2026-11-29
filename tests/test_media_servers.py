@@ -38,7 +38,8 @@ class FakeServers:
                            "Location": [{"id": 1, "path": "/data/movies"}]}]  # fmt: skip
         self.plex_files: list[str] = []  # what /library/sections/*/all lists
         self.plex_dirs: dict[str, list[str]] = {}  # folder -> what Plex's browser shows in it
-        self.plex_titles: list[dict[str, Any]] = []  # what /hub/search finds
+        self.plex_titles: list[dict[str, Any]] = []  # what /hubs/search finds
+        self.plex_library: list[dict[str, Any]] = []  # what a section's /all?title= finds
         self.down = False
 
     def handle(self, req: httpx.Request) -> httpx.Response:
@@ -64,6 +65,10 @@ class FakeServers:
                 return httpx.Response(401)
             if req.url.path == "/library/sections":
                 return httpx.Response(200, json={"MediaContainer": {"Directory": self.plex_libs}})
+            if req.url.path.endswith("/all") and "includeGuids" in req.url.params:
+                t = req.url.params.get("title", "").lower()
+                hits = [m for m in self.plex_library if t in m["title"].lower()]
+                return httpx.Response(200, json={"MediaContainer": {"Metadata": hits}})
             if req.url.path.endswith("/all"):
                 items = [{"Media": [{"Part": [{"file": f}]}]} for f in self.plex_files]
                 return httpx.Response(200, json={"MediaContainer": {"Metadata": items}})
@@ -75,7 +80,7 @@ class FakeServers:
                 return httpx.Response(200, json={"MediaContainer": {"Path": paths}})
             if req.url.path == "/":
                 return httpx.Response(200, json={"MediaContainer": {"machineIdentifier": "abc123"}})
-            if req.url.path == "/hub/search":
+            if req.url.path == "/hubs/search":  # (real Plex: /hub/search is a 404)
                 q = req.url.params["query"].lower()
                 hits = [m for m in self.plex_titles if q in m["title"].lower()]
                 return httpx.Response(200, json={"MediaContainer": {"Hub": [{"Metadata": hits}]}})
@@ -415,7 +420,7 @@ async def test_open_in_plex(c: httpx.AsyncClient, servers: FakeServers) -> None:
     await _add(c, {"kind": "plex", "name": "Plex", "settings": {
         "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
     # by its TMDB id, not the other Matrix
-    r = (await c.get("/media-servers/link", params=q)).json()
+    r = r0 = (await c.get("/media-servers/link", params=q)).json()
     assert r == {"server": "Plex", "url": "https://app.plex.tv/desktop/#!/server/abc123/details"
                  "?key=%2Flibrary%2Fmetadata%2F12"}  # fmt: skip
     # no ids in Plex: the name and year
@@ -428,4 +433,43 @@ async def test_open_in_plex(c: httpx.AsyncClient, servers: FakeServers) -> None:
     q3 = {"kind": "movie", "name": "Dune", "year": 2024}
     assert (await c.get("/media-servers/link", params=q3)).json() is None
     servers.down = True
-    assert (await c.get("/media-servers/link", params=q)).json() is None
+    # Plex down: one it was just asked about is remembered; a new one has none (no error)
+    assert (await c.get("/media-servers/link", params=q)).json() == r0
+    q4 = {"kind": "movie", "name": "The Matrix", "year": 1999, "tmdb_id": 604}
+    assert (await c.get("/media-servers/link", params=q4)).json() is None
+
+
+async def test_open_in_plex_when_its_search_misses(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    """Plex's search can come back empty (or not list a title): its library is asked too."""
+    servers.plex_library = [{"type": "movie", "title": "Street Fighter", "year": 2026,
+                             "ratingKey": "77", "Guid": [{"id": "tmdb://1"}]}]  # fmt: skip
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    q = {"kind": "movie", "name": "Street Fighter", "year": 2026, "tmdb_id": 1}
+    r = (await c.get("/media-servers/link", params=q)).json()
+    assert r and r["url"].endswith("%2F77")
+    # a show isn't looked for in a movie library
+    q2 = {"kind": "series", "name": "Street Fighter", "year": 2026}
+    assert (await c.get("/media-servers/link", params=q2)).json() is None
+
+
+async def test_open_in_plex_by_id_under_another_name(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    """Plex calls it something else (its own language, say): found by its TMDB id in the
+    library (Plex can't filter by that id, so the library is listed)."""
+    guids = [{"id": "imdb://tt0211915"}, {"id": "tmdb://194"}]
+    servers.plex_library = [
+        {"type": "movie", "title": "Amélie", "year": 2001, "ratingKey": "13", "Guid": guids}
+    ]
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    q = {"kind": "movie", "name": "Le Fabuleux Destin d'Amélie Poulain", "year": 2001,
+         "tmdb_id": 194}  # fmt: skip
+    r = (await c.get("/media-servers/link", params=q)).json()
+    assert r and r["url"].endswith("%2F13")
+    # no ids and another name: not guessed
+    q2 = {"kind": "movie", "name": "Le Fabuleux Destin d'Amélie Poulain", "year": 2001}
+    assert (await c.get("/media-servers/link", params=q2)).json() is None

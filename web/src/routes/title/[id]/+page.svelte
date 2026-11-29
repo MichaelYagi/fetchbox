@@ -66,8 +66,16 @@
 	let linkFor = '';
 	$effect(() => {
 		const t = title;
-		if (!t || !['movie', 'series', 'music'].includes(t.kind) || linkFor === t.id) return;
-		linkFor = t.id;
+		if (!t || !['movie', 'series', 'music'].includes(t.kind)) return;
+		// only once there's something of it to watch (asked again when that changes)
+		const have = t.wanted[0]?.state === 'acquired' || (t.episodes?.acquired ?? 0) > 0 || (t.albums?.acquired ?? 0) > 0;
+		const key = `${t.id}:${have}`;
+		if (linkFor === key) return;
+		linkFor = key;
+		if (!have) {
+			watchAt = null;
+			return;
+		}
 		watchAt = null;
 		const q: Record<string, string | number> = { kind: t.kind, name: t.name };
 		if (t.year) q.year = t.year;
@@ -76,7 +84,7 @@
 		if (t.tvdb_id) q.tvdb_id = t.tvdb_id;
 		if (t.mbid) q.mbid = t.mbid;
 		get<S['MediaLinkOut'] | null>('/media-servers/link', q)
-			.then((l) => linkFor === t.id && (watchAt = l))
+			.then((l) => linkFor === key && (watchAt = l))
 			.catch(() => {});
 	});
 	// The backdrop runs the page's full width: the width it shows, measured (100vw would
@@ -94,6 +102,22 @@
 	});
 	// The ⋯ menu: closes once something in it is chosen
 	let menuOpen = $state(false);
+	// …and when you click anywhere else, or press Escape
+	$effect(() => {
+		if (!menuOpen) return;
+		const outside = (e: PointerEvent) => {
+			if (!(e.target instanceof Element) || !e.target.closest('details.more')) menuOpen = false;
+		};
+		const escape = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') menuOpen = false;
+		};
+		document.addEventListener('pointerdown', outside);
+		document.addEventListener('keydown', escape);
+		return () => {
+			document.removeEventListener('pointerdown', outside);
+			document.removeEventListener('keydown', escape);
+		};
+	});
 	const pick = (fn: () => unknown) => () => {
 		menuOpen = false;
 		fn();
@@ -540,7 +564,8 @@
 				<div>
 					<h1>{title.name} <span class="muted year">{title.year ?? ''}</span></h1>
 					{#if extra.tagline}<p class="tagline">{extra.tagline}</p>{/if}
-					<div class="row muted small dots facts">
+					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
+					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
 						{#if extra.rating}<span class="rating" title="TMDB users' rating">★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{title.runtime} min</span>{/if}
@@ -909,7 +934,8 @@
 									<td colspan="4">
 										<div class="season-name">
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
-												{#if seasonPosters[x.number]}<img class="season-poster" src={seasonPosters[x.number]} alt="" loading="lazy" />{/if}
+												<!-- every season's line alike: a placeholder where TMDB has no poster (yet) -->
+												{#if seasonPosters[x.number]}<img class="season-poster" src={seasonPosters[x.number]} alt="" loading="lazy" />{:else if Object.keys(seasonPosters).length}<span class="season-poster none" aria-hidden="true">{x.number || 'S'}</span>{/if}
 												<span class="season-label">
 													<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
 													<span class="muted small">{seasonCount(x)}</span>
@@ -1108,6 +1134,9 @@
 		color: var(--warn);
 		font-weight: 600;
 	}
+	.facts {
+		column-gap: 0.75rem;
+	}
 	.pills {
 		display: flex;
 		flex-wrap: wrap;
@@ -1287,7 +1316,9 @@
 		line-height: 1.2;
 	}
 	/* seasons */
-	.season-btn {
+	/* the poster beside the season's name, centred on it (button.link lines things up by
+	   their text, which left the poster sitting high) */
+	button.link.season-btn {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
@@ -1301,9 +1332,17 @@
 		flex: none;
 		background: var(--surface-2);
 	}
+	.season-poster.none {
+		display: grid;
+		place-items: center;
+		font-weight: 700;
+		color: var(--muted);
+		border: 1px solid var(--border);
+	}
 	.season-label {
 		display: grid;
 		gap: 0.2rem;
+		min-width: 10rem; /* as wide as the bar: every season's buttons line up */
 	}
 	.season-bar {
 		display: block;
