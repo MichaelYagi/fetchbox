@@ -941,13 +941,20 @@
 			grid-template-columns: minmax(0, 1fr);
 			gap: 1rem;
 		}
+		/* phones: every section in view, wrapping onto more lines (a row that scrolled
+		   sideways hid what was past the edge, Download rules among them) */
 		.tabs {
 			flex-direction: row;
-			overflow-x: auto;
+			flex-wrap: wrap;
+			gap: 0.35rem;
 			position: static;
-			margin: 0 -1rem;
-			padding: 0 1rem 0.25rem;
-			scrollbar-width: none;
+		}
+		.tabs a {
+			padding: 0.35rem 0.7rem;
+			border: 1px solid var(--border);
+		}
+		.tabs a.active {
+			border-color: var(--accent);
 		}
 	}
 	.inline-check {

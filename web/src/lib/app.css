@@ -204,8 +204,20 @@ button,
 	cursor: pointer;
 	white-space: nowrap;
 }
-button:hover:not(:disabled) {
+button:hover:not(:disabled),
+a.button:hover {
 	background: var(--surface-2);
+}
+/* a link that looks like a button: no underline, lined up like one */
+a.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	text-decoration: none;
+}
+a.button:hover {
+	text-decoration: none;
 }
 button.primary,
 a.button.primary {
