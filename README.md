@@ -52,7 +52,7 @@ What it does:
 
 Status: early development — see [PLAN.md](PLAN.md) and the engineering specification.
 
-<img width="1920" height="910" alt="Screenshot 2026-11-28 202428" src="https://github.com/user-attachments/assets/f3e45045-3c50-4e60-8a75-f24e619a9946" />
+<img width="1920" height="910" alt="Screenshot 2026-11-29 132129" src="https://github.com/user-attachments/assets/c9c8d521-f84d-4f02-82d6-0e8560c19fd6" />
 
 ## Getting started
 
