@@ -97,6 +97,14 @@ def covering(libraries: list[Library], path: str) -> Library | None:
     return found[0] if found else None
 
 
+class MediaLink(BaseModel):
+    """Where a title is on a media server, in its web app."""
+
+    url: str
+    seasons: dict[int, str] = {}  # a show's: season number -> its page
+    episodes: dict[str, str] = {}  # "season:episode" -> its page (episodes it has)
+
+
 class MediaServerProvider(Provider):
     category: ClassVar[ProviderCategory] = "media_server"
 
@@ -118,10 +126,11 @@ class MediaServerProvider(Provider):
         """Does the server see this file or folder? None: it can't tell (never raises)."""
         return None
 
-    async def link(self, kind: str, guids: list[str], name: str, year: int | None) -> str | None:
-        """A web address that opens this title on the server (``guids`` like
-        ``tmdb://603``, ``imdb://tt0133093``), or None: not there, or it can't say
-        (never raises)."""
+    async def link(
+        self, kind: str, guids: list[str], name: str, year: int | None
+    ) -> MediaLink | None:
+        """Where this title is on the server (``guids`` like ``tmdb://603``,
+        ``imdb://tt0133093``), or None: not there, or it can't say (never raises)."""
         return None
 
     async def aclose(self) -> None:

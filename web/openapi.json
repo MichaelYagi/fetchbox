@@ -5308,6 +5308,22 @@
    },
    "MediaLinkOut": {
     "properties": {
+     "episodes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "\"season:episode\" -> its page, for episodes it has",
+      "title": "Episodes",
+      "type": "object"
+     },
+     "seasons": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "A show's: season number -> its page",
+      "title": "Seasons",
+      "type": "object"
+     },
      "server": {
       "title": "Server",
       "type": "string"

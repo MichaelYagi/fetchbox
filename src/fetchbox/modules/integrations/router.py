@@ -106,6 +106,12 @@ async def list_servers(request: Request) -> list[MediaServerOut]:
 class MediaLinkOut(BaseModel):
     server: str
     url: str = Field(description="Opens the title in the server's web app")
+    seasons: dict[str, str] = Field(
+        default_factory=dict, description="A show's: season number -> its page"
+    )
+    episodes: dict[str, str] = Field(
+        default_factory=dict, description='"season:episode" -> its page, for episodes it has'
+    )
 
 
 @router.get("/link", response_model=MediaLinkOut | None, dependencies=_read)
@@ -124,7 +130,15 @@ async def media_link(
         tmdb_id and f"tmdb://{tmdb_id}", imdb_id and f"imdb://{imdb_id}",
         tvdb_id and f"tvdb://{tvdb_id}", mbid and f"mbid://{mbid}") if g]  # fmt: skip
     hit = await _svc(request).link(kind, guids, name, year)
-    return MediaLinkOut(server=hit[0], url=hit[1]) if hit else None
+    if not hit:
+        return None
+    server, found = hit
+    return MediaLinkOut(
+        server=server,
+        url=found.url,
+        seasons={str(n): u for n, u in found.seasons.items()},
+        episodes=found.episodes,
+    )
 
 
 @router.get("/kinds", response_model=list[str], dependencies=_read)

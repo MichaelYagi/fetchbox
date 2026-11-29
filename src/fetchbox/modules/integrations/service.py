@@ -38,6 +38,7 @@ from fetchbox.core.secrets import (
 from fetchbox.modules.integrations.models import MediaServer
 from fetchbox.providers.media_servers import (
     Library,
+    MediaLink,
     MediaServerError,
     MediaServerProvider,
     covering,
@@ -51,6 +52,9 @@ GATHER_SECONDS = 5.0
 SAMPLE = 300  # files asked of each server library to line up with Fetchbox's
 LEARN_SECONDS = 6 * 3600  # how long what the files said is trusted before asking again
 LOCAL_FILES = 20000
+# Open in Plex: how long an answer is remembered (a miss shorter: Plex may be scanning it in)
+LINK_TTL = 600.0
+LINK_MISS_TTL = 120.0
 PRODUCTS = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}
 EVENTS = (
     "import.completed",
@@ -178,6 +182,7 @@ class IntegrationsService:
         self._flush: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
+        self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
 
         @bus.on(*EVENTS)
         async def changed(ev: Event) -> None:
@@ -288,18 +293,32 @@ class IntegrationsService:
 
     async def link(
         self, kind: str, guids: list[str], name: str, year: int | None
-    ) -> tuple[str, str] | None:
-        """(server name, web address) of the first enabled server that has this title."""
+    ) -> tuple[str, MediaLink] | None:
+        """(server name, where) of the first enabled server that has this title.
+        Remembered for a few minutes (a title page asks each time it opens)."""
+        key = (kind, tuple(sorted(guids)), name, year)
+        now = time.monotonic()
+        if (got := self._links.get(key)) and now - got[0] < (LINK_TTL if got[1] else LINK_MISS_TTL):
+            return got[1]
+        found = await self._link(kind, guids, name, year)
+        self._links[key] = (now, found)
+        if len(self._links) > 500:
+            self._links.pop(next(iter(self._links)))
+        return found
+
+    async def _link(
+        self, kind: str, guids: list[str], name: str, year: int | None
+    ) -> tuple[str, MediaLink] | None:
         for row in await self.all():
             if not row.enabled:
                 continue
             p = self._provider(row)
             try:
-                url = await p.link(kind, guids, name, year)
+                found = await p.link(kind, guids, name, year)
             finally:
                 await p.aclose()
-            if url:
-                return row.name, url
+            if found:
+                return row.name, found
         return None
 
     def view(self, row: MediaServer) -> dict[str, Any]:
@@ -318,6 +337,7 @@ class IntegrationsService:
         return row
 
     async def create(self, data: dict[str, Any], *, actor: Actor) -> MediaServer:
+        self._links.clear()
         try:
             cls = self.providers.get("media_server", data["kind"])
         except LookupError:
@@ -360,6 +380,7 @@ class IntegrationsService:
         self, server_id: str, changes: dict[str, Any], *, if_match: str | None, actor: Actor
     ) -> MediaServer:
         self._learned.pop(server_id, None)
+        self._links.clear()
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaServer, server_id)
             if row is None:
@@ -403,6 +424,7 @@ class IntegrationsService:
 
     async def delete(self, server_id: str, *, if_match: str | None, actor: Actor) -> None:
         self._learned.pop(server_id, None)
+        self._links.clear()
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaServer, server_id)
             if row is None:

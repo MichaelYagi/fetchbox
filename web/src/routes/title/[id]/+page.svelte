@@ -66,8 +66,16 @@
 	let linkFor = '';
 	$effect(() => {
 		const t = title;
-		if (!t || !['movie', 'series', 'music'].includes(t.kind) || linkFor === t.id) return;
-		linkFor = t.id;
+		if (!t || !['movie', 'series', 'music'].includes(t.kind)) return;
+		// only once there's something of it to watch (asked again when that changes)
+		const have = t.wanted[0]?.state === 'acquired' || (t.episodes?.acquired ?? 0) > 0 || (t.albums?.acquired ?? 0) > 0;
+		const key = `${t.id}:${have}`;
+		if (linkFor === key) return;
+		linkFor = key;
+		if (!have) {
+			watchAt = null;
+			return;
+		}
 		watchAt = null;
 		const q: Record<string, string | number> = { kind: t.kind, name: t.name };
 		if (t.year) q.year = t.year;
@@ -76,7 +84,7 @@
 		if (t.tvdb_id) q.tvdb_id = t.tvdb_id;
 		if (t.mbid) q.mbid = t.mbid;
 		get<S['MediaLinkOut'] | null>('/media-servers/link', q)
-			.then((l) => linkFor === t.id && (watchAt = l))
+			.then((l) => linkFor === key && (watchAt = l))
 			.catch(() => {});
 	});
 	// The backdrop runs the page's full width: the width it shows, measured (100vw would
@@ -92,8 +100,27 @@
 			root.style.removeProperty('--page-width');
 		};
 	});
+	// an episode you have, where Plex has it: its page there
+	const plexEp = (season: number, e: S['EpisodeOut']) =>
+		e.wanted.state === 'acquired' ? watchAt?.episodes?.[`${season}:${e.number}`] : undefined;
 	// The ⋯ menu: closes once something in it is chosen
 	let menuOpen = $state(false);
+	// …and when you click anywhere else, or press Escape
+	$effect(() => {
+		if (!menuOpen) return;
+		const outside = (e: PointerEvent) => {
+			if (!(e.target instanceof Element) || !e.target.closest('details.more')) menuOpen = false;
+		};
+		const escape = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') menuOpen = false;
+		};
+		document.addEventListener('pointerdown', outside);
+		document.addEventListener('keydown', escape);
+		return () => {
+			document.removeEventListener('pointerdown', outside);
+			document.removeEventListener('keydown', escape);
+		};
+	});
 	const pick = (fn: () => unknown) => () => {
 		menuOpen = false;
 		fn();
@@ -527,10 +554,12 @@
 	{:else}
 		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
 			{#if title.poster_url}
-				{#if title.imdb_id}
-					<!-- the poster opens the title on IMDb -->
-					<a class="poster-link" href="https://www.imdb.com/title/{title.imdb_id}/" target="_blank" rel="noreferrer" title="{title.name} on IMDb">
-						<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="{title.name} on IMDb" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
+				<!-- the poster opens it in Plex when you have it, else on TMDB -->
+				{@const posterHref = watchAt?.url ?? (title.tmdb_id && (title.kind === 'movie' || title.kind === 'series') ? `https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}` : null)}
+				{#if posterHref}
+					{@const where = watchAt ? 'Plex' : 'TMDB'}
+					<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title="{title.name} in {where}">
+						<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="{title.name} in {where}" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
 					</a>
 				{:else}
 					<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
@@ -540,7 +569,8 @@
 				<div>
 					<h1>{title.name} <span class="muted year">{title.year ?? ''}</span></h1>
 					{#if extra.tagline}<p class="tagline">{extra.tagline}</p>{/if}
-					<div class="row muted small dots facts">
+					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
+					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
 						{#if extra.rating}<span class="rating" title="TMDB users' rating">★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{title.runtime} min</span>{/if}
@@ -908,8 +938,15 @@
 								<tr class="season-head">
 									<td colspan="4">
 										<div class="season-name">
+											<!-- every season's line alike: a placeholder where TMDB has no poster (yet);
+											     the poster opens the season in Plex when Plex has it -->
+											{#if seasonPosters[x.number]}
+												{@const plexSeason = watchAt?.seasons?.[String(x.number)]}
+												{#if plexSeason}
+													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in Plex"><img class="season-poster" src={seasonPosters[x.number]} alt="{seasonName(x.number)} in Plex" loading="lazy" /></a>
+												{:else}<img class="season-poster" src={seasonPosters[x.number]} alt="" loading="lazy" />{/if}
+											{:else if Object.keys(seasonPosters).length}<span class="season-poster none" aria-hidden="true">{x.number || 'S'}</span>{/if}
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
-												{#if seasonPosters[x.number]}<img class="season-poster" src={seasonPosters[x.number]} alt="" loading="lazy" />{/if}
 												<span class="season-label">
 													<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
 													<span class="muted small">{seasonCount(x)}</span>
@@ -941,8 +978,11 @@
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
-													{#if stills[`${x.number}:${e.number}`]}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
-													<span>{e.name ?? `Episode ${e.number}`}
+													{#if stills[`${x.number}:${e.number}`]}
+														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in Plex"><img class="still" src={stills[`${x.number}:${e.number}`]} alt="Watch in Plex" loading="lazy" /></a>
+														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
+													{/if}
+													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in Plex">{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>
@@ -1107,6 +1147,9 @@
 	.rating {
 		color: var(--warn);
 		font-weight: 600;
+	}
+	.facts {
+		column-gap: 0.75rem;
 	}
 	.pills {
 		display: flex;
@@ -1289,7 +1332,49 @@
 		line-height: 1.2;
 	}
 	/* seasons */
-	.season-btn {
+	/* the poster beside the season's name, centred on it (button.link lines things up by
+	   their text, which left the poster sitting high) */
+	.season-poster-link {
+		display: flex;
+		flex: none;
+		border-radius: 4px;
+	}
+	.season-poster-link:hover .season-poster,
+	.season-poster-link:focus-visible .season-poster,
+	.still-link:hover .still,
+	.still-link:focus-visible .still {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.still-link {
+		display: flex;
+		flex: none;
+		position: relative;
+	}
+	/* a play mark on an episode Plex has */
+	.still-link::after {
+		content: '▶';
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: #fff;
+		font-size: 1.1rem;
+		text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+		opacity: 0;
+		transition: opacity 0.15s ease;
+	}
+	.still-link:hover::after,
+	.still-link:focus-visible::after {
+		opacity: 1;
+	}
+	.ep-link {
+		color: inherit;
+	}
+	.ep-link:hover {
+		color: var(--accent);
+	}
+	button.link.season-btn {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
@@ -1303,9 +1388,17 @@
 		flex: none;
 		background: var(--surface-2);
 	}
+	.season-poster.none {
+		display: grid;
+		place-items: center;
+		font-weight: 700;
+		color: var(--muted);
+		border: 1px solid var(--border);
+	}
 	.season-label {
 		display: grid;
 		gap: 0.2rem;
+		min-width: 10rem; /* as wide as the bar: every season's buttons line up */
 	}
 	.season-bar {
 		display: block;
@@ -1621,6 +1714,11 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.4rem 1rem;
+	}
+	/* the poster sits as close to the name as it did inside the button */
+	.season-name > .season-poster,
+	.season-name > .season-poster-link {
+		margin-right: -0.25rem;
 	}
 	.season-head td {
 		padding-top: 0.15rem;
