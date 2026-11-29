@@ -143,8 +143,17 @@ What Fetchbox does for this setup by itself:
 - **macOS's `._` files** (written next to files on a share that can't keep a Mac file's
   extra details): Fetchbox doesn't create them for what it imports, never takes them for
   media, and clears leftovers from the library folders after each import and once a day.
-- **Updates:** **Install** in Settings → General (or the menu bar menu) downloads the new
-  version, replaces the app and restarts it, the server included.
+- **At the Mac, once:** installing it and the first open ("Open Anyway"), and allowing the
+  folders macOS asks about. It asks the first time Fetchbox uses each protected place
+  (Downloads, Documents, the NAS), which can be later than installing (when you first
+  add a library folder there), and only on the Mac's screen.
+- **From anywhere after that, updates included:** **Install** in Settings → General (or
+  the menu bar menu) works from any browser that reaches Fetchbox, a phone or another
+  computer. It downloads the new version, replaces the app and restarts it, the server
+  included, and no permission questions come back (the app is signed the same way every
+  release). The Mac has to be on and logged in with Fetchbox running: turn on **Start at
+  login** in its menu. You're needed at the Mac again only to allow a new protected place
+  (a second network drive, say).
 
 ### Behind a reverse proxy
 
