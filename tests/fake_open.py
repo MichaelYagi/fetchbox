@@ -45,6 +45,9 @@ ENTITIES: dict[str, dict[str, Any]] = {
             "P161": [_val({"id": "Q30"}, qualifiers={"P453": [{"datavalue": {"value": {"id": "Q31"}}}]})],
         },
     },
+    # Dune (2021): no free poster here (TMDB has one)
+    "Q3": {"labels": {"en": {"value": "Dune"}}, "descriptions": {"en": {"value": "2021 film"}},
+           "sitelinks": {}, "claims": {"P4947": [_val("438631")], "P577": [_val(_time("2021-09-15"))]}},
     # the novel: no TMDB id, so not a movie
     "Q2": {"labels": {"en": {"value": "Dune"}}, "descriptions": {"en": {"value": "novel"}},
            "sitelinks": {}, "claims": {}},
@@ -119,7 +122,7 @@ class FakeOpen:
                 )
                 return ok({"results": {"bindings": rows}})
             m = re.search(r'wdt:(P\d+) "([^"]+)"', query)
-            found = {("P4947", "693134"): "Q1", ("P4983", "95396"): "Q50",
+            found = {("P4947", "693134"): "Q1", ("P4983", "95396"): "Q50", ("P4947", "438631"): "Q3",
                      ("P345", "tt15239678"): "Q1", ("P345", "tt11280740"): "Q50"}  # fmt: skip
             qid = found.get((m.group(1), m.group(2))) if m else None
             rows = [{"item": {"value": f"http://www.wikidata.org/entity/{qid}"}}] if qid else []

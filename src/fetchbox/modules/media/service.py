@@ -110,7 +110,7 @@ def _apply_series(t: Title, d: SeriesDetail) -> None:
     t.status = d.status
     t.imdb_id = d.imdb_id
     t.tvdb_id = d.tvdb_id
-    t.meta = _series_meta(d)
+    t.meta = _keep_poster(t.meta, _series_meta(d))
 
 
 def _apply_movie(t: Title, m: MovieDetail) -> None:
@@ -119,7 +119,15 @@ def _apply_movie(t: Title, m: MovieDetail) -> None:
     t.year = m.year
     t.status = m.status
     t.imdb_id = m.imdb_id
-    t.meta = _movie_meta(m)
+    t.meta = _keep_poster(t.meta, _movie_meta(m))
+
+
+def _keep_poster(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
+    """A source with no poster (Wikidata often has none) never takes one away: the one
+    from before (TMDB's, say) stays."""
+    if not new.get("poster_url") and (old or {}).get("poster_url"):
+        new["poster_url"] = (old or {})["poster_url"]
+    return new
 
 
 def _invalid(field: str, message: str) -> ProblemError:
@@ -145,9 +153,25 @@ class MediaService:
         self.profiles = profiles
 
     def register_jobs(self, jobs: JobRunner, scheduler: Scheduler) -> None:
+        self._jobs = jobs
+
         @jobs.handler(REFRESH_JOB, queue="net", max_attempts=1)
         async def run(ctx: JobContext) -> dict[str, Any]:
+            if (ctx.payload or {}).get("all"):  # the source changed: every title, now
+                return await self.refresh_everything()
             return await self.refresh_stale()
+
+        # A TMDB key added or removed: every title read again from its new source (its
+        # poster, dates, …), not only at its next refresh in up to 7 days
+        self._had_key = self.discovery.tmdb_key
+
+        async def changed(_cfg: Any) -> None:
+            has = self.discovery.tmdb_key
+            if has != self._had_key:
+                self._had_key = has
+                await jobs.enqueue(REFRESH_JOB, {"all": True}, dedupe_key="refresh-all")
+
+        self.discovery.config.on_change(changed)
 
         scheduler.define(
             ScheduleDef(
@@ -630,9 +654,8 @@ class MediaService:
         self, *, older_than: timedelta = STALE_AFTER, limit: int = REFRESH_BATCH
     ) -> dict[str, Any]:
         """Scheduled refresh: titles not refreshed for ``older_than``, oldest first. One
-        failing title doesn't stop the rest; no TMDB key means nothing to do."""
-        if self.discovery.config.current.tmdb.api_key is None:
-            return {"skipped": "metadata not configured"}
+        failing title doesn't stop the rest. With a TMDB key or without (TVmaze and
+        Wikidata): new episodes are found either way."""
         cutoff = utcnow() - older_than
         async with self.db.sessionmaker() as s:
             ids = list(
@@ -647,6 +670,22 @@ class MediaService:
                         .limit(limit)
                     )
                 ).scalars()
+            )
+        done, failed = 0, []
+        for tid in ids:
+            try:
+                await self.refresh_title(tid, actor=SYSTEM, emit=False)
+                done += 1
+            except (ProblemError, NotFoundError) as exc:
+                failed.append(f"{tid}: {exc}")
+        return {"refreshed": done, "failed": failed}
+
+    async def refresh_everything(self) -> dict[str, Any]:
+        """Every title, each once (after the metadata source changed). One failing doesn't
+        stop the rest; it's tried again at the scheduled refresh."""
+        async with self.db.sessionmaker() as s:
+            ids = list(
+                (await s.execute(select(Title.id).where(Title.tmdb_id.is_not(None)))).scalars()
             )
         done, failed = 0, []
         for tid in ids:

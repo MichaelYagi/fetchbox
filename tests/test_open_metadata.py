@@ -3,6 +3,7 @@ all keeping their TMDB ids. A TMDB key switches to TMDB."""
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -110,3 +111,55 @@ def test_names_and_genres() -> None:
     assert _fold("Dune: Part Two") == "dune part two"
     assert _genre("science fiction film") == "Science fiction"
     assert _genre("drama television series") == "Drama"
+
+
+async def test_a_key_added_or_removed_refreshes_every_title(
+    client: httpx.AsyncClient, fake: FakeOpen, server: Running
+) -> None:
+    """Titles added without a key have no TMDB poster: when a key is added, every title is
+    read again at once (not at its next refresh, up to 7 days on). Removing the key
+    never takes a poster away. And the scheduled refresh works without a key."""
+    from tests.pipeline import standard_hd
+
+    media = server.app.state.media
+    r = await client.post("/titles", json={"kind": "movie", "tmdb_id": 438631, "search": False,
+                                           "profile_id": await standard_hd(client)})  # fmt: skip
+    assert r.status_code in (200, 201), r.text
+    tid = r.json()["id"]
+    assert (await client.get(f"/titles/{tid}")).json()["poster_url"] is None  # Wikidata: none
+    assert (await media.refresh_stale(older_than=timedelta(0)))["refreshed"] >= 1  # no key: runs
+
+    # a key: every title queued for a refresh, which brings TMDB's poster
+    queued: list[tuple[str, Any]] = []
+    jobs = server.app.state.fb.jobs
+    real = jobs.enqueue
+
+    async def spy(type: str, payload: Any = None, **kw: Any) -> Any:
+        queued.append((type, payload))
+        return await real(type, payload, **kw)
+
+    jobs.enqueue = spy
+    tmdb = FakeTmdb()
+    server.app.state.discovery.transport = tmdb.transport
+    assert (
+        await client.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
+    ).status_code == 200
+    assert ("media.refresh_metadata", {"all": True}) in queued
+    await media.refresh_everything()
+    poster = (await client.get(f"/titles/{tid}")).json()["poster_url"]
+    assert poster and "image.tmdb.org" in poster
+
+    # removed again: refreshed from Wikidata (no poster there), TMDB's poster kept
+    queued.clear()
+    server.app.state.discovery.transport = fake.transport
+    assert (
+        await client.patch("/system/config", json={"tmdb": {"api_key": None}})
+    ).status_code == 200
+    assert ("media.refresh_metadata", {"all": True}) in queued
+    out = await media.refresh_everything()
+    assert out["refreshed"] >= 1 and not out["failed"]
+    assert (await client.get(f"/titles/{tid}")).json()["poster_url"] == poster
+    # the same key again (no change): nothing queued
+    queued.clear()
+    await client.patch("/system/config", json={"tmdb": {"api_key": None}})
+    assert not queued
