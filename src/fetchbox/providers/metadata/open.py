@@ -156,6 +156,8 @@ class OpenProvider(MetadataProvider):
     capabilities: ClassVar[frozenset[str]] = frozenset(
         {"search.movie", "search.series", "find.imdb", "find.tvdb"}
     )
+    # tests: a fake TVmaze/Wikidata for every server, so none reaches the internet
+    default_transport: ClassVar[httpx.AsyncBaseTransport | None] = None
 
     def __init__(
         self,
@@ -165,7 +167,7 @@ class OpenProvider(MetadataProvider):
     ) -> None:
         super().__init__(settings or OpenSettings())
         self._http = httpx.AsyncClient(
-            timeout=TIMEOUT, transport=transport, follow_redirects=True,
+            timeout=TIMEOUT, transport=transport or self.default_transport, follow_redirects=True,
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         )  # fmt: skip
         self._tvmaze_lock = asyncio.Lock()
