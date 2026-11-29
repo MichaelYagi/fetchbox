@@ -3697,10 +3697,14 @@ export interface components {
         CastMember: {
             /** Character */
             character?: string | null;
+            /** Imdb Id */
+            imdb_id?: string | null;
             /** Name */
             name: string;
             /** Photo Url */
             photo_url?: string | null;
+            /** Tmdb Id */
+            tmdb_id?: number | null;
         };
         /** CheckReportOut */
         CheckReportOut: {

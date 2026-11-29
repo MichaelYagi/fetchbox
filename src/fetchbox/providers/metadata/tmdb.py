@@ -96,7 +96,8 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
         if isinstance(c, dict) and c.get("name"):
             photo = c.get("profile_path")
             cast.append({"name": c["name"], "character": c.get("character") or None,
-                         "photo_url": f"{PROFILE_URL}{photo}" if photo else None})  # fmt: skip
+                         "photo_url": f"{PROFILE_URL}{photo}" if photo else None,
+                         "tmdb_id": c["id"] if isinstance(c.get("id"), int) else None})  # fmt: skip
     trailer = None
     videos = [v for v in (r.get("videos") or {}).get("results") or [] if isinstance(v, dict)]
     for want in ("Trailer", "Teaser"):
@@ -280,7 +281,7 @@ class TmdbProvider(MetadataProvider):
             genres=[g["name"] for g in r.get("genres", []) if g.get("name")],
             alt_titles=_alt_titles(r.get("alternative_titles"), base.name, base.original_name),
             backdrop_urls=_backdrops(r.get("images")),
-            **_extras(r, _movie_certification(r.get("release_dates"))),
+            **await self._with_imdb(_extras(r, _movie_certification(r.get("release_dates")))),
         )
 
     async def get_series(self, ext_id: str) -> SeriesDetail:
@@ -310,8 +311,26 @@ class TmdbProvider(MetadataProvider):
             alt_titles=_alt_titles(r.get("alternative_titles"), base.name, base.original_name),
             backdrop_urls=_backdrops(r.get("images")),
             seasons=list(seasons),
-            **_extras(r, _tv_certification(r.get("content_ratings"))),
+            **await self._with_imdb(_extras(r, _tv_certification(r.get("content_ratings")))),
         )
+
+    async def _with_imdb(self, extras: dict[str, Any]) -> dict[str, Any]:
+        """Each cast member's IMDb id (one small lookup each, together; one that fails
+        just has none)."""
+
+        async def one(person: dict[str, Any]) -> None:
+            if person.get("tmdb_id") is None:
+                return
+            try:
+                ids = await self._get(f"/person/{person['tmdb_id']}/external_ids")
+            except MetadataError:
+                return
+            imdb = ids.get("imdb_id")
+            if isinstance(imdb, str) and imdb.startswith("nm"):
+                person["imdb_id"] = imdb
+
+        await asyncio.gather(*(one(p) for p in extras["cast"]))
+        return extras
 
     async def _season(self, tv_id: int, number: int) -> SeasonDetail:
         s = await self._get(f"/tv/{tv_id}/season/{number}")

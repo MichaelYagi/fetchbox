@@ -526,7 +526,16 @@
 		{#if !error}<p class="muted">Loading…</p>{/if}
 	{:else}
 		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
-			{#if title.poster_url}<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="" style:--info-height={posterHeight ? `${posterHeight}px` : null} />{/if}
+			{#if title.poster_url}
+				{#if title.imdb_id}
+					<!-- the poster opens the title on IMDb -->
+					<a class="poster-link" href="https://www.imdb.com/title/{title.imdb_id}/" target="_blank" rel="noreferrer" title="{title.name} on IMDb">
+						<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="{title.name} on IMDb" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
+					</a>
+				{:else}
+					<img class="poster" class:square={title.kind === 'music'} src={title.poster_url} alt="" style:--info-height={posterHeight ? `${posterHeight}px` : null} />
+				{/if}
+			{/if}
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
 					<h1>{title.name} <span class="muted year">{title.year ?? ''}</span></h1>
@@ -759,11 +768,13 @@
 			<h2>Cast</h2>
 			<div class="cast">
 				{#each extra.cast as m, i (i)}
-					<div class="person">
+					<!-- each opens their IMDb page (TMDB's when IMDb has none) -->
+					{@const href = m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : m.tmdb_id ? `https://www.themoviedb.org/person/${m.tmdb_id}` : null}
+					<svelte:element this={href ? 'a' : 'div'} class="person" {href} target={href ? '_blank' : null} rel={href ? 'noreferrer' : null} title={href ? `${m.name} on ${m.imdb_id ? 'IMDb' : 'TMDB'}` : null}>
 						{#if m.photo_url}<img src={m.photo_url} alt="" loading="lazy" />{:else}<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{/if}
 						<span class="who">{m.name}</span>
 						{#if m.character}<span class="muted small role">{m.character}</span>{/if}
-					</div>
+					</svelte:element>
 				{/each}
 			</div>
 		{/if}
@@ -1194,7 +1205,56 @@
 		display: flex;
 		gap: 1rem;
 		overflow-x: auto;
-		padding-bottom: 0.4rem;
+		padding-bottom: 0.6rem;
+	}
+	.cast::-webkit-scrollbar {
+		height: 6px;
+	}
+	.cast::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	.cast::-webkit-scrollbar-thumb {
+		background: var(--border);
+		border-radius: 3px;
+	}
+	/* a slim scrollbar in the theme's colours: Chrome, Edge and Safari style it below
+	   (no arrow buttons); Firefox, which can't, gets the standard properties */
+	@supports not selector(::-webkit-scrollbar) {
+		.cast {
+			scrollbar-width: thin;
+			scrollbar-color: var(--border) transparent;
+		}
+		.cast:hover {
+			scrollbar-color: var(--muted) transparent;
+		}
+	}
+	.cast::-webkit-scrollbar-button {
+		display: none;
+	}
+	.cast::-webkit-scrollbar-thumb:hover {
+		background: var(--muted);
+	}
+	a.person {
+		color: var(--text);
+		text-decoration: none;
+	}
+	a.person:hover .who {
+		color: var(--accent);
+	}
+	a.person:hover img,
+	a.person:focus-visible img,
+	a.person:hover .face {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	/* the link takes no room of its own: the poster sizes as before */
+	.poster-link {
+		display: contents;
+	}
+	.poster-link:hover .poster,
+	.poster-link:focus-visible .poster {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.person {
 		flex: 0 0 92px;

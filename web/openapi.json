@@ -1284,6 +1284,17 @@
       ],
       "title": "Character"
      },
+     "imdb_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Imdb Id"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -1298,6 +1309,17 @@
        }
       ],
       "title": "Photo Url"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
      }
     },
     "required": [
