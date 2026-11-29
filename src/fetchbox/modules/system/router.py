@@ -246,10 +246,15 @@ class NetworkInterface(BaseModel):
     address: str | None = Field(description="Its current address; null: down or none")
     up: bool
     vpn: bool = Field(description="Looks like a VPN (tun, wg, utun, ProtonVPN, …)")
-
-
-_VPN_NAMES = ("tun", "tap", "wg", "utun", "ppp", "ipsec", "proton", "nord", "mullvad",
-              "wireguard", "vpn", "openvpn", "wintun", "tailscale", "zt")  # fmt: skip
+    connected_vpn: bool = Field(
+        default=False,
+        description="A VPN connection that's connected now (has an address): the one to pick",
+    )
+    private_network: bool = Field(
+        default=False,
+        description="Tailscale or ZeroTier: a private network between your own devices, not "
+        "a VPN to the internet",
+    )
 
 
 @router.get("/network-interfaces", response_model=list[NetworkInterface], dependencies=_read)
@@ -259,16 +264,24 @@ async def network_interfaces() -> list[NetworkInterface]:
     def collect() -> list[NetworkInterface]:
         import psutil
 
-        from fetchbox.providers.download_clients.builtin import interface_address
+        from fetchbox.providers.download_clients.builtin import (
+            interface_address,
+            is_private_overlay,
+            looks_like_vpn,
+        )
 
         out = []
         for name, st in psutil.net_if_stats().items():
-            low = name.lower()
-            vpn = low.startswith(_VPN_NAMES) or any(v in low for v in _VPN_NAMES[5:])
-            out.append(
-                NetworkInterface(name=name, address=interface_address(name), up=st.isup, vpn=vpn)
-            )
-        return sorted(out, key=lambda i: (not i.vpn, not i.up, i.name.lower()))
+            addr = interface_address(name)
+            vpn = looks_like_vpn(name)
+            overlay = is_private_overlay(addr)
+            out.append(NetworkInterface(
+                name=name, address=addr, up=st.isup, vpn=vpn,
+                connected_vpn=vpn and addr is not None and not overlay, private_network=overlay,
+            ))  # fmt: skip
+        # connected VPNs first; then anything with an address; the rest (no address) last
+        return sorted(out, key=lambda i: (not i.connected_vpn, i.address is None, not i.vpn,
+                                          i.name.lower()))  # fmt: skip
 
     return await asyncio.to_thread(collect)
 

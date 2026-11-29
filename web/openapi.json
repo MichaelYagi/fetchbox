@@ -3691,6 +3691,18 @@
       "description": "Its address now; null: down",
       "title": "Address"
      },
+     "following": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The VPN connection in use instead: the chosen one came back under another name (a macOS VPN reconnecting as utun5 instead of utun4)",
+      "title": "Following"
+     },
      "interface": {
       "anyOf": [
        {
@@ -6049,9 +6061,21 @@
       "description": "Its current address; null: down or none",
       "title": "Address"
      },
+     "connected_vpn": {
+      "default": false,
+      "description": "A VPN connection that's connected now (has an address): the one to pick",
+      "title": "Connected Vpn",
+      "type": "boolean"
+     },
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "private_network": {
+      "default": false,
+      "description": "Tailscale or ZeroTier: a private network between your own devices, not a VPN to the internet",
+      "title": "Private Network",
+      "type": "boolean"
      },
      "up": {
       "title": "Up",

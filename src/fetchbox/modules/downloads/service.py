@@ -1453,7 +1453,12 @@ class DownloadsService:
         builtin = next((c for c in self.clients.values() if isinstance(c, BuiltinClient)), None)
         msg = f"listening on port {builtin.listen_port}" if builtin else f"{len(rows)} client(s)"
         if builtin and (g := builtin.guard())["interface"]:
-            msg += f", only through {g['interface']} ({g['address']})"
+            now = (
+                f"{g['following']}, as {g['interface']} came back"
+                if g.get("following")
+                else g["interface"]
+            )
+            msg += f", only through {now} ({g['address']})"
         return HealthStatus(status="ok", message=msg)
 
     def guard(self, client_id: str) -> dict[str, Any] | None:

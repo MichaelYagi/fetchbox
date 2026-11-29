@@ -319,6 +319,11 @@ class GuardOut(BaseModel):
     address: str | None = Field(description="Its address now; null: down")
     kill_switch: bool
     paused: str | None = Field(description="Why every torrent is paused (the kill switch)")
+    following: str | None = Field(
+        default=None,
+        description="The VPN connection in use instead: the chosen one came back under "
+        "another name (a macOS VPN reconnecting as utun5 instead of utun4)",
+    )
 
 
 class IpCheckOut(BaseModel):
