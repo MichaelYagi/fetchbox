@@ -1199,14 +1199,23 @@
 		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
 		margin: -1rem calc((100% - var(--page-width, 100%)) / 2) 0;
 		min-height: 22rem;
+		/* the text stays readable on any picture (an all-white one in a dark theme, an
+		   all-black one in the light): the theme's own colour, strong behind the text on the
+		   left, fading out to the right where the picture shows; and down into the page */
 		background-image:
 			linear-gradient(
 				to bottom,
-				color-mix(in srgb, var(--bg) 45%, transparent) 0%,
-				color-mix(in srgb, var(--bg) 70%, transparent) 55%,
+				color-mix(in srgb, var(--bg) 30%, transparent) 0%,
+				color-mix(in srgb, var(--bg) 55%, transparent) 60%,
 				var(--bg) 100%
 			),
-			linear-gradient(to right, color-mix(in srgb, var(--bg) 55%, transparent), transparent 70%),
+			linear-gradient(
+				to right,
+				color-mix(in srgb, var(--bg) 93%, transparent) 0%,
+				color-mix(in srgb, var(--bg) 90%, transparent) 50%,
+				color-mix(in srgb, var(--bg) 70%, transparent) 75%,
+				transparent 95%
+			),
 			var(--backdrop);
 		background-size: cover;
 		background-position: center 20%;
@@ -1261,7 +1270,7 @@
 		gap: 0.4rem 1rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--radius);
-		background: color-mix(in srgb, var(--surface) 80%, transparent);
+		background: color-mix(in srgb, var(--surface) 94%, transparent);
 		border: 1px solid var(--border);
 		font-size: 0.9rem;
 		width: fit-content;
@@ -1690,9 +1699,18 @@
 			flex-direction: column;
 			gap: 1rem;
 		}
+		/* phones: the text runs the full width, under the poster: shaded evenly */
 		.head.backdrop {
 			padding-top: 1.25rem;
 			min-height: 0;
+			background-image:
+				linear-gradient(
+					to bottom,
+					color-mix(in srgb, var(--bg) 60%, transparent) 0%,
+					color-mix(in srgb, var(--bg) 92%, transparent) 42%,
+					var(--bg) 100%
+				),
+				var(--backdrop);
 		}
 		.poster,
 		.poster.square {
