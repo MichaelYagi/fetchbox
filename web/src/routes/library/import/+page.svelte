@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Path from '#lib/Path.svelte';
-	import { kindOf } from '#lib/kinds.ts';
+	import { defaultProfileId, kindOf } from '#lib/kinds.ts';
 	import { ApiError, bytes, get, post, type S } from '#lib/api.ts';
 
 	// Import what's already in a library folder: scan (changes nothing), review, import.
@@ -67,10 +67,16 @@
 	const FOLDER_KIND: Record<string, string> = { movie: 'Movies', series: 'TV shows', music: 'Music' };
 	$effect(() => {
 		if (!dest) return;
-		const { profileMedia: media, defaultProfile } = kindOf(dest.media_kind);
-		get<S['ProfileOut'][]>('/quality-profiles', { media }).then((p) => {
+		const { profileMedia: media } = kindOf(dest.media_kind);
+		const key = dest.media_kind;
+		// best first; starting on Settings > Download rules' default for this type
+		Promise.all([
+			get<S['ProfileOut'][]>('/quality-profiles', { media }),
+			get<S['ConfigOut']>('/system/config').catch(() => null)
+		]).then(([p, c]) => {
 			profiles = p;
-			profile = (p.find((x) => x.name === defaultProfile) ?? p[0])?.id ?? '';
+			const rules = (c?.config as Record<string, unknown> | undefined)?.rules as object | undefined;
+			profile = defaultProfileId(key, p, rules);
 		});
 	});
 
@@ -298,10 +304,6 @@
 		gap: 0.35rem;
 		margin-bottom: 0.75rem;
 		flex-wrap: wrap;
-	}
-	.tabs button.on {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 	.list {
 		display: grid;

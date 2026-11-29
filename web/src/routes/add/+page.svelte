@@ -3,7 +3,7 @@
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
-	import { CORE_KINDS, kindOf, type CoreKind } from '#lib/kinds.ts';
+	import { CORE_KINDS, defaultProfileId, kindOf, type CoreKind } from '#lib/kinds.ts';
 
 	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
@@ -177,7 +177,7 @@
 		availability = r?.minimum_availability ?? 'released';
 		albumKinds = r?.album_kinds ? [...r.album_kinds] : ['album'];
 		searchNow = r?.search_on_add ?? p.kind !== 'music';
-		if (r?.default_profile_id && profiles.some((x) => x.id === r.default_profile_id)) profile = r.default_profile_id;
+		profile = defaultProfileId(p.kind, profiles, rules);
 		folder = defaultFolder(p.kind)?.path ?? '';
 		own = null;
 		ownPick = 'new';
@@ -220,10 +220,11 @@
 	}
 
 	$effect(() => {
-		const { profileMedia: media, defaultProfile: pick } = info;
+		const { profileMedia: media } = info;
+		const key = kind;
 		get<S['ProfileOut'][]>('/quality-profiles', { media }).then((p) => {
-			profiles = p;
-			profile = (p.find((x) => x.name === pick) ?? p[0])?.id ?? '';
+			profiles = p; // best first
+			profile = defaultProfileId(key, p, rules);
 		});
 	});
 	$effect(() => {
@@ -749,16 +750,6 @@
 	}
 	.end {
 		justify-content: flex-end;
-	}
-	.tabs {
-		display: flex;
-		gap: 0.25rem;
-		margin-bottom: 0.75rem;
-	}
-	.tabs button.active {
-		background: var(--accent);
-		color: var(--accent-text);
-		border-color: var(--accent);
 	}
 	.grow {
 		flex: 1;

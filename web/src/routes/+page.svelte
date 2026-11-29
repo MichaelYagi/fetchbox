@@ -217,13 +217,6 @@
 </main>
 
 <style>
-	.tabs {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-		margin-bottom: 0.75rem;
-	}
-	.tabs button.active,
 	.sizes button.active {
 		background: var(--accent);
 		color: var(--accent-text);

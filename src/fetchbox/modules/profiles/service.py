@@ -15,6 +15,33 @@ from fetchbox.modules.profiles import defaults
 from fetchbox.modules.profiles.formats import Condition, FormatSpec
 from fetchbox.modules.profiles.models import CustomFormat, QualityProfile
 from fetchbox.modules.profiles.profile import ProfileSpec
+from fetchbox.modules.profiles.qualities import CATALOG
+
+_RANK = {q.name: i for i, q in enumerate(CATALOG)}  # the catalog is worst first
+
+# What a new title gets when Download rules names no default profile
+FALLBACK_PROFILE = {"video": "1080p", "music": "Lossless"}
+
+
+def best_first(profiles: list[QualityProfile]) -> list[QualityProfile]:
+    """2160p, 1080p, 720p, 480p, Any (Lossless, High-quality lossy, Any audio): by the
+    best quality in the tier it aims for (its cutoff); one that takes anything (its
+    worst tier is Unknown) last; then by name."""
+
+    def aim(p: QualityProfile) -> int:
+        tier = next((t for t in p.ladder if t.get("name") == p.cutoff), None)
+        names = (tier or {}).get("qualities") or [
+            q for t in p.ladder for q in t.get("qualities", [])
+        ]
+        return max((_RANK.get(q, -1) for q in names), default=-1)
+
+    def takes_anything(p: QualityProfile) -> bool:
+        first = p.ladder[0].get("qualities", []) if p.ladder else []
+        # a release of no stated quality at all (not Unknown-480p: that's still 480p)
+        return any(q in ("Unknown", "Unknown-Audio") for q in first)
+
+    return sorted(profiles, key=lambda p: (takes_anything(p), -aim(p), p.name.casefold()))
+
 
 _CONDITIONS: TypeAdapter[list[Condition]] = TypeAdapter(list[Condition])
 PROFILE_FIELDS = tuple(ProfileSpec.model_fields)
@@ -108,10 +135,12 @@ class ProfilesService:
     # ---- profiles ----------------------------------------------------------------------
 
     async def list_profiles(self) -> list[QualityProfile]:
+        """Best first (see ``best_first``): the order every quality dropdown shows."""
         async with self.db.sessionmaker() as s:
-            return list(
+            rows = list(
                 (await s.execute(select(QualityProfile).order_by(QualityProfile.name))).scalars()
             )
+        return best_first(rows)
 
     async def get_profile(self, profile_id: str) -> QualityProfile:
         async with self.db.sessionmaker() as s:
