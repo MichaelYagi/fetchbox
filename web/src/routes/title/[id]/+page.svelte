@@ -79,6 +79,19 @@
 			.then((l) => linkFor === t.id && (watchAt = l))
 			.catch(() => {});
 	});
+	// The backdrop runs the page's full width: the width it shows, measured (100vw would
+	// include a vertical scrollbar, as on Windows, and the page would scroll sideways)
+	$effect(() => {
+		const root = document.documentElement;
+		const measure = () => root.style.setProperty('--page-width', `${root.clientWidth}px`);
+		measure();
+		const watch = new ResizeObserver(measure);
+		watch.observe(root);
+		return () => {
+			watch.disconnect();
+			root.style.removeProperty('--page-width');
+		};
+	});
 	// The ⋯ menu: closes once something in it is chosen
 	let menuOpen = $state(false);
 	const pick = (fn: () => unknown) => () => {
@@ -1044,8 +1057,8 @@
 	   stays readable in every theme; the poster sits on top of it */
 	/* The hero: the scene runs the page's full width, taller, and fades into the page */
 	.head.backdrop {
-		padding: 3.5rem max(1.25rem, calc((100vw - 100%) / 2)) 1.5rem;
-		margin: -1rem calc((100% - 100vw) / 2) 0;
+		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
+		margin: -1rem calc((100% - var(--page-width, 100%)) / 2) 0;
 		min-height: 22rem;
 		background-image:
 			linear-gradient(
