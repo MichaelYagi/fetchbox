@@ -192,6 +192,13 @@ class PlexProvider(MediaServerProvider):
                     out.seasons.setdefault(s, page(e["parentRatingKey"]))
                 if isinstance(n, int) and e.get("ratingKey"):
                     out.episodes[f"{s}:{n}"] = page(e["ratingKey"])
+                if isinstance(n, int):
+                    for m in e.get("Media") or []:
+                        for part in m.get("Part") or []:
+                            if f := str(part.get("file") or ""):
+                                size = part.get("size")
+                                name = f.replace("\\", "/").rsplit("/", 1)[-1]
+                                out.files[name] = (s, n, size if isinstance(size, int) else None)
         return out
 
     async def libraries(self) -> list[Library]:

@@ -16,10 +16,10 @@
 	}
 
 	/** A show's, artist's or plugin title's counts (a movie has none). */
-	export function counts(t: Title): { acquired: number; monitored: number; missing: number; noun: string } | null {
-		if (t.kind === 'series' && t.episodes) return { ...t.episodes, noun: 'episodes' };
-		if (t.kind === 'music' && t.albums) return { ...t.albums, noun: 'albums' };
-		if (t.items) return { ...t.items, noun: 'items' };
+	export function counts(t: Title): { acquired: number; monitored: number; missing: number; total: number; noun: string } | null {
+		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: 'episodes' };
+		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: 'albums' };
+		if (t.items) return { ...t.items, total: t.items.items, noun: 'items' };
 		return null;
 	}
 
@@ -69,9 +69,9 @@
 				</svg>
 			{:else if stage === 'acquired'}✓{:else if stage === 'missing'}!{:else}–{/if}
 		</span>
-		{#if c && c.monitored > 0}
-			<span class="bar" title="{c.acquired} of {c.monitored} {c.noun}" aria-label="{c.acquired} of {c.monitored} {c.noun}">
-				<span style:width="{(100 * c.acquired) / c.monitored}%"></span>
+		{#if c && c.total > 0}
+			<span class="bar" title="{c.acquired} of {c.total} {c.noun} in your library" aria-label="{c.acquired} of {c.total} {c.noun} in your library">
+				<span style:width="{Math.min(100, (100 * c.acquired) / c.total)}%"></span>
 			</span>
 		{/if}
 		{#if caption}<span class="caption">{caption}</span>{/if}
@@ -79,7 +79,7 @@
 	<div class="meta">
 		<div class="name">{title.name}</div>
 		<div class="muted small sub">
-			{subtitle}{#if c && c.monitored > 0}<span class="count">{c.acquired}/{c.monitored}</span>{/if}
+			{subtitle}{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
 		</div>
 	</div>
 </a>
