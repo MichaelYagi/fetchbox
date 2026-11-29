@@ -38,6 +38,7 @@ from fetchbox.core.secrets import (
 from fetchbox.modules.integrations.models import MediaServer
 from fetchbox.providers.media_servers import (
     Library,
+    MediaLink,
     MediaServerError,
     MediaServerProvider,
     covering,
@@ -181,7 +182,7 @@ class IntegrationsService:
         self._flush: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
-        self._links: dict[tuple[Any, ...], tuple[float, tuple[str, str] | None]] = {}
+        self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
 
         @bus.on(*EVENTS)
         async def changed(ev: Event) -> None:
@@ -292,8 +293,8 @@ class IntegrationsService:
 
     async def link(
         self, kind: str, guids: list[str], name: str, year: int | None
-    ) -> tuple[str, str] | None:
-        """(server name, web address) of the first enabled server that has this title.
+    ) -> tuple[str, MediaLink] | None:
+        """(server name, where) of the first enabled server that has this title.
         Remembered for a few minutes (a title page asks each time it opens)."""
         key = (kind, tuple(sorted(guids)), name, year)
         now = time.monotonic()
@@ -307,17 +308,17 @@ class IntegrationsService:
 
     async def _link(
         self, kind: str, guids: list[str], name: str, year: int | None
-    ) -> tuple[str, str] | None:
+    ) -> tuple[str, MediaLink] | None:
         for row in await self.all():
             if not row.enabled:
                 continue
             p = self._provider(row)
             try:
-                url = await p.link(kind, guids, name, year)
+                found = await p.link(kind, guids, name, year)
             finally:
                 await p.aclose()
-            if url:
-                return row.name, url
+            if found:
+                return row.name, found
         return None
 
     def view(self, row: MediaServer) -> dict[str, Any]:

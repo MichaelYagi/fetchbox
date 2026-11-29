@@ -5247,6 +5247,20 @@ export interface components {
         };
         /** MediaLinkOut */
         MediaLinkOut: {
+            /**
+             * Episodes
+             * @description "season:episode" -> its page, for episodes it has
+             */
+            episodes?: {
+                [key: string]: string;
+            };
+            /**
+             * Seasons
+             * @description A show's: season number -> its page
+             */
+            seasons?: {
+                [key: string]: string;
+            };
             /** Server */
             server: string;
             /**

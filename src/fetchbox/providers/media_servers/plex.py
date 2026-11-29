@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from typing import Any, ClassVar
 from urllib.parse import quote
 
@@ -14,6 +15,7 @@ from fetchbox.core.providers import TestResult, registry
 from fetchbox.core.secrets import strip_key
 from fetchbox.providers.media_servers import (
     Library,
+    MediaLink,
     MediaServerError,
     MediaServerProvider,
     check_url,
@@ -28,6 +30,18 @@ ITEM_TYPES = {"movie": 1, "series": 4, "music": 10}  # movies, episodes, tracks:
 
 
 log = structlog.get_logger(__name__)
+
+# Plex's older agents keep a title's id in its guid: com.plexapp.agents.imdb://tt0133093?lang=en,
+# com.plexapp.agents.themoviedb://603?lang=en, com.plexapp.agents.thetvdb://371980?lang=en
+LEGACY = {"imdb": "imdb", "themoviedb": "tmdb", "thetvdb": "tvdb"}
+
+
+def legacy_ids(guid: object) -> set[str]:
+    """``tmdb://603`` (as the newer agents list them) from an older agent's guid."""
+    m = re.match(r"com\.plexapp\.agents\.(\w+)://([^?/]+)", str(guid or ""))
+    if not m or m.group(1) not in LEGACY:
+        return set()
+    return {f"{LEGACY[m.group(1)]}://{m.group(2)}".lower()}
 
 
 class PlexSettings(BaseModel):
@@ -86,7 +100,9 @@ class PlexProvider(MediaServerProvider):
             raise MediaServerError("unavailable", f"Plex returned HTTP {r.status_code}")
         return r
 
-    async def link(self, kind: str, guids: list[str], name: str, year: int | None) -> str | None:
+    async def link(
+        self, kind: str, guids: list[str], name: str, year: int | None
+    ) -> MediaLink | None:
         """Search Plex by name, match by TMDB/IMDb/TVDB/MusicBrainz id (else by name and
         year), and link to it in Plex's web app."""
         want = {"movie": "movie", "series": "show", "music": "artist"}.get(kind)
@@ -95,15 +111,18 @@ class PlexProvider(MediaServerProvider):
         wanted = {g.lower() for g in guids}
 
         def ids(m: dict[str, Any]) -> set[str]:
-            return {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+            return {str(g.get("id", "")).lower() for g in m.get("Guid") or []} | legacy_ids(
+                m.get("guid")
+            )
 
         def pick(items: list[dict[str, Any]]) -> dict[str, Any] | None:
             items = [m for m in items if m.get("type") == want and m.get("ratingKey")]
-            return next((m for m in items if ids(m) & wanted), None) or next(
-                (m for m in items if str(m.get("title", "")).casefold() == name.casefold()
-                 and (year is None or m.get("year") in (None, year))),
-                None,
-            )  # fmt: skip
+            if hit := next((m for m in items if ids(m) & wanted), None):
+                return hit
+            # no id to go by: the same name and year, and only when exactly one matches
+            same = [m for m in items if str(m.get("title", "")).casefold() == name.casefold()
+                    and (year is None or m.get("year") == year)]  # fmt: skip
+            return same[0] if len(same) == 1 else None
 
         try:
             ident = (await self._get("/")).json()["MediaContainer"]["machineIdentifier"]
@@ -151,8 +170,29 @@ class PlexProvider(MediaServerProvider):
         if hit is None:
             log.info("plex.link", name=name, year=year, outcome="not found", candidates=seen)
             return None
-        key = quote(f"/library/metadata/{hit['ratingKey']}", safe="")
-        return f"https://app.plex.tv/desktop/#!/server/{ident}/details?key={key}"
+
+        def page(rating_key: object) -> str:
+            key = quote(f"/library/metadata/{rating_key}", safe="")
+            return f"https://app.plex.tv/desktop/#!/server/{ident}/details?key={key}"
+
+        out = MediaLink(url=page(hit["ratingKey"]))
+        if want == "show":
+            # every episode it has, each with its season: one request
+            try:
+                r = await self._get(f"/library/metadata/{hit['ratingKey']}/allLeaves")
+                leaves = r.json()["MediaContainer"].get("Metadata") or []
+            except (MediaServerError, ValueError, KeyError, TypeError) as exc:
+                log.info("plex.link", name=name, outcome="no episodes", error=str(exc))
+                leaves = []
+            for e in leaves:
+                s, n = e.get("parentIndex"), e.get("index")
+                if not isinstance(s, int):
+                    continue
+                if e.get("parentRatingKey"):
+                    out.seasons.setdefault(s, page(e["parentRatingKey"]))
+                if isinstance(n, int) and e.get("ratingKey"):
+                    out.episodes[f"{s}:{n}"] = page(e["ratingKey"])
+        return out
 
     async def libraries(self) -> list[Library]:
         r = await self._get("/library/sections")
