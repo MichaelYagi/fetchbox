@@ -82,6 +82,7 @@ class FakeTmdb:
             ]
             for n in (1, 2)
         }
+        self.people: dict[int, str | None] = {}  # TMDB person id -> IMDb id (external_ids)
         self.fail_next: list[int] = []  # status codes to return before succeeding
 
     @property
@@ -131,6 +132,13 @@ class FakeTmdb:
             if eps is None:
                 return httpx.Response(404, json={})
             return httpx.Response(200, json={"name": f"Season {parts[4]}", "episodes": eps})
+        if path.startswith("/person/") and path.endswith("/external_ids"):
+            imdb = self.people.get(int(path.split("/")[2]))
+            return (
+                httpx.Response(200, json={"imdb_id": imdb})
+                if imdb
+                else httpx.Response(404, json={})
+            )
         if path.startswith("/find/"):
             if path == "/find/tt1160419":
                 return httpx.Response(200, json={"movie_results": [DUNE], "tv_results": []})

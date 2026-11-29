@@ -246,8 +246,35 @@
 		display: flex;
 		gap: 0.9rem;
 		overflow-x: auto;
-		padding-bottom: 0.4rem;
+		padding-bottom: 0.6rem;
 		scroll-snap-type: x proximity;
+	}
+	/* a slim scrollbar in the theme's colours: Chrome, Edge and Safari style it below
+	   (no arrow buttons); Firefox, which can't, gets the standard properties */
+	@supports not selector(::-webkit-scrollbar) {
+		.row-scroll {
+			scrollbar-width: thin;
+			scrollbar-color: var(--border) transparent;
+		}
+		.row-scroll:hover {
+			scrollbar-color: var(--muted) transparent;
+		}
+	}
+	.row-scroll::-webkit-scrollbar-button {
+		display: none;
+	}
+	.row-scroll::-webkit-scrollbar {
+		height: 6px;
+	}
+	.row-scroll::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	.row-scroll::-webkit-scrollbar-thumb {
+		background: var(--border);
+		border-radius: 3px;
+	}
+	.row-scroll::-webkit-scrollbar-thumb:hover {
+		background: var(--muted);
 	}
 	.slot {
 		flex: 0 0 130px;

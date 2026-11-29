@@ -39,6 +39,8 @@ class CastMember(BaseModel):
     name: str
     character: str | None = None
     photo_url: str | None = None
+    tmdb_id: int | None = None
+    imdb_id: str | None = None  # nm…: their IMDb page
 
 
 class Extras(BaseModel):

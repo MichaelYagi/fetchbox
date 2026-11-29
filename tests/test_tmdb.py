@@ -153,3 +153,25 @@ def test_title_page_extras_from_tmdb() -> None:
         "results": [{"iso_3166_1": "DE", "rating": "16"}, {"iso_3166_1": "US", "rating": "TV-MA"}]
     }
     assert _tv_certification(cr) == "TV-MA" and _tv_certification({}) is None
+
+
+async def test_cast_links_to_imdb() -> None:
+    fake = FakeTmdb()
+    fake.movies[438631] = {**fake.movies[438631], "credits": {"cast": [
+        {"id": 1, "name": "Timothée Chalamet", "character": "Paul"},
+        {"id": 2, "name": "Rebecca Ferguson", "character": "Jessica"},
+        {"id": 3, "name": "Nobody Known"},  # TMDB has no IMDb id for them
+        {"name": "No Id"},
+    ]}}  # fmt: skip
+    fake.people = {1: "nm3154303", 2: "nm0272581", 3: None}
+    p = provider(fake)
+    m = await p.get_movie("438631")
+    assert [(c.name, c.tmdb_id, c.imdb_id) for c in m.cast] == [
+        ("Timothée Chalamet", 1, "nm3154303"), ("Rebecca Ferguson", 2, "nm0272581"),
+        ("Nobody Known", 3, None), ("No Id", None, None)]  # fmt: skip
+    # a person lookup that fails leaves just that person without one
+    fake.people = {1: "nm3154303"}
+    fake.fail_next = []
+    m = await p.get_movie("438631")
+    assert [c.imdb_id for c in m.cast] == ["nm3154303", None, None, None]
+    await p.aclose()
