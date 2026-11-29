@@ -105,6 +105,54 @@ def interface_address(name: str) -> str | None:
     return found[0] if found else None
 
 
+# What a VPN's connection is called, whichever VPN it is: tunnels (utun on macOS, tun/wg
+# on Linux, Wintun/TAP on Windows) and the names VPN apps give theirs on Windows
+VPN_NAMES = ("tun", "tap", "wg", "utun", "ppp", "ipsec", "proton", "nord", "mullvad",
+             "wireguard", "vpn", "openvpn", "wintun", "tailscale", "zt")  # fmt: skip
+
+
+def looks_like_vpn(name: str) -> bool:
+    low = name.lower()
+    return low.startswith(VPN_NAMES) or any(v in low for v in VPN_NAMES[5:])
+
+
+def is_private_overlay(address: str | None) -> bool:
+    """Tailscale's and ZeroTier's addresses: a private network between your own devices,
+    not a VPN to the internet, so never one to keep torrents on."""
+    if not address:
+        return False
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    overlays = ("100.64.0.0/10", "fd7a:115c:a1e0::/48", "172.22.0.0/15")  # Tailscale, ZeroTier
+    return any(ip in ipaddress.ip_network(n) for n in overlays)
+
+
+def connected_vpns() -> list[tuple[str, str]]:
+    """(name, address) of each VPN connection that's connected now: a VPN-like name with an
+    address, not a private overlay (Tailscale, ZeroTier)."""
+    import psutil
+
+    out = []
+    for name in psutil.net_if_stats():
+        if (
+            looks_like_vpn(name)
+            and (addr := interface_address(name))
+            and not is_private_overlay(addr)
+        ):
+            out.append((name, addr))
+    return sorted(out)
+
+
+def _family(name: str) -> str:
+    """utun4 -> utun: what a VPN's connection is called before its number."""
+    m = re.match(r"[A-Za-z_-]+", name)
+    return (m.group(0) if m else name).lower()
+
+
 def _listen_port(listen: str) -> int:
     m = re.search(r":(\d+)(?:,|$)", listen)
     return int(m.group(1)) if m else 6881
@@ -180,6 +228,9 @@ class BuiltinClient(DownloadClientProvider):
         self._tasks: list[asyncio.Task[None]] = []
         self.blocked: str | None = None  # why the kill switch has paused everything
         self._address: str | None = None
+        # the interface torrents use now: the chosen one, or the VPN it came back as (a
+        # macOS VPN can reconnect under another number: utun4, then utun5)
+        self._active: str | None = settings.interface
 
     # ---- lifecycle ----------------------------------------------------------------------------
 
@@ -195,7 +246,8 @@ class BuiltinClient(DownloadClientProvider):
         if self._session is not None:
             return
         if self.cfg.interface:
-            self._address = interface_address(self.cfg.interface)
+            self._active = self.cfg.interface
+            self._address = interface_address(self._active) or self._follow()
         self._session = lt.session(_pack(self.cfg, self._address))  # type: ignore[call-overload]
         if self.cfg.interface and self._address is None and self.cfg.kill_switch:
             self._block()
@@ -263,9 +315,25 @@ class BuiltinClient(DownloadClientProvider):
 
     # ---- interface binding and kill switch ----------------------------------------------------
 
+    def _follow(self) -> str | None:
+        """The chosen VPN connection has gone (no address): when exactly one other VPN
+        connection of the same kind is connected (utun4 gone, utun5 up), use that one. Not
+        when none or several are (it can't tell which): then the kill switch holds."""
+        chosen = self.cfg.interface
+        if not chosen or not looks_like_vpn(chosen):
+            return None
+        same = [(n, a) for n, a in connected_vpns() if _family(n) == _family(chosen)]
+        if len(same) != 1:
+            return None
+        name, addr = same[0]
+        if name != self._active:
+            log.info("builtin.vpn_followed", chosen=chosen, now=name, address=addr)
+        self._active = name  # the caller binds to addr (before anything resumes)
+        return addr
+
     def _block(self) -> None:
         self.blocked = (
-            f"network interface {self.cfg.interface} is down or has no address: "
+            f"network interface {self._active or self.cfg.interface} is down or has no address: "
             "all torrents paused (kill switch)"
         )
         self._session.pause()
@@ -275,10 +343,18 @@ class BuiltinClient(DownloadClientProvider):
         """Pause or resume for the interface's state; follow its address if it changed."""
         if self._session is None or not self.cfg.interface:
             return
-        addr = interface_address(self.cfg.interface)
+        active = self._active or self.cfg.interface
+        addr = interface_address(active)
+        if addr is None and self.cfg.interface != active:
+            addr = interface_address(self.cfg.interface)  # the chosen one is back
+            if addr is not None:
+                self._active = self.cfg.interface
+        if addr is None:
+            addr = self._follow()  # or the VPN came back under another name
+        # bound to the new address before anything resumes (below)
         if addr is not None and addr != self._address:
             self._session.apply_settings(_bound(addr, _listen_port(self.cfg.listen_interfaces)))
-            log.info("builtin.interface_address", interface=self.cfg.interface, address=addr)
+            log.info("builtin.interface_address", interface=self._active, address=addr)
         self._address = addr
         if addr is None and self.cfg.kill_switch and self.blocked is None:
             self._block()
@@ -390,8 +466,10 @@ class BuiltinClient(DownloadClientProvider):
     def guard(self) -> dict[str, Any]:
         """The VPN guard: the interface torrents are bound to (None: any), its address now,
         whether the kill switch is on, and why everything is paused, if it is."""
+        following = self._active if self._active and self._active != self.cfg.interface else None
         return {"interface": self.cfg.interface, "address": self._address,
-                "kill_switch": self.cfg.kill_switch, "paused": self.blocked}  # fmt: skip
+                "kill_switch": self.cfg.kill_switch, "paused": self.blocked,
+                "following": following}  # fmt: skip
 
     async def health(self) -> HealthStatus:
         res = await self.test()

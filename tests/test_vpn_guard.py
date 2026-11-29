@@ -39,7 +39,8 @@ async def test_the_guard_shows_and_the_kill_switch_warns(
     c: httpx.AsyncClient, server: Running, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     b = await _builtin(c)
-    assert b["guard"] == {"interface": None, "address": None, "kill_switch": True, "paused": None}
+    assert b["guard"] == {"interface": None, "address": None, "kill_switch": True, "paused": None,
+                          "following": None}  # fmt: skip
     vpn = _loopback()
     r = await c.patch(f"/download-clients/{b['id']}", json={"settings": {"interface": vpn}})
     assert r.status_code == 200, r.text
@@ -92,3 +93,114 @@ async def test_the_ip_check_compares_the_vpns_address_with_the_usual_one(
     assert (await c.post(f"/download-clients/{b['id']}/ip-check")).json()["protected"] is False
     other = next(x for x in (await c.get("/download-clients")).json() if x["kind"] == "direct")
     assert (await c.post(f"/download-clients/{other['id']}/ip-check")).status_code == 409
+
+
+def test_what_counts_as_a_connected_vpn() -> None:
+    """Agnostic: by what the connection is (a tunnel with an address), whichever VPN app."""
+    for name in ("utun4", "tun0", "wg0", "ppp0", "ProtonVPN", "NordLynx", "Mullvad", "wintun"):
+        assert builtin.looks_like_vpn(name), name
+    for name in ("en0", "eth0", "bridge100", "lo0", "Wi-Fi", "anpi0"):
+        assert not builtin.looks_like_vpn(name), name
+    # Tailscale and ZeroTier: private networks between your own devices, not internet VPNs
+    assert builtin.is_private_overlay("100.101.102.103")
+    assert builtin.is_private_overlay("fd7a:115c:a1e0::1")
+    assert not builtin.is_private_overlay("10.2.0.2") and not builtin.is_private_overlay(None)
+    assert builtin._family("utun4") == builtin._family("utun12") == "utun"
+
+
+class _Stats:
+    isup = True
+
+
+def _network(monkeypatch: pytest.MonkeyPatch, addresses: dict[str, str | None]) -> None:
+    """Stand-in network connections: name -> address (None: none)."""
+    monkeypatch.setattr(psutil, "net_if_stats", lambda: {n: _Stats() for n in addresses})
+    monkeypatch.setattr(builtin, "interface_address", lambda name: addresses.get(name))
+
+
+def test_connected_vpns_leave_out_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    _network(monkeypatch, {"utun0": None, "utun3": None, "utun4": "10.2.0.2",
+                           "utun7": "100.88.1.2",  # Tailscale
+                           "en0": "192.168.0.199", "lo0": "127.0.0.1"})  # fmt: skip
+    assert builtin.connected_vpns() == [("utun4", "10.2.0.2")]
+
+
+async def test_the_list_puts_the_connected_vpn_first(
+    c: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As a Mac shows them: macOS's own tunnels (utun0-3, no address) before the real VPN
+    by name; it goes first, marked, and they go last."""
+    _network(monkeypatch, {"utun0": None, "utun1": None, "utun2": None, "utun3": None,
+                           "utun4": "10.2.0.2", "utun7": "100.88.1.2", "en0": "192.168.0.199",
+                           "bridge100": "192.168.64.1", "en1": None,
+                           "lo0": "127.0.0.1"})  # fmt: skip
+    rows = (await c.get("/system/network-interfaces")).json()
+    names = [r["name"] for r in rows]
+    assert names[0] == "utun4" and rows[0]["connected_vpn"] is True
+    assert [r["name"] for r in rows if r["connected_vpn"]] == ["utun4"]
+    tailscale = next(r for r in rows if r["name"] == "utun7")
+    assert tailscale["private_network"] is True and tailscale["connected_vpn"] is False
+    # connections with an address before those without
+    first_none = next(i for i, r in enumerate(rows) if r["address"] is None)
+    assert all(r["address"] is None for r in rows[first_none:])
+
+
+async def test_the_guard_follows_the_vpn_to_its_new_name(
+    c: httpx.AsyncClient, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Mac's VPN reconnects as utun5 instead of utun4: the guard moves to it rather than
+    leaving every torrent paused. Only when exactly one VPN of that kind is connected."""
+    b = await _builtin(c)
+    _network(monkeypatch, {"utun4": "10.2.0.2", "en0": "192.168.0.199"})
+    r = await c.patch(f"/download-clients/{b['id']}", json={"settings": {"interface": "utun4"}})
+    assert r.status_code == 200, r.text
+    engine = server.app.state.downloads.clients[b["id"]]
+    engine.check_interface()
+    g = (await _builtin(c))["guard"]
+    assert (g["interface"], g["address"], g["following"], g["paused"]) == (
+        "utun4", "10.2.0.2", None, None)  # fmt: skip
+
+    _network(monkeypatch, {"utun4": None, "en0": "192.168.0.199"})  # the VPN drops
+    engine.check_interface()
+    assert (await _builtin(c))["guard"]["paused"]  # kill switch: nothing else to use
+
+    # back as utun5, with a Tailscale tunnel and the home connection about: utun5 it is
+    _network(monkeypatch, {"utun5": "10.2.0.9", "utun7": "100.88.1.2", "en0": "192.168.0.199"})
+    engine.check_interface()
+    g = (await _builtin(c))["guard"]
+    assert (g["following"], g["address"], g["paused"]) == ("utun5", "10.2.0.9", None)
+    assert engine._s().get_settings()["outgoing_interfaces"] == "10.2.0.9"  # bound there
+    health = await _engine_health(c)
+    assert health["status"] == "ok" and "utun5, as utun4 came back" in health["message"]
+
+    # it drops again and two VPNs of that kind come up: which? none: paused
+    _network(monkeypatch, {"utun6": "10.2.0.10", "utun8": "10.8.0.2", "en0": "192.168.0.199"})
+    engine.check_interface()
+    g = (await _builtin(c))["guard"]
+    assert g["paused"] and g["address"] is None
+
+    # never the home connection, whatever happens
+    _network(monkeypatch, {"en0": "192.168.0.199"})
+    engine.check_interface()
+    assert (await _builtin(c))["guard"]["paused"]
+
+    # the chosen one returns: back on it
+    _network(monkeypatch, {"utun4": "10.2.0.2", "en0": "192.168.0.199"})
+    engine.check_interface()
+    g = (await _builtin(c))["guard"]
+    assert (g["following"], g["address"], g["paused"]) == (None, "10.2.0.2", None)
+
+
+async def test_a_non_vpn_choice_is_never_swapped(
+    c: httpx.AsyncClient, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Chose a connection that isn't VPN-like (eth1, say): when it drops, nothing else
+    stands in for it."""
+    b = await _builtin(c)
+    _network(monkeypatch, {"eth1": "10.9.0.2", "utun5": "10.2.0.9"})
+    await c.patch(f"/download-clients/{b['id']}", json={"settings": {"interface": "eth1"}})
+    engine = server.app.state.downloads.clients[b["id"]]
+    _network(monkeypatch, {"eth1": None, "utun5": "10.2.0.9"})
+    engine.check_interface()
+    g = (await _builtin(c))["guard"]
+    assert g["paused"] and g["following"] is None

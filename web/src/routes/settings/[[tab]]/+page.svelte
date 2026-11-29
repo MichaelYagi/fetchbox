@@ -98,6 +98,11 @@
 		seed: false
 	});
 	let interfaces = $state<S['NetworkInterface'][]>([]);
+	// The VPN guard's list, made obvious: the connected VPN(s), the rest, what's not connected
+	const vpnsNow = $derived(interfaces.filter((n) => n.connected_vpn));
+	const otherNow = $derived(interfaces.filter((n) => !n.connected_vpn && n.address));
+	const notConnected = $derived(interfaces.filter((n) => !n.address));
+	let autoPicked = $state(''); // picked for you: the one connected VPN (not saved until Save)
 	let resets = $state(0); // a reset makes a backup: show it
 
 	function editIndexer(i: S['IndexerOut']) {
@@ -137,7 +142,17 @@
 			seed: c.policy.seed ?? false
 		};
 		editing = c.id;
-		if (c.kind === 'builtin') get<S['NetworkInterface'][]>('/system/network-interfaces').then((x) => (interfaces = x));
+		autoPicked = '';
+		if (c.kind === 'builtin')
+			get<S['NetworkInterface'][]>('/system/network-interfaces').then((x) => {
+				interfaces = x;
+				// none chosen yet and exactly one VPN connected: that's the one (Save to use it)
+				const vpns = x.filter((n) => n.connected_vpn);
+				if (!st.interface && !draft.iface && vpns.length === 1) {
+					draft.iface = vpns[0].name;
+					autoPicked = vpns[0].name;
+				}
+			});
 	}
 
 	// Torrent clients in the order they're tried; the first enabled, running one is used.
@@ -636,7 +651,11 @@
 										{#if c.guard.paused}
 											<span class="badge warn">Paused</span> <span class="warn-text">{c.guard.paused}</span>
 										{:else if c.guard.interface}
-											🛡 Only through <strong>{c.guard.interface}</strong>{c.guard.address ? '' : ' (down)'}{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+											{#if c.guard.following}
+												🛡 Only through your VPN, <strong>{c.guard.following}</strong> <span class="muted">(it reconnected under a new name; you chose {c.guard.interface})</span>{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+											{:else}
+												🛡 Only through <strong>{c.guard.interface}</strong>{c.guard.address ? '' : ' (down)'}{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+											{/if}
 											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? 'Checking…' : 'Check'}</button>
 										{:else}
 											<span class="muted">Any connection: no VPN set (Edit to choose one)</span>
@@ -693,15 +712,27 @@
 											<div class="row">
 												<label class="grow">
 													Only download through
-													<select bind:value={draft.iface}>
-														<option value="">Any network connection</option>
-														{#each interfaces as n (n.name)}
-															<option value={n.name}>
-																{n.name}{n.vpn ? ' (VPN)' : ''} — {n.address ?? 'down'}
-															</option>
-														{/each}
+													<select bind:value={draft.iface} onchange={() => (autoPicked = '')}>
+														{#if vpnsNow.length}
+															<optgroup label="Your VPN: pick this">
+																{#each vpnsNow as n (n.name)}<option value={n.name}>{n.name}: VPN, connected ({n.address})</option>{/each}
+															</optgroup>
+														{/if}
+														<option value="">Any network connection (no VPN guard)</option>
+														{#if otherNow.length}
+															<optgroup label="Other connections: not a VPN">
+																{#each otherNow as n (n.name)}
+																	<option value={n.name}>{n.name}: {n.private_network ? 'Tailscale or ZeroTier, not a VPN' : n.address}</option>
+																{/each}
+															</optgroup>
+														{/if}
+														{#if notConnected.length}
+															<optgroup label="Not connected right now">
+																{#each notConnected as n (n.name)}<option value={n.name}>{n.name}: not connected</option>{/each}
+															</optgroup>
+														{/if}
 														{#if draft.iface && !interfaces.some((n) => n.name === draft.iface)}
-															<option value={draft.iface}>{draft.iface} (not found now)</option>
+															<option value={draft.iface}>{draft.iface}: not found now</option>
 														{/if}
 													</select>
 												</label>
@@ -712,8 +743,28 @@
 													>
 												{/if}
 											</div>
+											<!-- which one, in plain words -->
+											{#if interfaces.length}
+												{#if vpnsNow.length === 1}
+													<p class="vpn-say ok-say">
+														✓ Your VPN is connected: <strong>{vpnsNow[0].name}</strong> ({vpnsNow[0].address}).
+														{#if draft.iface === vpnsNow[0].name}{autoPicked ? "It's picked for you: Save to use it." : 'That’s the one picked.'}{:else}<button class="link" onclick={() => ((draft.iface = vpnsNow[0].name), (autoPicked = ''))}>Use {vpnsNow[0].name}</button>{/if}
+													</p>
+												{:else if vpnsNow.length > 1}
+													<p class="vpn-say warn-say">
+														More than one VPN is connected ({vpnsNow.map((n) => n.name).join(', ')}): pick the one your VPN app is
+														using. Not sure? Disconnect the VPN app, Edit again, and see which one goes.
+													</p>
+												{:else if interfaces.some((n) => n.vpn)}
+													<p class="vpn-say warn-say">
+														Your VPN isn't connected: connect it in your VPN app, then click Edit again. It shows at the top,
+														under "Your VPN".
+													</p>
+												{/if}
+											{/if}
 											<p class="muted small hint">
-												Pick your VPN's connection to keep torrent traffic on it. With the kill switch, every torrent pauses
+												Pick your VPN's connection to keep torrent traffic on it. If your VPN reconnects under a new name
+												(on a Mac: utun4, then utun5), the guard follows it. With the kill switch, every torrent pauses
 												while the VPN is down and resumes when it's back. Saving this restarts the engine briefly.
 											</p>
 											{#if interfaces.length && !interfaces.some((n) => n.vpn)}
@@ -965,6 +1016,20 @@
 		.tabs a.active {
 			border-color: var(--accent);
 		}
+	}
+	.vpn-say {
+		margin: 0.5rem 0 0;
+		padding: 0.5rem 0.75rem;
+		border-radius: var(--radius);
+		font-size: 0.9rem;
+	}
+	.ok-say {
+		background: var(--ok-bg);
+		color: var(--text);
+	}
+	.warn-say {
+		background: var(--warn-bg);
+		color: var(--text);
 	}
 	.inline-check {
 		display: flex;

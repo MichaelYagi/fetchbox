@@ -4578,6 +4578,11 @@ export interface components {
              */
             address: string | null;
             /**
+             * Following
+             * @description The VPN connection in use instead: the chosen one came back under another name (a macOS VPN reconnecting as utun5 instead of utun4)
+             */
+            following?: string | null;
+            /**
              * Interface
              * @description Torrents use only this network interface (a VPN)
              */
@@ -5553,8 +5558,20 @@ export interface components {
              * @description Its current address; null: down or none
              */
             address: string | null;
+            /**
+             * Connected Vpn
+             * @description A VPN connection that's connected now (has an address): the one to pick
+             * @default false
+             */
+            connected_vpn: boolean;
             /** Name */
             name: string;
+            /**
+             * Private Network
+             * @description Tailscale or ZeroTier: a private network between your own devices, not a VPN to the internet
+             * @default false
+             */
+            private_network: boolean;
             /** Up */
             up: boolean;
             /**
