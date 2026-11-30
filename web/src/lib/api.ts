@@ -28,6 +28,23 @@ function csrf(): string {
 
 type Query = Record<string, string | number | boolean | null | undefined>;
 
+// Browsers pause or cut requests in a tab you're not looking at (and phones do it more):
+// a request that only reads is tried again rather than shown as "can't reach". While the tab
+// is hidden it waits for you to come back; while it's shown, two more tries.
+const RETRY_WAITS = [500, 1000];
+const shown = (): Promise<void> =>
+	typeof document === 'undefined' || document.visibilityState === 'visible'
+		? Promise.resolve()
+		: new Promise((resolve) => {
+				const back = () => {
+					if (document.visibilityState !== 'visible') return;
+					document.removeEventListener('visibilitychange', back);
+					resolve();
+				};
+				document.addEventListener('visibilitychange', back);
+			});
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function api<T>(
 	method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
 	path: string,
@@ -42,17 +59,29 @@ export async function api<T>(
 		if (v !== null && v !== undefined && v !== '') qs.set(k, String(v));
 	}
 	const url = `/api/v1${path}${qs.size ? `?${qs}` : ''}`;
-	let r: Response;
-	try {
-		r = await fetch(url, {
+	let r: Response | null = null;
+	const send = () =>
+		fetch(url, {
 			method,
 			headers,
 			credentials: 'same-origin',
 			body: opts.body === undefined ? undefined : JSON.stringify(opts.body)
 		});
-	} catch {
-		// the browser's own "Failed to fetch" says nothing useful
-		throw new ApiError(0, "Can't reach Fetchbox: is it running? Try again in a moment.", null, []);
+	// a change (POST, PATCH, DELETE…) isn't sent again: it may have arrived already
+	const waits = method === 'GET' ? RETRY_WAITS : [];
+	for (let attempt = 0; r === null; attempt++) {
+		try {
+			r = await send();
+		} catch {
+			if (method === 'GET' && typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+				await shown(); // a hidden tab's request: again once you're back (not counted)
+				continue;
+			}
+			if (attempt >= waits.length)
+				// the browser's own "Failed to fetch" says nothing useful
+				throw new ApiError(0, "Can't reach Fetchbox: is it running? Try again in a moment.", null, []);
+			await pause(waits[attempt]);
+		}
 	}
 	if (r.status === 204) return undefined as T;
 	const text = await r.text();
