@@ -17,12 +17,15 @@ in the languages you choose, saved next to each file (`Movie.en.srt`) so Plex an
 players find them. New files get theirs when they're imported; files still missing one are
 tried again daily. *Find missing subtitles* gets them at once, for an episode, a season, a
 movie or show, or the whole library (on its card in Settings > Plugins), files that were there
-before the plugin included. Version 0.2.0 needs Fetchbox 0.10.4 or later.
+before the plugin included. Subtitles a file already has count and are never overwritten: a
+subtitle file beside it in that language (`Movie.eng.srt`, `Movie.English.sdh.srt` too), or,
+unless turned off, a subtitle track inside it (MKV); forced ones (signs only) don't count.
+Version 0.3.0 needs Fetchbox 0.10.4 or later.
 
 - **Needs:** a free OpenSubtitles account's API key (Profile > API consumers > New
   consumer). Your username and password are optional: they raise the daily download limit.
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.26/fetchbox_subtitles-0.2.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.26/fetchbox_subtitles-0.3.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles)
 
 ## Comics
