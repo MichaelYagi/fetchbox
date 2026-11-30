@@ -152,6 +152,9 @@ class ExistingLibrary:
         # Plex's view of a show, set by the app (integrations' link): which episode a file
         # is, for files whose names don't say
         self.link_lookup: Any = None
+        # one look in a title's folder at a time (Rescan folder while the scheduled check
+        # runs): the second sees what the first counted, never counts it again
+        self._looking: dict[str, asyncio.Lock] = {}
 
     def register_jobs(self, scheduler: Any = None) -> None:
         @self.jobs.handler(RESCAN_JOB, queue="maintenance", max_attempts=1)
@@ -479,6 +482,11 @@ class ExistingLibrary:
         )
 
     async def _rescan(self, title: Title) -> dict[str, Any]:
+        lock = self._looking.setdefault(title.id, asyncio.Lock())
+        async with lock:
+            return await self._rescan_now(title)
+
+    async def _rescan_now(self, title: Title) -> dict[str, Any]:
         empty: dict[str, Any] = {"adopted": 0, "by_plex": 0, "unplaced": [], "folder": None}
         if title.kind not in ("movie", "series"):
             return empty
