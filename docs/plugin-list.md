@@ -6,9 +6,9 @@ or one more service. Install one in **Settings > Plugins**: paste its address an
 it on. Plugins run with Fetchbox's full access, so install only ones you trust. To write
 your own, see [Writing Fetchbox plugins](plugins.md).
 
-The addresses below are from Fetchbox 0.10.27's release. Each Fetchbox release carries the
-newest version of these two: on the [releases page](https://github.com/MichaelYagi/fetchbox/releases),
-under *Assets*, copy the `fetchbox_subtitles-…whl` or `fetchbox_comics-…whl` link.
+The addresses below always point to Fetchbox's latest release, which carries the newest
+version of these two. (Or, on the [releases page](https://github.com/MichaelYagi/fetchbox/releases),
+under *Assets*, copy the `fetchbox_subtitles-…whl` or `fetchbox_comics-…whl` link.)
 
 ## Subtitles
 
@@ -17,12 +17,15 @@ in the languages you choose, saved next to each file (`Movie.en.srt`) so Plex an
 players find them. New files get theirs when they're imported; files still missing one are
 tried again daily. *Find missing subtitles* gets them at once, for an episode, a season, a
 movie or show, or the whole library (on its card in Settings > Plugins), files that were there
-before the plugin included. Version 0.2.0 needs Fetchbox 0.10.4 or later.
+before the plugin included. Subtitles a file already has count and are never overwritten: a
+subtitle file beside it in that language (`Movie.eng.srt`, `Movie.English.sdh.srt` too), or,
+unless turned off, a subtitle track inside it (MKV); forced ones (signs only) don't count.
+Version 0.3.0 needs Fetchbox 0.10.4 or later.
 
 - **Needs:** a free OpenSubtitles account's API key (Profile > API consumers > New
   consumer). Your username and password are optional: they raise the daily download limit.
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.27/fetchbox_subtitles-0.2.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.3.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles)
 
 ## Comics
@@ -35,7 +38,7 @@ volume counts for its issues.
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.27/fetchbox_comics-0.1.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.1.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Copying the file instead
@@ -52,7 +55,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.27/fetchbox_comics-0.1.0-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.1.0-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and

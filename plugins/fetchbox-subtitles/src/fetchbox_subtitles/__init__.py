@@ -6,6 +6,10 @@ file from then on: renamed, moved and deleted together with it.
 
 A language not found yet is tried again once a day; "Find missing subtitles" tries at once, for
 an episode, a season, a movie or show, or the whole library.
+
+Subtitles a file already has count: a subtitle file beside it in that language (from before
+Fetchbox, or another tool: ``Movie.eng.srt`` too), never overwritten; and, unless turned off,
+a subtitle track inside it (MKV).
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from fetchbox_plugin import (
     on,
     panel,
 )
+from fetchbox_subtitles.existing import beside, inside
 from fetchbox_subtitles.languages import LANGUAGES
 from fetchbox_subtitles.moviehash import moviehash
 from fetchbox_subtitles.opensubtitles import Found, OpenSubtitles, OpenSubtitlesError, QuotaReached
@@ -54,6 +59,11 @@ class SubtitleSettings(Settings):
     username: str = Field("", title="OpenSubtitles username", help="Optional: more downloads a day")
     password: Secret = Field("", title="OpenSubtitles password")
     hearing_impaired: bool = Field(False, title="Prefer hearing impaired subtitles")
+    count_embedded: bool = Field(
+        True,
+        title="Count subtitles inside the video",
+        help="An MKV with a subtitle track in one of your languages needs no download for it",
+    )
 
     async def test(self, ctx: Any) -> str:
         """The Test button: the key (and the account, when given) work."""
@@ -141,6 +151,23 @@ class Subtitles(Addon):
         files = [f for tid in title_ids for f in await ctx.library.files(tid)]
         return await self._check(ctx, files)
 
+    async def _present(self, ctx: Any, f: FileInfo) -> dict[str, str]:
+        """Each of your languages the file has already, and how: "added" (by this
+        plugin), "beside" (a subtitle file already there), "inside" (a track in it)."""
+        langs = list(self.settings.languages)
+        out: dict[str, str] = {}
+        for s in await ctx.files.sidecars(f.id):
+            lang = s.suffix.removesuffix(".srt")
+            if lang in langs:
+                out[lang] = "added"
+        if len(out) < len(langs):
+            for lang in await asyncio.to_thread(beside, f.path, langs):
+                out.setdefault(lang, "beside")
+        if len(out) < len(langs) and self.settings.count_embedded:
+            for lang in await asyncio.to_thread(inside, f.path, langs):
+                out.setdefault(lang, "inside")
+        return out
+
     async def _check(self, ctx: Any, files_in: list[Any]) -> dict[str, Any]:
         """These files, those lacking a language: noted (the daily retry works through
         them), a first batch fetched now, and a message saying how it went. Only these files
@@ -149,8 +176,8 @@ class Subtitles(Addon):
         files, lacking = 0, []
         for f in files_in:
             files += 1
-            have = {s.suffix for s in await ctx.files.sidecars(f.id)}
-            if lack := [x for x in self.settings.languages if f"{x}.srt" not in have]:
+            have = await self._present(ctx, f)
+            if lack := [x for x in self.settings.languages if x not in have]:
                 missing[f.id] = sorted(set(missing.get(f.id, [])) | set(lack))
                 lacking.append(f.id)
         await ctx.store.set(MISSING, missing)
@@ -187,7 +214,7 @@ class Subtitles(Addon):
         waiting: dict[str, list[str]] = await ctx.store.get(MISSING, {})
         rows, have_count = [], dict.fromkeys(langs, 0)
         for f in files:
-            have = {s.suffix for s in await ctx.files.sidecars(f.id)}
+            have = await self._present(ctx, f)
             item = await ctx.library.item(f.item_ids[0]) if f.item_ids else None
             name = (
                 f"S{item.season:02}E{int(item.number or 0):02}"
@@ -196,8 +223,9 @@ class Subtitles(Addon):
             )
             row: dict[str, Any] = {"File": name}
             for lang in langs:
-                if f"{lang}.srt" in have:
-                    row[LANGUAGES.get(lang, lang)] = "✓"
+                if lang in have:
+                    how = {"added": "✓", "beside": "✓ (was there)", "inside": "✓ (in the video)"}
+                    row[LANGUAGES.get(lang, lang)] = how[have[lang]]
                     have_count[lang] += 1
                 elif lang in waiting.get(f.id, []):
                     row[LANGUAGES.get(lang, lang)] = "waiting (tried daily)"
@@ -229,8 +257,8 @@ class Subtitles(Addon):
         except NotFound:
             await self._forget(ctx, file_id)  # gone from the library
             return 0
-        have = {s.suffix for s in await ctx.files.sidecars(file_id)}
-        wanted = [lang for lang in self.settings.languages if f"{lang}.srt" not in have]
+        have = await self._present(ctx, f)
+        wanted = [lang for lang in self.settings.languages if lang not in have]
         if not wanted:
             await self._forget(ctx, file_id)
             return 0
@@ -253,12 +281,14 @@ class Subtitles(Addon):
             except QuotaReached as exc:
                 await ctx.store.set(PAUSED, exc.reset)
                 ctx.log.warning("daily downloads used up", until=exc.reset)
-                still += [w for w in wanted if w not in still and f"{w}.srt" not in have]
+                still += [w for w in wanted if w not in still and w not in have]
                 break
             except OpenSubtitlesError as exc:
                 ctx.log.warning("opensubtitles", error=str(exc))
                 still.append(lang)
                 continue
+            if (f.path.parent / f"{f.path.stem}.{lang}.srt").exists():
+                continue  # appeared meanwhile: someone else's, never overwritten
             await ctx.files.add_sidecar(
                 file_id,
                 f"{lang}.srt",
