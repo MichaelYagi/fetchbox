@@ -247,7 +247,7 @@
 				<label class="field"><span>Name</span><input bind:value={editing.name} /></label>
 				<div class="table-wrap">
 					<table class="tiers">
-						<thead><tr><th>Allowed</th><th>Quality</th><th>Stop upgrading here</th><th colspan="3">Size for {per}, GB: smallest · ideal · largest</th></tr></thead>
+						<thead><tr><th>Allowed</th><th>Quality</th><th>Stop upgrading here</th><th class="gbh" title="Smaller files are refused">Smallest (GB)</th><th class="gbh" title="Between equally good releases, the one closest to this size">Ideal (GB)</th><th class="gbh" title="Bigger files are refused">Largest (GB)</th></tr></thead>
 						<tbody>
 							{#each catalog as t (t.name)}
 								{@const s = editing.sizes[t.name]}
@@ -256,14 +256,18 @@
 									<td>{t.name}</td>
 									<td><input type="radio" name="cutoff" checked={editing.cutoff === t.name} disabled={!editing.on.has(t.name)} onchange={() => (editing!.cutoff = t.name)} /></td>
 									<td><input class="gb" inputmode="decimal" value={gb(s?.min ?? 0)} onchange={(e) => setSize(t.name, 'min', e.currentTarget.value)} /></td>
-									<td><input class="gb" inputmode="decimal" placeholder="—" value={gb(s?.preferred ?? null)} onchange={(e) => setSize(t.name, 'preferred', e.currentTarget.value)} /></td>
+									<td><input class="gb" inputmode="decimal" placeholder="any" title="No preference" value={gb(s?.preferred ?? null)} onchange={(e) => setSize(t.name, 'preferred', e.currentTarget.value)} /></td>
 									<td><input class="gb" inputmode="decimal" placeholder="no limit" value={gb(s?.max ?? null)} onchange={(e) => setSize(t.name, 'max', e.currentTarget.value)} /></td>
 								</tr>
 							{/each}
 						</tbody>
 					</table>
 				</div>
-				{#if media === 'video'}<p class="muted small">Sizes scale with runtime: a 45-minute episode is about ⅜ of these.</p>{/if}
+				<p class="muted small">
+					Sizes are for {per}{media === 'video' ? ', and scale with runtime (a 45-minute episode is about ⅜ of these)' : ''}.
+					<strong>Smallest:</strong> smaller files are refused. <strong>Ideal:</strong> between equally good releases, the one
+					closest to it wins (empty: no preference). <strong>Largest:</strong> bigger files are refused (empty: no limit).
+				</p>
 				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> Upgrade to a better copy when one turns up (up to “Stop upgrading here”)</label>
 				<button class="primary narrow" onclick={saveProfile} disabled={!!busy}>Save profile</button>
 			</div>
@@ -419,6 +423,9 @@
 	}
 	.tiers .gb {
 		width: 5.5rem;
+	}
+	.tiers .gbh {
+		white-space: nowrap;
 	}
 	.tiers tr.off td {
 		opacity: 0.5;
