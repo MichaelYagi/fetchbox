@@ -23,6 +23,16 @@ AUDIO_EXTS = frozenset(
     {"flac", "mp3", "m4a", "mp4", "aac", "ogg", "opus", "wav", "aiff", "aif", "wma", "ape", "wv"}
 )
 
+# Size allowance: how many times a quality's sizes (per minute, or per item) a kind's files
+# may be. TV episodes run bigger per minute than movies (straight from the streaming
+# service, short runtimes); every other kind takes the sizes as they are.
+DEFAULT_SIZE_ALLOWANCE: dict[str, float] = {"series": 1.5}
+
+
+def default_size_allowance(kind: str) -> float:
+    return DEFAULT_SIZE_ALLOWANCE.get(kind, 1.0)
+
+
 _KEY = re.compile(r"^[a-z][a-z0-9_]{1,9}$")  # fits the 10-character kind columns
 
 

@@ -28,8 +28,10 @@ from typing import Literal
 
 from pydantic import BaseModel, PrivateAttr, computed_field
 
+from fetchbox.core.kinds import default_size_allowance
 from fetchbox.modules.profiles.formats import FormatSpec, ReleaseInfo
 from fetchbox.modules.profiles.profile import ProfileSpec, evaluate, language_ok
+from fetchbox.modules.profiles.qualities import SizeLimit, scaled
 from fetchbox.modules.releases.parser import ParsedRelease, normalize_title, parse_release
 from fetchbox.providers.indexers import ReleaseCandidate
 
@@ -172,6 +174,20 @@ class DecisionContext:
     # what Prefer words and patterns add to a release's rank
     prefer_protocol: str = "either"
     bonus: Callable[[str], int] | None = None
+    # Download rules: sizes may be this many times the profile's (None: the type's default,
+    # 1.5 for TV, 1 for the rest)
+    size_allowance: float | None = None
+
+
+def _size_limit(
+    profile: ProfileSpec, quality: str, target: Target, ctx: DecisionContext
+) -> SizeLimit:
+    k = (
+        ctx.size_allowance
+        if ctx.size_allowance is not None
+        else default_size_allowance(target.kind)
+    )
+    return scaled(profile.size_limit(quality), k)
 
 
 # ---- outputs --------------------------------------------------------------------------------
@@ -350,7 +366,7 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
     mb_per_min: float | None = None
     if candidate.size is not None and target.album_ms:
         mb_per_min = candidate.size / 1_000_000 / (target.album_ms / 60000)
-        limit = profile.size_limit(quality)
+        limit = _size_limit(profile, quality, target, ctx)
         if mb_per_min < limit.min:
             reject(
                 "size_too_small",
@@ -386,7 +402,7 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
         cutoff_met=_cutoff_met(profile, quality, 0),
         rejections=out,
     )
-    preferred = profile.size_limit(quality).preferred
+    preferred = _size_limit(profile, quality, target, ctx).preferred
     seeders = _availability(candidate)
     d._key = (
         bool(out),
@@ -467,7 +483,7 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
     runtime = target.runtime_minutes
     if candidate.size is not None and runtime and coverage.episode_count:
         mb_per_min = candidate.size / 1_000_000 / (runtime * coverage.episode_count)
-        limit = profile.size_limit(ev.quality)
+        limit = _size_limit(profile, ev.quality, target, ctx)
         if mb_per_min < limit.min:
             reject(
                 "size_too_small",
@@ -534,7 +550,7 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         season_pack=bool(coverage.pack_seasons),
         rejections=out,
     )
-    preferred = profile.size_limit(ev.quality).preferred
+    preferred = _size_limit(profile, ev.quality, target, ctx).preferred
     seeders = _availability(candidate)
     d._key = (
         bool(out),  # accepted first

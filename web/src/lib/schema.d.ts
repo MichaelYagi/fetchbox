@@ -4270,6 +4270,11 @@ export interface components {
         };
         /** EvaluateIn */
         EvaluateIn: {
+            /**
+             * Kind
+             * @description The media type the sizes are judged for (its size allowance: TV 1.5 by default); empty: the sizes as they are
+             */
+            kind?: string | null;
             /** Original Language */
             original_language?: string | null;
             /** Releases */
@@ -5161,6 +5166,11 @@ export interface components {
              * @enum {string}
              */
             series_mode: "all" | "future" | "missing" | "first_season" | "latest_season" | "none";
+            /**
+             * Size Allowance
+             * @description File sizes may be this many times the quality's sizes (empty: 1.5 for TV, whose episodes run bigger per minute than movies; 1 for the rest)
+             */
+            size_allowance?: number | null;
         };
         /** Library */
         Library: {
@@ -5287,6 +5297,12 @@ export interface components {
              * @default []
              */
             qualities: string[];
+            /**
+             * Sized
+             * @description The plugin limits file sizes (some of its formats): the type's size allowance applies
+             * @default false
+             */
+            sized: boolean;
         };
         /** MediaLinkOut */
         MediaLinkOut: {

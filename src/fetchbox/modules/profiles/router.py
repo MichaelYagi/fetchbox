@@ -12,7 +12,13 @@ from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.profiles.formats import Condition, ReleaseInfo
 from fetchbox.modules.profiles.models import CustomFormat, QualityProfile
 from fetchbox.modules.profiles.profile import ProfileSpec, Tier, evaluate, language_ok
-from fetchbox.modules.profiles.qualities import CATALOG, SizeLimit, default_size, size_ok
+from fetchbox.modules.profiles.qualities import (
+    CATALOG,
+    SizeLimit,
+    default_size,
+    scaled,
+    size_ok,
+)
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
 from fetchbox.modules.releases.parser import ParsedRelease, parse_release
 
@@ -178,6 +184,12 @@ class EvaluateIn(BaseModel):
     releases: list[ReleaseIn] = Field(min_length=1, max_length=500)
     original_language: str | None = Field(default=None, pattern="^[a-z]{2}$")
     runtime_minutes: int | None = Field(default=None, gt=0)
+    kind: str | None = Field(
+        default=None,
+        max_length=10,
+        description="The media type the sizes are judged for (its size allowance: TV 1.5 by "
+        "default); empty: the sizes as they are",
+    )
 
 
 class MatchedFormatOut(BaseModel):
@@ -213,6 +225,9 @@ async def evaluate_releases(
     svc = _svc(request)
     spec = to_spec(await svc.get_profile(profile_id))
     formats = await svc.format_specs()
+    allowance = 1.0
+    if body.kind:
+        allowance = request.app.state.config.current.rules.size_allowance(body.kind)
     out = []
     for rel in body.releases:
         parsed = parse_release(rel.title)
@@ -220,7 +235,8 @@ async def evaluate_releases(
         ev = evaluate(spec, info, formats)
         fits: bool | None = None
         if rel.size is not None and body.runtime_minutes:
-            fits = size_ok(spec.size_limit(ev.quality), rel.size, body.runtime_minutes)
+            limit = scaled(spec.size_limit(ev.quality), allowance)
+            fits = size_ok(limit, rel.size, body.runtime_minutes)
         out.append(
             EvaluationOut(
                 title=rel.title,

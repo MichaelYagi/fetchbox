@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -214,7 +215,12 @@ async def test_a_shows_episodes_already_in_its_folder_count(
     out = await server.app.state.existing.rescan_all()  # the scheduled job
     assert out["adopted"] == 1 and out["unplaced"] == 1
     assert (await _eps(c, tid))[(2, 5)]["state"] == "acquired"
-    rows = (await c.get("/activity", params={"limit": 50})).json()["items"]
+    # the activity entry is written in the background: give it a moment (slow runners)
+    for _ in range(50):
+        rows = (await c.get("/activity", params={"limit": 50})).json()["items"]
+        if any("already there" in str(a) for a in rows):
+            break
+        await asyncio.sleep(0.1)
     assert any("already there" in str(a) for a in rows)
 
 

@@ -28,6 +28,7 @@ from fetchbox.modules.library.service import episode_context, movie_context
 from fetchbox.modules.profiles.defaults import FORMATS, MUSIC_PROFILES, PROFILES
 from fetchbox.modules.profiles.formats import Condition, FormatSpec
 from fetchbox.modules.profiles.profile import ProfileSpec
+from fetchbox.modules.profiles.qualities import BY_NAME
 from fetchbox.modules.releases.decision import (
     Candidate,
     DecisionContext,
@@ -64,6 +65,18 @@ def _cases() -> list[dict[str, Any]]:
     return out
 
 
+def _typical(p: ParsedRelease, minutes: float) -> float:
+    """A typical size for the release's quality (its ideal size; else the middle of its
+    range), so these pin the decisions, not where the size limits sit (test_decision.py)."""
+    q = BY_NAME.get(p.quality)
+    if q is None:
+        return 6 * GB
+    mb = q.preferred_mb_per_min
+    if mb is None:
+        mb = (q.min_mb_per_min + q.max_mb_per_min) / 2 if q.max_mb_per_min else q.min_mb_per_min * 2
+    return max(mb, 0.5) * minutes * 1_000_000
+
+
 def _decisions(case: dict[str, Any], p: ParsedRelease) -> dict[str, Any]:
     names = (case["title"],)
     if p.media_type == "series":
@@ -81,10 +94,10 @@ def _decisions(case: dict[str, Any], p: ParsedRelease) -> dict[str, Any]:
         seasons = {s: SeasonInfo(10, True) for s in (p.seasons or [1])}
         target = Target("series", names, case.get("year"), "en", 45, episodes=tuple(wanted),
                         seasons=seasons)  # fmt: skip
-        size = 1.5 * GB * max(1, len(wanted) if not p.episodes else len(p.episodes))
+        size = _typical(p, 45 * 1.5) * max(1, len(wanted) if not p.episodes else len(p.episodes))
     else:
         target = Target("movie", names, case.get("year") or p.year, "en", runtime_minutes=120)
-        size = 6 * GB
+        size = _typical(p, 120)
     out = {}
     for name, profile in VIDEO_PROFILES.items():
         d = decide(

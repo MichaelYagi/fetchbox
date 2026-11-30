@@ -39,7 +39,9 @@ What it does:
   Usenet alike), a Torznab feed or a Newznab indexer.
 - **Download rules, in one place:** Settings → Download rules has a tab per media type
   (Movies, TV, Music, and a plugin's, like Comics) and one for everything: the default
-  quality and its sizes, words in release names to prefer, require or never take (plus
+  quality and its sizes (smallest, ideal and largest, with a size allowance per type: TV
+  takes 1.5 × by default, as episodes run bigger per minute), words in release names to
+  prefer, require or never take (plus
   advanced patterns), and what a new title gets. A live preview shows what the rules make
   of real release names.
 - **Upgrades and repairs:** a better copy replaces the one you have, up to the quality you

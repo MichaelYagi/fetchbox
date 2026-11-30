@@ -16,6 +16,7 @@ from fetchbox.core.concurrency import PreconditionFailed, check_if_match
 from fetchbox.core.db import Database
 from fetchbox.core.errors import FieldError, ProblemError
 from fetchbox.core.events import Actor, EventBus
+from fetchbox.core.kinds import default_size_allowance
 from fetchbox.core.secrets import MASK, SecretBox, is_encrypted, strip_key
 from fetchbox.modules.system.models import ConfigRow
 
@@ -142,6 +143,13 @@ class KindRules(BaseModel):
     # good enough (empty: every format the plugin has; the best)
     qualities: list[str] = Field(default=[], description="Plugin types: accepted formats")
     cutoff: str | None = Field(default=None, description="Plugin types: good enough at")
+    size_allowance: float | None = Field(
+        default=None,
+        ge=0.1,
+        le=10,
+        description="File sizes may be this many times the quality's sizes (empty: 1.5 for "
+        "TV, whose episodes run bigger per minute than movies; 1 for the rest)",
+    )
 
     @field_validator("never", "must", "prefer")
     @classmethod
@@ -175,6 +183,11 @@ class RulesConfig(BaseModel):
             rules: KindRules = getattr(self, kind)
             return rules
         return self.kinds.get(kind) or KindRules()
+
+    def size_allowance(self, kind: str) -> float:
+        """How many times the quality's sizes this kind's files may be."""
+        own = self.of(kind).size_allowance
+        return own if own is not None else default_size_allowance(kind)
 
 
 class WatchlistConfig(BaseModel):

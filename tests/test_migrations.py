@@ -193,3 +193,31 @@ def test_upgrading_keeps_every_row(tmp_path: Path, start: str) -> None:
             assert not broken, f"links broken after upgrading from {start}: {broken}"
     finally:
         engine.dispose()
+
+
+def test_sizes_left_at_the_old_defaults_follow_the_new_ones(tmp_path: Path) -> None:
+    """0029: saving a profile stored every size; one that's just the old default is cleared
+    (the new default applies), one someone set is kept."""
+    import json
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'sizes.db').as_posix()}"
+    migrations.upgrade(url, "0028_watchlist_count")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    sizes = {
+        "WEBDL-1080p": {"min": 4.0, "preferred": None, "max": 137.0},  # the old default
+        "Bluray-1080p": {"min": 4, "preferred": None, "max": 155},  # the old default
+        "WEBRip-1080p": {"min": 4.0, "preferred": 30.0, "max": 137.0},  # an ideal set
+        "HDTV-1080p": {"min": 2.0, "preferred": None, "max": 60.0},  # set
+    }
+    try:
+        with engine.begin() as conn:
+            pid = _insert(conn, "quality_profile", name="1080p", sizes=json.dumps(sizes))
+            other = _insert(conn, "quality_profile", name="Any", sizes="{}")
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, sizes FROM quality_profile").all())
+        assert json.loads(got[pid]) == {k: sizes[k] for k in ("WEBRip-1080p", "HDTV-1080p")}
+        assert json.loads(got[other]) == {}
+    finally:
+        engine.dispose()

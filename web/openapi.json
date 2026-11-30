@@ -2760,6 +2760,19 @@
    },
    "EvaluateIn": {
     "properties": {
+     "kind": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The media type the sizes are judged for (its size allowance: TV 1.5 by default); empty: the sizes as they are",
+      "title": "Kind"
+     },
      "original_language": {
       "anyOf": [
        {
@@ -5011,6 +5024,20 @@
       ],
       "title": "Series Mode",
       "type": "string"
+     },
+     "size_allowance": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.1,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "File sizes may be this many times the quality's sizes (empty: 1.5 for TV, whose episodes run bigger per minute than movies; 1 for the rest)",
+      "title": "Size Allowance"
      }
     },
     "title": "KindRules",
@@ -5330,6 +5357,12 @@
       },
       "title": "Qualities",
       "type": "array"
+     },
+     "sized": {
+      "default": false,
+      "description": "The plugin limits file sizes (some of its formats): the type's size allowance applies",
+      "title": "Sized",
+      "type": "boolean"
      }
     },
     "required": [
