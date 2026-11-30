@@ -112,6 +112,17 @@
 		e.wanted.state === 'acquired' ? watchAt?.episodes?.[`${season}:${e.number}`] : undefined;
 	// The ⋯ menu: closes once something in it is chosen
 	let menuOpen = $state(false);
+	// …opening leftwards when there's no room for it on the right (a phone)
+	$effect(() => {
+		if (!menuOpen) return;
+		requestAnimationFrame(() => {
+			const menu = document.querySelector<HTMLElement>('details.more[open] > .menu');
+			if (!menu) return;
+			menu.classList.remove('flip');
+			const room = document.documentElement.clientWidth;
+			if (menu.getBoundingClientRect().right > room - 4) menu.classList.add('flip');
+		});
+	});
 	// …and when you click anywhere else, or press Escape
 	$effect(() => {
 		if (!menuOpen) return;
@@ -645,7 +656,7 @@
 								<input bind:value={newFolder} required spellcheck="false" aria-label="New folder" />
 							</label>
 							<label>
-								<input type="checkbox" bind:checked={moveFiles} /> Move what's in {folder.path} there
+								<input type="checkbox" bind:checked={moveFiles} /> Move what's in <Path path={folder.path} /> there
 							</label>
 							<span class="muted">
 								{moveFiles
@@ -1317,12 +1328,17 @@
 		top: calc(100% + 0.3rem);
 		left: 0;
 		min-width: 12rem;
+		max-width: 20rem;
 		display: grid;
 		padding: 0.3rem;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		box-shadow: var(--shadow, 0 6px 20px rgb(0 0 0 / 0.3));
+	}
+	.menu:global(.flip) {
+		left: auto;
+		right: 0;
 	}
 	.menu > button,
 	.menu > a {
