@@ -196,3 +196,19 @@ async def test_a_title_changed_meanwhile_doesnt_stop_the_refresh(
     assert out["refreshed"] == 1 and out["failed"] == [f"{ids[0]}: changed while refreshing"]
     out = await media.refresh_stale(older_than=timedelta(0))
     assert out["refreshed"] == 1 and len(out["failed"]) == 1
+
+
+async def test_a_new_transport_reaches_a_source_made_before_it(
+    client: httpx.AsyncClient, server: Running
+) -> None:
+    """The source may be made before a test gives discovery its transport (a job at start
+    asks for it): the new transport still takes over."""
+    discovery = server.app.state.discovery
+    discovery.provider()  # made early, with the default transport
+    f = FakeOpen()
+    discovery.transport = f.transport
+    f.down = True
+    meta = next(
+        x for x in (await client.get("/system/health")).json()["checks"] if x["name"] == "metadata"
+    )
+    assert meta["status"] == "error" and f.requests
