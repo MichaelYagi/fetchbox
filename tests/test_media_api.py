@@ -128,11 +128,13 @@ async def test_env_overrides_tmdb_key(settings: Any) -> None:
 # ---- discovery ------------------------------------------------------------------------------
 
 
-async def test_discovery_needs_a_key(client: httpx.AsyncClient) -> None:
+async def test_discovery_needs_no_key(client: httpx.AsyncClient, server: Running) -> None:
+    """No TMDB key: TVmaze and Wikidata answer instead (tests/test_open_metadata.py)."""
+    from tests.fake_open import FakeOpen
+
+    server.app.state.discovery.transport = FakeOpen().transport
     r = await client.get("/discovery/search", params={"q": "dune"})
-    assert r.status_code == 503
-    assert r.json()["type"].endswith("metadata-not-configured")
-    assert "themoviedb.org" in r.json()["detail"]
+    assert r.status_code == 200 and r.json()[0]["tmdb_id"] == 693134
 
 
 async def test_discovery(c: httpx.AsyncClient, tmdb: FakeTmdb) -> None:

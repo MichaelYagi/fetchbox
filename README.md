@@ -16,10 +16,14 @@ too, if you already run one.
 
 What it does:
 
-- **Movies, TV and music**, one workflow: find a title (TMDB for films and shows,
-  MusicBrainz for artists and albums), choose its quality, and it's searched for, grabbed,
-  downloaded, imported, renamed and filed. New episodes and albums are picked up as they're
-  announced, and the Calendar shows what's coming.
+- **No keys to start:** install it and it works. Shows come from TVmaze, movies from
+  Wikidata and Wikipedia, music from MusicBrainz, and the built-in torrent engine downloads,
+  all without an account or a key. For the full experience add two things: a free **TMDB**
+  key (a poster for every movie, scenes behind the title, release dates by kind) and
+  **Prowlarr** (your indexers, for mainstream releases). See [What you need](#what-you-need).
+- **Movies, TV and music**, one workflow: find a title, choose its quality, and it's
+  searched for, grabbed, downloaded, imported, renamed and filed. New episodes and albums
+  are picked up as they're announced, and the Calendar shows what's coming.
 - **Straight into Plex:** downloads go into the library folder itself and are filed in
   place, named the way Plex, Jellyfin and Emby match best, and the media server rescans just
   the folder that changed: no waiting for its next scheduled scan.
@@ -43,8 +47,8 @@ What it does:
   daily library check reports files that went missing from disk.
 - **Your existing library:** *Import what's already here* adopts the media you have without
   moving it, and *Move from Radarr / Sonarr / Lidarr* brings over your titles and their files.
-- **Easy to start:** a first-run setup walks through folders, keys, an indexer, downloads
-  and Plex, every step optional.
+- **Easy to start:** a first-run setup walks through folders, Prowlarr, downloads and Plex,
+  every step optional; a TMDB key is offered there too, and needed for nothing.
 - **Around it:** the Queue and Activity show what's happening, and notifications go to
   email, Discord or a webhook.
 - **Plugins** add subtitles, comics, or a kind of media or service of your own; see
@@ -123,8 +127,8 @@ and Plex, and the media lives on a NAS.
 3. **Library folders.** In Settings → Library, set the Movies, TV shows and Music folders
    to the folders on the NAS (e.g. `/Volumes/Media/Movies`). Already have media there?
    **Import what's already here** adds it without moving anything.
-4. **Sources.** In Settings → Sources, paste your TMDB key and add Prowlarr as an indexer
-   (see [What you need](#what-you-need)). Leave the built-in download client on: it
+4. **Sources.** In Settings → Sources, add Prowlarr as an indexer and, optionally, a TMDB
+   key (see [What you need](#what-you-need)). Leave the built-in download client on: it
    downloads straight into the library folder on the NAS, files the finished download in
    place and seeds from there, so there's one copy of each file and nothing to move
    between a download folder and the library.
@@ -187,16 +191,21 @@ internet addresses** in the same place.
 
 ### What you need
 
-| | Needed for | Where to get it |
+**Nothing to start:** no account, no key. Fetchbox looks movies, shows and music up by
+itself and downloads with its built-in engine. Two additions give the full experience,
+both recommended: a **TMDB key** and **Prowlarr**.
+
+| | What it's for | Where to get it |
 | --- | --- | --- |
-| **TMDB API key** (free) | Movies and TV: finding titles, years and episode lists | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api); paste it in Settings → Sources |
+| Movie and show information | Finding titles, their years, episodes, cast and dates | Nothing: built in. Shows from [TVmaze](https://www.tvmaze.com), movies from [Wikidata](https://www.wikidata.org) and Wikipedia, no key needed |
+| **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Sources → Movie and show information. Remove it there any time to go back to the built-in sources |
 | MusicBrainz | Music: artists, albums and tracks | Nothing: built in, no key needed |
 | TheTVDB key | Optional: anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Sources |
-| **Prowlarr** (or Jackett) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Sources → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
+| **Prowlarr** (or Jackett, recommended) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Sources → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
 | Usenet (optional) | Releases from Usenet, alongside torrents | A Usenet indexer (add it as **Newznab**, or in Prowlarr) and a news server account, set up in **SABnzbd** or **NZBGet**; add that client in Settings → Sources → Download clients. Fetchbox sends it each NZB, files the finished download, then removes it from the client |
 | Download client | Nothing: the built-in engine works on its own | Optional: qBittorrent, Transmission or Deluge (torrents), SABnzbd or NZBGet (Usenet), in Settings → Sources → Download clients |
 
-Without Prowlarr or Jackett, Fetchbox searches only:
+Without Prowlarr or Jackett, Fetchbox still works, but it searches only:
 
 - **Internet Archive** (built in): films whose uploader marked them public domain or
   Creative Commons. Their releases don't state a quality, so add them with the **Any**

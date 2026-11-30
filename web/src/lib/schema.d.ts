@@ -655,7 +655,8 @@ export interface paths {
         };
         /**
          * Search
-         * @description Search TMDB. 503 `metadata-not-configured` until a TMDB key is set.
+         * @description Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata
+         *     (movies), no key needed.
          */
         get: operations["search_api_v1_discovery_search_get"];
         put?: never;
@@ -3963,6 +3964,21 @@ export interface components {
              */
             visible?: boolean | null;
         };
+        /**
+         * Credit
+         * @description Where a title's information came from (as the source's licence asks).
+         */
+        Credit: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /**
+             * What
+             * @default
+             */
+            what: string;
+        };
         /** DefinitionIn */
         DefinitionIn: {
             /**
@@ -5483,6 +5499,11 @@ export interface components {
             cast: components["schemas"]["CastMember"][];
             /** Certification */
             certification?: string | null;
+            /**
+             * Credits
+             * @default []
+             */
+            credits: components["schemas"]["Credit"][];
             /** Digital Date */
             digital_date?: string | null;
             /**
@@ -6867,6 +6888,11 @@ export interface components {
             cast: components["schemas"]["CastMember"][];
             /** Certification */
             certification?: string | null;
+            /**
+             * Credits
+             * @default []
+             */
+            credits: components["schemas"]["Credit"][];
             /**
              * Ended
              * @default false

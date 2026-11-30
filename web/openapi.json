@@ -1850,6 +1850,30 @@
     "title": "CoverageOut",
     "type": "object"
    },
+   "Credit": {
+    "description": "Where a title's information came from (as the source's licence asks).",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     },
+     "what": {
+      "default": "",
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "url"
+    ],
+    "title": "Credit",
+    "type": "object"
+   },
    "DefinitionIn": {
     "properties": {
      "yaml": {
@@ -5759,6 +5783,14 @@
       ],
       "title": "Certification"
      },
+     "credits": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Credit"
+      },
+      "title": "Credits",
+      "type": "array"
+     },
      "digital_date": {
       "anyOf": [
        {
@@ -8888,6 +8920,14 @@
        }
       ],
       "title": "Certification"
+     },
+     "credits": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Credit"
+      },
+      "title": "Credits",
+      "type": "array"
      },
      "ended": {
       "default": false,
@@ -14651,7 +14691,7 @@
   },
   "/api/v1/discovery/search": {
    "get": {
-    "description": "Search TMDB. 503 `metadata-not-configured` until a TMDB key is set.",
+    "description": "Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata\n(movies), no key needed.",
     "operationId": "search_api_v1_discovery_search_get",
     "parameters": [
      {

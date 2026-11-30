@@ -178,6 +178,7 @@ class Migrator:
         return job
 
     def _need_tmdb(self) -> None:
+        # (no key needed any more: titles are looked up key-free without one)
         if not self.media.discovery.configured:
             raise ProblemError(
                 409, "Conflict",

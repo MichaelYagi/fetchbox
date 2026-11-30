@@ -22,11 +22,12 @@ async def test_health_ok_and_emits_change(client: httpx.AsyncClient, server: Run
     bus = server.app.state.fb.bus
     sub = bus.subscribe("system.health_changed")
     body = (await client.get("/system/health")).json()
-    # A fresh install has no TMDB key and no indexer: those warn (with fix links).
+    # A fresh install has no indexer: that warns (with a fix link). No TMDB key is fine:
+    # movies and shows are looked up key-free.
     checks = {c["name"]: c for c in body["checks"]}
-    for name in ("metadata", "indexers"):
-        assert checks[name]["status"] == "warning" and checks[name]["fix_url"]
-    assert {n for n, c in checks.items() if c["status"] != "ok"} == {"metadata", "indexers"}
+    assert checks["indexers"]["status"] == "warning" and checks["indexers"]["fix_url"]
+    assert checks["metadata"]["status"] == "ok" and "no key needed" in checks["metadata"]["message"]
+    assert {n for n, c in checks.items() if c["status"] != "ok"} == {"indexers"}
     assert {"database", "torrent_engine"} <= set(checks)
     assert body["status"] == "warning"
     events = []

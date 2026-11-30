@@ -43,6 +43,14 @@ class CastMember(BaseModel):
     imdb_id: str | None = None  # nm…: their IMDb page
 
 
+class Credit(BaseModel):
+    """Where a title's information came from (as the source's licence asks)."""
+
+    name: str  # "TVmaze", "Wikipedia"
+    url: str
+    what: str = ""  # "summary, CC BY-SA"
+
+
 class Extras(BaseModel):
     """What a title page shows beyond the basics (all optional)."""
 
@@ -51,6 +59,7 @@ class Extras(BaseModel):
     certification: str | None = None  # e.g. PG-13, TV-MA (US)
     cast: list[CastMember] = []
     trailer_url: str | None = None  # YouTube
+    credits: list[Credit] = []  # key-free sources; TMDB's own credit is the TMDB link
 
 
 class MovieDetail(TitleSummary, Extras):

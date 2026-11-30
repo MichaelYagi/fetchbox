@@ -24,7 +24,8 @@ async def search(
     kind: MediaKind = "movie",
     year: int | None = Query(None, ge=1870, le=2200),
 ) -> list[TitleSummary]:
-    """Search TMDB. 503 `metadata-not-configured` until a TMDB key is set."""
+    """Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata
+    (movies), no key needed."""
     return await _svc(request).search(q, kind, year)
 
 

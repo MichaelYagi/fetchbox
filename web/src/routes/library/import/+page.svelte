@@ -251,7 +251,7 @@
 							{#if item.match}
 								<span>→ <strong>{matchName(item.match)}</strong> {item.match.year ?? ''}</span>
 							{:else}
-								<span class="muted">Not found on {isMusic ? 'MusicBrainz' : 'TMDB'}</span>
+								<span class="muted">Not found on {isMusic ? 'MusicBrainz' : 'the movie and show sources'}</span>
 							{/if}
 							<span class="badge {CONF[item.confidence][0]}">{CONF[item.confidence][1]}</span>
 							{#if item.status === 'in_library'}<span class="badge">Already in Fetchbox: files are added to it</span>{/if}
@@ -260,7 +260,7 @@
 						</div>
 						{#if fixing === item.folder}
 							<form class="row" onsubmit={search}>
-								<input class="grow" bind:value={query} aria-label="Search TMDB" />
+								<input class="grow" bind:value={query} aria-label="Search for the title" />
 								<button>Search</button>
 								<button type="button" onclick={() => (fixing = null)}>Cancel</button>
 							</form>

@@ -31,7 +31,7 @@
 	// Fetched once per title (not with the 5-second refresh); nothing waits for them.
 	let backdrop = $state<string | null>(null);
 	// From TMDB too: tagline, rating, certification, cast, trailer, season posters
-	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null }>({ cast: [] });
+	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null; credits?: S['Credit'][] }>({ cast: [] });
 	let seasonPosters = $state<Record<number, string>>({});
 	let stills = $state<Record<string, string>>({});
 	let picturesFor = '';
@@ -50,7 +50,7 @@
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
-				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url };
+				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url, credits: d.credits ?? [] };
 				const sp: Record<number, string> = {};
 				for (const season of 'seasons' in d ? d.seasons : []) if (season.poster_url) sp[season.number] = season.poster_url;
 				seasonPosters = sp;
@@ -594,7 +594,7 @@
 					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
 					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
-						{#if extra.rating}<span class="rating" title="TMDB users' rating">★ {extra.rating.toFixed(1)}</span>{/if}
+						{#if extra.rating}<span class="rating" title="Viewers' rating">★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{title.runtime} min</span>{/if}
 						{#if title.tmdb_id}
 							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a></span>
@@ -602,6 +602,12 @@
 					</div>
 					{#if title.genres.length}
 						<div class="pills">{#each title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
+					{/if}
+					<!-- where it came from, without a TMDB key (their licences ask for credit) -->
+					{#if extra.credits?.length}
+						<div class="muted small credits">
+							Info from {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={cr.url} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
+						</div>
 					{/if}
 				</div>
 				{#if strip.length}
@@ -1193,14 +1199,23 @@
 		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
 		margin: -1rem calc((100% - var(--page-width, 100%)) / 2) 0;
 		min-height: 22rem;
+		/* the text stays readable on any picture (an all-white one in a dark theme, an
+		   all-black one in the light): the theme's own colour, strong behind the text on the
+		   left, fading out to the right where the picture shows; and down into the page */
 		background-image:
 			linear-gradient(
 				to bottom,
-				color-mix(in srgb, var(--bg) 45%, transparent) 0%,
-				color-mix(in srgb, var(--bg) 70%, transparent) 55%,
+				color-mix(in srgb, var(--bg) 30%, transparent) 0%,
+				color-mix(in srgb, var(--bg) 55%, transparent) 60%,
 				var(--bg) 100%
 			),
-			linear-gradient(to right, color-mix(in srgb, var(--bg) 55%, transparent), transparent 70%),
+			linear-gradient(
+				to right,
+				color-mix(in srgb, var(--bg) 93%, transparent) 0%,
+				color-mix(in srgb, var(--bg) 90%, transparent) 50%,
+				color-mix(in srgb, var(--bg) 70%, transparent) 75%,
+				transparent 95%
+			),
 			var(--backdrop);
 		background-size: cover;
 		background-position: center 20%;
@@ -1233,6 +1248,9 @@
 	.facts {
 		column-gap: 0.75rem;
 	}
+	.credits {
+		margin-top: 0.4rem;
+	}
 	.pills {
 		display: flex;
 		flex-wrap: wrap;
@@ -1252,7 +1270,7 @@
 		gap: 0.4rem 1rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--radius);
-		background: color-mix(in srgb, var(--surface) 80%, transparent);
+		background: color-mix(in srgb, var(--surface) 94%, transparent);
 		border: 1px solid var(--border);
 		font-size: 0.9rem;
 		width: fit-content;
@@ -1681,9 +1699,18 @@
 			flex-direction: column;
 			gap: 1rem;
 		}
+		/* phones: the text runs the full width, under the poster: shaded evenly */
 		.head.backdrop {
 			padding-top: 1.25rem;
 			min-height: 0;
+			background-image:
+				linear-gradient(
+					to bottom,
+					color-mix(in srgb, var(--bg) 60%, transparent) 0%,
+					color-mix(in srgb, var(--bg) 92%, transparent) 42%,
+					var(--bg) 100%
+				),
+				var(--backdrop);
 		}
 		.poster,
 		.poster.square {
