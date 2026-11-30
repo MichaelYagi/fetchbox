@@ -2746,7 +2746,7 @@ export interface paths {
         head?: never;
         /**
          * Update Title
-         * @description Change the quality profile or monitor mode (movies: `all` or `none`).
+         * @description Change the quality profile, monitor mode (movies: `all` or `none`) or file sizes.
          */
         patch: operations["update_title_api_v1_titles__title_id__patch"];
         trace?: never;
@@ -7417,6 +7417,12 @@ export interface components {
              */
             alt_titles: string[];
             /**
+             * Any Size
+             * @description This title takes a file of any size
+             * @default false
+             */
+            any_size: boolean;
+            /**
              * Available From
              * @description Movies: when automatic search starts (null: now)
              */
@@ -7470,8 +7476,20 @@ export interface components {
             profile_id: string;
             /** Refreshed At */
             refreshed_at: string | null;
+            /**
+             * Refused
+             * @description Found but not taken: the last search for something missing found well-seeded releases and took none, for a reason a setting can change (what, found, reasons by code, best, allowance_needed); null otherwise
+             */
+            refused?: {
+                [key: string]: unknown;
+            } | null;
             /** Runtime */
             runtime?: number | null;
+            /**
+             * Size Allowance
+             * @description This title's file sizes: this many times the quality's (null: its type's File sizes in Download rules)
+             */
+            size_allowance?: number | null;
             /** Sort Name */
             sort_name: string;
             /** Status */
@@ -7500,12 +7518,22 @@ export interface components {
         };
         /** TitlePatch */
         TitlePatch: {
+            /**
+             * Any Size
+             * @description Take a file of any size
+             */
+            any_size?: boolean | null;
             /** Minimum Availability */
             minimum_availability?: ("announced" | "in_cinemas" | "released") | null;
             /** Monitor Mode */
             monitor_mode?: string | null;
             /** Profile Id */
             profile_id?: string | null;
+            /**
+             * Size Allowance
+             * @description This title's file sizes: this many times the quality's; null: its type's (Download rules)
+             */
+            size_allowance?: number | null;
         };
         /** TitleQualities */
         TitleQualities: {

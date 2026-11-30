@@ -128,6 +128,7 @@ async def test_modes_seasons_and_refresh(c: httpx.AsyncClient, fakes: Fakes) -> 
     seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
     assert _monitored(seasons) == {(1, n) for n in range(1, 10)}
     r = await c.patch(f"/titles/{t['id']}", json={"monitor_mode": "latest_season"})
+    assert r.status_code == 200, r.text
     assert _monitored((await c.get(f"/titles/{t['id']}/episodes")).json()) == {
         (2, n) for n in range(1, 11)
     }
@@ -192,3 +193,31 @@ async def test_what_you_choose_when_adding_is_what_the_show_keeps(
     assert t["monitor_mode"] == "future" and t["profile_id"] == four_k
     # only what hasn't aired is wanted
     assert t["episodes"]["monitored"] < t["episodes"]["episodes"]
+
+
+async def test_a_change_made_while_a_refresh_saves_the_title(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A background save (a refresh) between reading the title and saving the change:
+    without If-Match the change is made anyway; with it, 412."""
+    from sqlalchemy.orm.exc import StaleDataError
+
+    t = await _add(c, "future")
+    media = server.app.state.media
+    real = media._update_title
+    calls = 0
+
+    async def once_stale(*a: Any, **kw: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise StaleDataError("saved meanwhile")
+        return await real(*a, **kw)
+
+    monkeypatch.setattr(media, "_update_title", once_stale)
+    r = await c.patch(f"/titles/{t['id']}", json={"monitor_mode": "latest_season"})
+    assert r.status_code == 200 and r.json()["monitor_mode"] == "latest_season" and calls == 2
+    calls = 0
+    r = await c.patch(f"/titles/{t['id']}", json={"monitor_mode": "all"},
+                      headers={"If-Match": r.headers["ETag"]})  # fmt: skip
+    assert r.status_code == 412

@@ -24,6 +24,7 @@ from fetchbox.modules.library.service import ImportProblem
 from fetchbox.modules.media.models import PluginItem, Title, WantedItem
 from fetchbox.modules.releases.decision import Decision, title_key
 from fetchbox.modules.releases.parser import parse_release
+from fetchbox.modules.releases.refusals import Refused, record, round_up, summarize
 from fetchbox.modules.releases.rules import compile_rules
 from fetchbox.modules.system.config import RulesConfig
 from fetchbox.plugin.titles import LOOKUP_SECONDS, PluginTitles
@@ -137,10 +138,15 @@ class PluginPipeline:
                         indexer=getattr(src, "name", ""),
                         error=str(exc),
                     )
+        refused: list[Refused] = []
         picks = await self.decide(
             title, kind, details, wanted, list(found.values()), allowed=allowed,
             current={w.id: _rank(files[w.id], allowed) for _p, w in wanted if w.id in files},
+            refused=refused,
         )  # fmt: skip
+        if not any(w.id in files for _p, w in wanted):  # missing: found but not taken?
+            await record(self.db, self.grabs.bus, title.id, title.name,
+                         summarize(title.name, refused, len(picks)))  # fmt: skip
         grabbed = await self._grab(picks, wanted, actor)
         return {"searched": len(queries), "results": len(found), "grabbed": len(grabbed)}
 
@@ -233,6 +239,7 @@ class PluginPipeline:
         *,
         allowed: list[str] | None = None,
         current: dict[str, int] | None = None,
+        refused: list[Refused] | None = None,
     ) -> list[Pick]:
         """The releases worth grabbing, best first: this title's, of wanted items, not
         blocklisted, of an accepted quality (an item that has a file: only a better one);
@@ -254,7 +261,13 @@ class PluginPipeline:
         # Download rules: Never / Must include skip a release; Prefer ranks it
         rules = compile_rules(self.rules(), title.kind) if self.rules else None
         sizes: dict[str, tuple[float, float | None]] = getattr(kind.qualities, "sizes", {})
-        allowance = self.rules().size_allowance(title.kind) if self.rules else 1.0
+        if getattr(title, "any_size", False):
+            sizes = {}  # the title takes any size (its page)
+        own = getattr(title, "size_allowance", None)
+        if own is not None:
+            allowance = own
+        else:
+            allowance = self.rules().size_allowance(title.kind) if self.rules else 1.0
         picks = []
         for c in found:
             if c.title.lower() in blocked or (c.info_hash and c.info_hash in blocked):
@@ -292,8 +305,17 @@ class PluginPipeline:
                 n = len(parsed.numbers) or len(dict.fromkeys(ids)) or 1
                 mb = c.size / 1_000_000 / n  # per item
                 lo, hi = bounds
-                if mb < lo * allowance or (hi is not None and mb > hi * allowance):
-                    continue  # the kind's sizes for this quality, times the allowance
+                too: str | None = None
+                if mb < lo * allowance:
+                    too = "size_too_small"
+                elif hi is not None and mb > hi * allowance:
+                    too = "size_too_large"
+                if too:  # the kind's sizes for this quality, times the allowance
+                    if refused is not None:
+                        need = round_up(mb / hi) if too == "size_too_large" and hi else None
+                        refused.append(Refused(c.title, c.size, c.seeders, quality, (too,),
+                                               allowance_needed=need))  # fmt: skip
+                    continue
             picks.append(Pick(c, quality or "Unknown", rank, covered))
         bonus = rules.bonus if rules else (lambda _t: 0)
         picks.sort(

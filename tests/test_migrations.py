@@ -221,3 +221,36 @@ def test_sizes_left_at_the_old_defaults_follow_the_new_ones(tmp_path: Path) -> N
         assert json.loads(got[other]) == {}
     finally:
         engine.dispose()
+
+
+def test_targets_on_the_defaults_get_found_but_not_taken(tmp_path: Path) -> None:
+    """0030: a notification target still on the default events gets the new one (on by
+    default); one someone trimmed doesn't; going back takes it off again."""
+    import json
+
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'notify.db').as_posix()}"
+    migrations.upgrade(url, "0029_sizes_follow_defaults")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    defaults = ["import.completed", "file.upgraded", "download.failed", "import.failed",
+                "storage.offline", "storage.low_space"]  # fmt: skip
+    try:
+        with engine.begin() as conn:
+            on = _insert(conn, "notification_target", kind="webhook", name="All",
+                         events=json.dumps(defaults), settings="{}")  # fmt: skip
+            trimmed = _insert(conn, "notification_target", kind="webhook", name="Few",
+                              events=json.dumps(["import.completed"]), settings="{}")  # fmt: skip
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, events FROM notification_target").all())
+        assert json.loads(got[on]) == [*defaults, "search.refused"]
+        assert json.loads(got[trimmed]) == ["import.completed"]
+        engine.dispose()
+        command.downgrade(migrations.alembic_config(url), "0029_sizes_follow_defaults")
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, events FROM notification_target").all())
+        assert json.loads(got[on]) == defaults
+    finally:
+        engine.dispose()

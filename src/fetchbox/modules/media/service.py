@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from fetchbox.core import kinds
-from fetchbox.core.concurrency import check_if_match
+from fetchbox.core.concurrency import PreconditionFailed, check_if_match
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, ProblemError
 from fetchbox.core.events import Actor, EventBus, Subject
@@ -600,6 +600,19 @@ class MediaService:
     async def update_title(
         self, title_id: str, changes: dict[str, Any], *, if_match: str | None, actor: Actor
     ) -> Title:
+        try:
+            return await self._update_title(title_id, changes, if_match=if_match, actor=actor)
+        except StaleDataError:
+            # a background save (a refresh) landed between reading and saving it: without
+            # If-Match the change is simply made again on the new version; with it, the
+            # caller's copy is out of date (412)
+            if if_match is not None:
+                raise PreconditionFailed() from None
+            return await self._update_title(title_id, changes, if_match=None, actor=actor)
+
+    async def _update_title(
+        self, title_id: str, changes: dict[str, Any], *, if_match: str | None, actor: Actor
+    ) -> Title:
         async with self.db.sessionmaker() as s:
             kind = (await self._title(s, title_id)).kind
         if "profile_id" in changes:
@@ -632,6 +645,10 @@ class MediaService:
                 row.monitor_mode = mode
             if "profile_id" in changes:
                 row.profile_id = changes["profile_id"]
+            if "size_allowance" in changes:
+                row.size_allowance = changes["size_allowance"]
+            if "any_size" in changes:
+                row.any_size = bool(changes["any_size"])
             if "minimum_availability" in changes:
                 if row.kind != "movie" or changes["minimum_availability"] not in AVAILABILITY:
                     raise _invalid(

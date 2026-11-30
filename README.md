@@ -44,6 +44,10 @@ What it does:
   prefer, require or never take (plus
   advanced patterns), and what a new title gets. A live preview shows what the rules make
   of real release names.
+- **Found but not taken:** when a search finds well-seeded releases for something missing
+  and turns them all down (too large, too small, a quality you don't take), the title page
+  says why, with one tap to allow bigger files (or any size) for that title; a
+  notification says so once.
 - **Upgrades and repairs:** a better copy replaces the one you have, up to the quality you
   set. *Redownload* swaps a bad copy for another release, *Delete* removes a file, and the
   daily library check reports files that went missing from disk.

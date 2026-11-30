@@ -62,6 +62,10 @@ EVENTS: dict[str, tuple[str, bool, Maker]] = {
         f"{d.get('path', '')}\n{d.get('message', '')}".strip(), "error")),
     "storage.low_space": ("A library folder is low on space", True, lambda d: (
         f"Low on space: {d.get('name', '')}", d.get("message") or "", "warning")),
+    "search.refused": ("Found but not taken: good releases turned down by a setting", True,
+        lambda d: (f"Found {d.get('what', '')} but took none", (d.get("text") or "")
+                   + "\nOn its page: allow bigger files for it, or choose a release.",
+                   "warning")),
     "release.grabbed": ("A release was grabbed (download starting)", False, lambda d: (
         f"Grabbed {d.get('name', '')}",
         " · ".join(x for x in (d.get("release_title"), d.get("quality"), d.get("indexer")) if x),

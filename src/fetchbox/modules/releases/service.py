@@ -37,11 +37,13 @@ from fetchbox.modules.releases.decision import (
     Existing,
     Target,
     WantedEpisode,
+    allowance_needed,
     decide_all,
 )
 from fetchbox.modules.releases.decision import select as pick_releases
 from fetchbox.modules.releases.grabs import GrabsService, Reason, blocklist_keys, grabbed_keys
 from fetchbox.modules.releases.models import Grab, GrabItem
+from fetchbox.modules.releases.refusals import Refused, record, round_up, summarize
 from fetchbox.modules.releases.rules import compile_rules
 from fetchbox.modules.releases.search import SearchOutcome, dedupe, search
 from fetchbox.modules.releases.targets import movie_target, series_target
@@ -258,7 +260,11 @@ class ReleasesService:
             protocols=await self.protocols() if self.protocols else DecisionContext.protocols,
             prefer_protocol=rules_cfg.prefer_protocol,
             bonus=rules.bonus if title.kind == "music" and rules.prefer else None,
-            size_allowance=rules_cfg.size_allowance(title.kind),
+            # the title's own size allowance (its page) wins over its type's
+            size_allowance=title.size_allowance
+            if title.size_allowance is not None
+            else rules_cfg.size_allowance(title.kind),
+            check_size=not title.any_size,
         )
         return Plan(title.id, target, query, ctx, by_key)
 
@@ -353,7 +359,29 @@ class ReleasesService:
             accepted=sum(d.accepted for d in outcome.decisions),
             failed_indexers=[f.source_name for f in outcome.failures],
         )
+        if all(w.state != "acquired" for w in items):  # missing: found but not taken?
+            await self._refusals(items[0].title_id, what, outcome, plan)
         return len(sources), outcome, plan
+
+    async def _refusals(self, title_id: str, what: str, outcome: SearchOutcome, plan: Plan) -> None:
+        refused = [
+            Refused(
+                title=d.candidate.title,
+                size=d.candidate.size,
+                seeders=d.candidate.seeders,
+                quality=d.quality,
+                reasons=tuple(r.code for r in d.rejections),
+                message=d.rejections[0].message if d.rejections else "",
+                allowance_needed=(
+                    round_up(n) if (n := allowance_needed(d, plan.target, plan.ctx)) else None
+                ),
+            )
+            for d in outcome.decisions
+            if not d.accepted
+        ]
+        accepted = sum(d.accepted for d in outcome.decisions)
+        title = await self.media.get_title(title_id)
+        await record(self.db, self.bus, title_id, title.name, summarize(what, refused, accepted))
 
     async def evaluate(
         self, items: list[WantedItem], candidates: list[Candidate]
