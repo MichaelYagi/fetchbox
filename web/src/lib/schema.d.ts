@@ -2245,6 +2245,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/{plugin_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update Plugin
+         * @description Install the newer version from Fetchbox's latest release: it replaces this one,
+         *     keeps its settings and stays on or off as it was.
+         */
+        post: operations["update_plugin_api_v1_plugins__plugin_id__update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qualities": {
         parameters: {
             query?: never;
@@ -6064,6 +6085,8 @@ export interface components {
             settings: components["schemas"]["SettingsOut"][];
             /** Source */
             source: string;
+            /** @description A newer version in Fetchbox's latest release (the plugins Fetchbox releases carry: Subtitles, Comics); null: up to date, or not one of those */
+            update?: components["schemas"]["PluginUpdateOut"] | null;
             /** Version */
             version: string | null;
         };
@@ -6116,6 +6139,16 @@ export interface components {
         PluginTitleOut: {
             /** Id */
             id: string;
+        };
+        /** PluginUpdateOut */
+        PluginUpdateOut: {
+            /**
+             * Url
+             * @description Its wheel, in the latest release
+             */
+            url: string;
+            /** Version */
+            version: string;
         };
         /** Policy */
         Policy: {
@@ -14164,6 +14197,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_plugin_api_v1_plugins__plugin_id__update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginOut"];
                 };
             };
             /** @description Not Found */

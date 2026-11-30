@@ -7121,6 +7121,17 @@
       "title": "Source",
       "type": "string"
      },
+     "update": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PluginUpdateOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A newer version in Fetchbox's latest release (the plugins Fetchbox releases carry: Subtitles, Comics); null: up to date, or not one of those"
+     },
      "version": {
       "anyOf": [
        {
@@ -7249,6 +7260,25 @@
      "id"
     ],
     "title": "PluginTitleOut",
+    "type": "object"
+   },
+   "PluginUpdateOut": {
+    "properties": {
+     "url": {
+      "description": "Its wheel, in the latest release",
+      "title": "Url",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "url"
+    ],
+    "title": "PluginUpdateOut",
     "type": "object"
    },
    "Policy": {
@@ -22186,6 +22216,82 @@
      }
     ],
     "summary": "Test Settings",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/{plugin_id}/update": {
+   "post": {
+    "description": "Install the newer version from Fetchbox's latest release: it replaces this one,\nkeeps its settings and stays on or off as it was.",
+    "operationId": "update_plugin_api_v1_plugins__plugin_id__update_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plugin_id",
+      "required": true,
+      "schema": {
+       "title": "Plugin Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PluginOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Update Plugin",
     "tags": [
      "plugins"
     ]

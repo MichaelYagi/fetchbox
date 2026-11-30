@@ -60,6 +60,11 @@ class ActionOut(BaseModel):
     )
 
 
+class PluginUpdateOut(BaseModel):
+    version: str
+    url: str = Field(description="Its wheel, in the latest release")
+
+
 class PluginOut(BaseModel):
     id: str
     name: str
@@ -81,6 +86,11 @@ class PluginOut(BaseModel):
     error: str | None
     settings: list[SettingsOut]
     actions: list[ActionOut]
+    update: PluginUpdateOut | None = Field(
+        None,
+        description="A newer version in Fetchbox's latest release (the plugins Fetchbox "
+        "releases carry: Subtitles, Comics); null: up to date, or not one of those",
+    )
 
 
 class PluginPatch(BaseModel):
@@ -109,10 +119,40 @@ def _mgr(request: Request) -> PluginManager:
     return m
 
 
-def _out(m: PluginManager, pid: str) -> PluginOut:
+def _out(m: PluginManager, pid: str, files: list[dict[str, Any]] | None = None) -> PluginOut:
     if pid not in m.records and pid not in m.found:
         raise NotFoundError("plugin", pid)
-    return PluginOut.model_validate(m.describe(pid))
+    return PluginOut.model_validate({**m.describe(pid), "update": _update(m, pid, files or [])})
+
+
+def _update(m: PluginManager, pid: str, files: list[dict[str, Any]]) -> dict[str, str] | None:
+    """A newer wheel of this plugin among the latest release's files, if there is one."""
+    from fetchbox.modules.system.updates import newer
+
+    found = m.found.get(pid)
+    if found is None or not found.dist or not found.version:
+        return None
+    prefix = found.dist.replace("-", "_").lower() + "-"
+    best: dict[str, str] | None = None
+    for f in files:
+        name = str(f.get("name") or "")
+        if not (name.lower().startswith(prefix) and name.endswith(".whl")):
+            continue
+        version = name[len(prefix) :].split("-", 1)[0]
+        if newer(version, found.version) and (best is None or newer(version, best["version"])):
+            best = {"version": version, "url": str(f["url"])}
+    return best
+
+
+async def _release_files(request: Request) -> list[dict[str, Any]]:
+    """The latest Fetchbox release's files (the update check's, cached; none when it's off
+    or can't be reached)."""
+    try:
+        cfg = request.app.state.config.current
+        info = await request.app.state.updates.check(enabled=cfg.updates.check)
+        return list(info.downloads or [])
+    except Exception:
+        return []
 
 
 def _problem(exc: PluginError) -> ProblemError:
@@ -387,12 +427,13 @@ async def panels(
 
 @router.get("", response_model=list[PluginOut], dependencies=_read)
 async def list_plugins(request: Request) -> list[PluginOut]:
-    return [PluginOut.model_validate(p) for p in _mgr(request).all()]
+    m, files = _mgr(request), await _release_files(request)
+    return [PluginOut.model_validate({**p, "update": _update(m, p["id"], files)}) for p in m.all()]
 
 
 @router.get("/{plugin_id}", response_model=PluginOut, dependencies=_read, responses=pr(404))
 async def get_plugin(plugin_id: str, request: Request) -> PluginOut:
-    return _out(_mgr(request), plugin_id)
+    return _out(_mgr(request), plugin_id, await _release_files(request))
 
 
 @router.patch("/{plugin_id}", response_model=PluginOut, dependencies=_write, responses=pr(404, 409))
@@ -502,6 +543,24 @@ async def install_url(body: InstallUrlIn, request: Request) -> PluginOut:
     m = _mgr(request)
     try:
         pid = await m.install_url(body.url)
+    except PluginError as exc:
+        raise _problem(exc) from None
+    return _out(m, pid)
+
+
+@router.post(
+    "/{plugin_id}/update", response_model=PluginOut, dependencies=_write, responses=pr(404, 409)
+)
+async def update_plugin(plugin_id: str, request: Request) -> PluginOut:
+    """Install the newer version from Fetchbox's latest release: it replaces this one,
+    keeps its settings and stays on or off as it was."""
+    m = _mgr(request)
+    _out(m, plugin_id)
+    found = _update(m, plugin_id, await _release_files(request))
+    if found is None:
+        raise ProblemError(409, "Conflict", "no newer version to install", slug="conflict")
+    try:
+        pid = await m.install_url(found["url"])
     except PluginError as exc:
         raise _problem(exc) from None
     return _out(m, pid)
