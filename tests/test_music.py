@@ -507,7 +507,13 @@ async def test_a_better_format_upgrades_the_album(
 
     second = await get("Portishead - Dummy (1994) [FLAC]", "flac16_1s.flac", ".flac", "flacidx")
     assert second["wanted"]["cutoff_met"]
-    assert sorted(p.suffix for p in folder.iterdir()) == [".flac"] * 11  # the MP3s are gone
+
+    # the MP3s go to the recycle folder once the upgrade is saved (one at a time; a slow
+    # machine is still moving them when the history says "upgraded")
+    async def only_flac() -> bool:
+        return sorted(p.suffix for p in folder.iterdir()) == [".flac"] * 11
+
+    await until(only_flac, within=15)
     recycled = list((Path(dest["path"]) / ".fetchbox-recycle").rglob("*.mp3"))
     assert len(recycled) == 11  # ...to the recycle folder
     assert not lrc.exists()  # its sidecar with it
