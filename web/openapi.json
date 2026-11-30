@@ -6328,6 +6328,12 @@
       "title": "Addon",
       "type": "string"
      },
+     "done": {
+      "default": false,
+      "description": "Nothing left to do for this title: the add-on's buttons aren't offered",
+      "title": "Done",
+      "type": "boolean"
+     },
      "error": {
       "anyOf": [
        {

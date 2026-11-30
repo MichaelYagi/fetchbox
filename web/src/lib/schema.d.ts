@@ -5754,6 +5754,12 @@ export interface components {
             /** Addon */
             addon: string;
             /**
+             * Done
+             * @description Nothing left to do for this title: the add-on's buttons aren't offered
+             * @default false
+             */
+            done: boolean;
+            /**
              * Error
              * @description Why the panel couldn't be drawn
              */

@@ -243,3 +243,19 @@ async def test_the_status_panel(fetchbox_app: Any) -> None:
     p = await addon.status(app.ctx("subtitles"), f.title_id)
     assert p.status == "English: 1 of 1 · French: 0 of 1 · the rest tried again daily"
     assert p.table == [{"File": f.path.name, "English": "✓", "French": "waiting (tried daily)"}]
+
+
+async def test_a_title_with_everything_has_no_find_button(fetchbox_app: Any) -> None:
+    """Every file has every language: the panel says so and is done (no Find button)."""
+    from fetchbox_subtitles import Subtitles
+
+    only_english = {"subtitles": {"api_key": "k3y", "languages": ["en"]}}
+    app, _seen = await _app(fetchbox_app, FakeOpenSubtitles(), only_english)
+    f = await app.add_file("Dune", 2021, tmdb_id=438631)
+    addon = app.host.loaded["subtitles"].addons["subtitles"]
+    assert isinstance(addon, Subtitles)
+    p = await addon.status(app.ctx("subtitles"), f.title_id)
+    assert p.status == "English: 1 of 1 · all your languages are there" and p.done
+    # French wanted too: not done, the button back
+    addon.settings = addon.settings.model_copy(update={"languages": ["en", "fr"]})
+    assert not (await addon.status(app.ctx("subtitles"), f.title_id)).done
