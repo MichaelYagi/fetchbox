@@ -136,6 +136,8 @@ async def test_a_key_added_or_removed_refreshes_every_title(
 
     async def spy(type: str, payload: Any = None, **kw: Any) -> Any:
         queued.append((type, payload))
+        if type == "media.refresh_metadata":
+            return None  # recorded, not run: the test runs it itself (no race with the job)
         return await real(type, payload, **kw)
 
     jobs.enqueue = spy
@@ -163,3 +165,34 @@ async def test_a_key_added_or_removed_refreshes_every_title(
     queued.clear()
     await client.patch("/system/config", json={"tmdb": {"api_key": None}})
     assert not queued
+
+
+async def test_a_title_changed_meanwhile_doesnt_stop_the_refresh(
+    client: httpx.AsyncClient, fake: FakeOpen, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two refreshes at once, or an edit mid-refresh: that title is skipped (next time),
+    the rest still refreshed."""
+    from sqlalchemy.orm.exc import StaleDataError
+
+    from tests.pipeline import standard_hd
+
+    hd = await standard_hd(client)
+    ids = []
+    bodies = [{"kind": "movie", "tmdb_id": 438631},
+              {"kind": "series", "tmdb_id": 95396, "monitor_mode": "all"}]  # fmt: skip
+    for body in bodies:
+        r = await client.post("/titles", json={**body, "search": False, "profile_id": hd})
+        ids.append(r.json()["id"])
+    media = server.app.state.media
+    real = media.refresh_title
+
+    async def refresh(tid: str, **kw: Any) -> Any:
+        if tid == ids[0]:
+            raise StaleDataError("changed meanwhile")
+        return await real(tid, **kw)
+
+    monkeypatch.setattr(media, "refresh_title", refresh)
+    out = await media.refresh_everything()
+    assert out["refreshed"] == 1 and out["failed"] == [f"{ids[0]}: changed while refreshing"]
+    out = await media.refresh_stale(older_than=timedelta(0))
+    assert out["refreshed"] == 1 and len(out["failed"]) == 1

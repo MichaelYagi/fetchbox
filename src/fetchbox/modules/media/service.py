@@ -10,6 +10,7 @@ from typing import Any, Literal
 from sqlalchemy import Select, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import StaleDataError
 
 from fetchbox.core import kinds
 from fetchbox.core.concurrency import check_if_match
@@ -678,6 +679,8 @@ class MediaService:
                 done += 1
             except (ProblemError, NotFoundError) as exc:
                 failed.append(f"{tid}: {exc}")
+            except StaleDataError:  # changed meanwhile (another refresh, an edit): next time
+                failed.append(f"{tid}: changed while refreshing")
         return {"refreshed": done, "failed": failed}
 
     async def refresh_everything(self) -> dict[str, Any]:
@@ -694,6 +697,8 @@ class MediaService:
                 done += 1
             except (ProblemError, NotFoundError) as exc:
                 failed.append(f"{tid}: {exc}")
+            except StaleDataError:  # changed meanwhile (another refresh, an edit): next time
+                failed.append(f"{tid}: changed while refreshing")
         return {"refreshed": done, "failed": failed}
 
     async def _remonitor(self, s: AsyncSession, title_id: str, mode: SeriesMode) -> None:
