@@ -71,7 +71,12 @@
 		if (!session.me) return;
 		loadDownloads();
 		const t = setInterval(loadDownloads, 3000);
-		return () => clearInterval(t);
+		// back to this tab: fresh at once (the browser slowed its timers while it was hidden)
+		const back = () => {
+			if (document.visibilityState === 'visible') (loadDownloads(), loadHealth());
+		};
+		document.addEventListener('visibilitychange', back);
+		return () => (clearInterval(t), document.removeEventListener('visibilitychange', back));
 	});
 	const inFlight = $derived(downloads.filter((d) => ['queued', 'downloading', 'paused'].includes(d.status)));
 	const running = $derived(inFlight.filter((d) => d.status === 'downloading'));
