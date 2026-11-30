@@ -184,6 +184,8 @@ async def resolve_principal(
         principal = await auth.resolve_session(token)
         if principal is None:
             raise AuthFailed(401, "Session expired; sign in again", "unauthorized")
+        if principal.renew_cookie:  # remembered and extended: its cookies go out again
+            conn.state.fb_renew_session = (token, principal.csrf_token)
         if method is None:
             if not _same_origin(conn):
                 raise AuthFailed(403, "Cross-origin WebSocket refused", "csrf")

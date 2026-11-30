@@ -8,6 +8,7 @@
 	let username = $state('admin');
 	let password = $state('');
 	let repeat = $state('');
+	let remember = $state(true); // signed in until 14 days after the last use
 	let error = $state('');
 	let busy = $state(false);
 
@@ -36,7 +37,7 @@
 		}
 		busy = true;
 		try {
-			await post(setup ? '/auth/setup' : '/auth/login', { username, password });
+			await post(setup ? '/auth/setup' : '/auth/login', setup ? { username, password } : { username, password, remember });
 			session.me = await get<S['Me']>('/auth/me');
 			const next = page.url.searchParams.get('next');
 			await goto(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
@@ -78,6 +79,11 @@
 					<input type="password" bind:value={repeat} autocomplete="new-password" required />
 				</label>
 			{/if}
+			{#if !setup}
+				<label class="check" title="Stay signed in until 14 days after you last use Fetchbox; unticked, until this browser closes">
+					<input type="checkbox" bind:checked={remember} /> Remember me
+				</label>
+			{/if}
 			{#if error}<p class="notice error">{error}</p>{/if}
 			<button class="primary" disabled={busy}>{setup ? 'Create and sign in' : 'Sign in'}</button>
 		{/if}
@@ -85,6 +91,14 @@
 </main>
 
 <style>
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.check input {
+		width: auto;
+	}
 	.center {
 		display: grid;
 		place-items: center;

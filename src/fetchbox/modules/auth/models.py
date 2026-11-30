@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fetchbox.core.concurrency import VersionMixin
@@ -47,3 +47,6 @@ class AuthSession(IdMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # "Remember me": kept 14 days after its last use (its cookie renewed); otherwise it
+    # ends with the browser (or after 12 idle hours)
+    persistent: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")

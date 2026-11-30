@@ -262,3 +262,56 @@ async def test_password_change_signs_out_sessions(server: Running) -> None:
         assert (await ui.get("/auth/me")).status_code == 200
         await server.app.state.auth.set_password("brand-new-pass")
         assert (await ui.get("/auth/me")).status_code == 401
+
+
+async def _age_sessions(server: Running, *, by: timedelta) -> None:
+    """As if every session was last used ``by`` ago (and expires as it would have)."""
+    from sqlalchemy import select
+
+    from fetchbox.modules.auth.models import AuthSession
+
+    async with server.app.state.fb.db.sessionmaker() as s:
+        for row in (await s.execute(select(AuthSession))).scalars():
+            row.last_seen_at -= by
+            row.expires_at -= by
+        await s.commit()
+
+
+def _cookie(r: httpx.Response, name: str) -> str | None:
+    return next((x for x in r.headers.get_list("set-cookie") if x.startswith(f"{name}=")), None)
+
+
+async def test_remember_me_keeps_you_signed_in_while_you_use_it(server: Running) -> None:
+    """Remembered (the default): 14-day cookies, sent again as the session is extended, so it
+    ends 14 days after the last use, not 14 days after signing in."""
+    await _setup_only(server)
+    async with server.client("") as c:
+        r = await c.post("/auth/login", json={"username": "admin", "password": "correct-horse"})
+        assert "Max-Age=1209600" in (_cookie(r, "fb_session") or "")
+        assert "Max-Age=1209600" in (_cookie(r, "fb_csrf") or "")
+        quiet = await c.get("/auth/me")  # used just now: nothing to renew
+        assert quiet.status_code == 200 and _cookie(quiet, "fb_session") is None
+
+        await _age_sessions(server, by=timedelta(days=13))  # 13 days on, used again
+        r = await c.get("/auth/me")
+        assert r.status_code == 200
+        renewed = _cookie(r, "fb_session") or ""
+        assert "Max-Age=1209600" in renewed and _cookie(r, "fb_csrf")
+        await _age_sessions(server, by=timedelta(days=13))  # 26 days after signing in
+        assert (await c.get("/auth/me")).status_code == 200
+
+
+async def test_not_remembered_ends_with_the_browser(server: Running) -> None:
+    """Unticked: browser-session cookies (no Max-Age), never renewed; 12 idle hours end it."""
+    await _setup_only(server)
+    async with server.client("") as c:
+        body = {"username": "admin", "password": "correct-horse", "remember": False}
+        r = await c.post("/auth/login", json=body)
+        assert r.status_code == 200
+        session = _cookie(r, "fb_session") or ""
+        assert session and "Max-Age" not in session and "expires" not in session.lower()
+        await _age_sessions(server, by=timedelta(hours=11))
+        r = await c.get("/auth/me")
+        assert r.status_code == 200 and _cookie(r, "fb_session") is None  # extended, not resent
+        await _age_sessions(server, by=timedelta(hours=13))  # then 13 idle hours
+        assert (await c.get("/auth/me")).status_code == 401

@@ -26,6 +26,7 @@ from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.core.secrets import load_or_create as load_secrets
 from fetchbox.core.state import AppState
 from fetchbox.modules.auth import router as auth_router
+from fetchbox.modules.auth.cookies import SessionCookieRenewal
 from fetchbox.modules.auth.service import AuthService
 from fetchbox.modules.automation import router as automation_router
 from fetchbox.modules.automation.search import AutoSearch
@@ -428,6 +429,7 @@ def create_app(
     )
     install_error_handlers(app)
     app.add_middleware(SecurityHeaders)
+    app.add_middleware(SessionCookieRenewal)
     app.include_router(build_api_router())
     install_ui(app, static_dir or STATIC_DIR)
     return app

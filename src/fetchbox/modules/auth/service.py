@@ -42,7 +42,8 @@ ADMIN_USERNAME = "admin"
 DEFAULT_KEY_NAME = "default"
 MIN_PASSWORD_LEN = 8
 
-SESSION_TTL = timedelta(days=14)
+SESSION_TTL = timedelta(days=14)  # "Remember me": 14 days after its last use
+SHORT_SESSION_TTL = timedelta(hours=12)  # not remembered: 12 idle hours (and the browser)
 SESSION_TOUCH_EVERY = timedelta(minutes=5)
 KEY_TOUCH_EVERY = timedelta(seconds=60)
 KEY_CACHE_TTL_S = 300.0
@@ -67,6 +68,8 @@ class Principal:
     via: Literal["session", "api_key", "stream_token", "proxy"]
     csrf_token: str | None = None
     ip: str | None = None
+    # a remembered session just extended: its cookie is sent again with a fresh 14 days
+    renew_cookie: bool = False
 
     def actor(self) -> Actor:
         return Actor(type=self.type, id=self.id, name=self.name, ip=self.ip)
@@ -220,7 +223,13 @@ class AuthService:
     # ---- sessions ------------------------------------------------------------------
 
     async def login(
-        self, username: str, password: str, *, ip: str, user_agent: str | None
+        self,
+        username: str,
+        password: str,
+        *,
+        ip: str,
+        user_agent: str | None,
+        remember: bool = True,
     ) -> tuple[str, str]:
         """Returns (session_token, csrf_token)."""
         if (wait := self.limiter.retry_after(ip)) is not None:
@@ -240,10 +249,15 @@ class AuthService:
             self.limiter.failed(ip)
             raise unauthorized("Invalid username or password")
         self.limiter.succeeded(ip)
-        return await self.create_session(user, ip=ip, user_agent=user_agent)
+        return await self.create_session(user, ip=ip, user_agent=user_agent, remember=remember)
 
     async def create_session(
-        self, user: AppUser, *, ip: str | None, user_agent: str | None
+        self,
+        user: AppUser,
+        *,
+        ip: str | None,
+        user_agent: str | None,
+        remember: bool = True,
     ) -> tuple[str, str]:
         token = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
@@ -256,10 +270,11 @@ class AuthService:
                     token_hash=_sha256(token),
                     csrf_token=csrf,
                     created_at=now,
-                    expires_at=now + SESSION_TTL,
+                    expires_at=now + (SESSION_TTL if remember else SHORT_SESSION_TTL),
                     last_seen_at=now,
                     ip=ip,
                     user_agent=user_agent,
+                    persistent=remember,
                 )
             )
             await s.commit()
@@ -297,9 +312,12 @@ class AuthService:
                 await s.delete(sess)
                 await s.commit()
                 return None
+            renew = False
             if now - sess.last_seen_at >= SESSION_TOUCH_EVERY:  # sliding expiry
-                sess.last_seen_at, sess.expires_at = now, now + SESSION_TTL
+                ttl = SESSION_TTL if sess.persistent else SHORT_SESSION_TTL
+                sess.last_seen_at, sess.expires_at = now, now + ttl
                 await s.commit()
+                renew = bool(sess.persistent)  # its cookie too, or it'd end 14 days in
         # Single-admin v1: the user holds every scope.
         return Principal(
             type="user",
@@ -308,6 +326,7 @@ class AuthService:
             scopes=frozenset({sc.ALL}),
             via="session",
             csrf_token=sess.csrf_token,
+            renew_cookie=renew,
         )
 
     # ---- event-stream tokens ----------------------------------------------------------

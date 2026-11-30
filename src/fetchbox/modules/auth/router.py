@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from fetchbox.core.concurrency import etag_of
 from fetchbox.core.errors import ProblemError, problem_responses
 from fetchbox.modules.auth import scopes as sc
+from fetchbox.modules.auth.cookies import set_session_cookies
 from fetchbox.modules.auth.deps import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -29,35 +30,18 @@ from fetchbox.modules.auth.schemas import (
     SessionOut,
     SetupIn,
 )
-from fetchbox.modules.auth.service import SESSION_TTL, AuthService
+from fetchbox.modules.auth.service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 IfMatch = Annotated[str | None, Header(description="ETag from a previous read; 412 if stale")]
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
-def _set_session_cookies(request: Request, response: Response, token: str, csrf: str) -> None:
-    secure = request.url.scheme == "https"
-    max_age = int(SESSION_TTL.total_seconds())
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        max_age=max_age,
-        httponly=True,
-        samesite="strict",
-        secure=secure,
-        path="/",
-    )
-    # Readable by the SPA so it can echo it in X-CSRF-Token.
-    response.set_cookie(
-        CSRF_COOKIE,
-        csrf,
-        max_age=max_age,
-        httponly=False,
-        samesite="strict",
-        secure=secure,
-        path="/",
-    )
+def _set_session_cookies(
+    request: Request, response: Response, token: str, csrf: str, *, remember: bool = True
+) -> None:
+    set_session_cookies(response, token, csrf, secure=request.url.scheme == "https",
+                        remember=remember)  # fmt: skip
 
 
 def _auth(request: Request) -> AuthService:
@@ -127,8 +111,9 @@ async def login(body: LoginIn, request: Request, response: Response) -> SessionO
         body.password,
         ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
+        remember=body.remember,
     )
-    _set_session_cookies(request, response, token, csrf)
+    _set_session_cookies(request, response, token, csrf, remember=body.remember)
     return SessionOut(csrf_token=csrf, user=body.username)
 
 
