@@ -456,31 +456,41 @@
 	const setProfile = (pid: string) =>
 		act('profile', () => patch(`/titles/${id}`, { profile_id: pid }, title!.etag));
 
-	// File sizes for this title: its type's (Download rules), its own multiple, or any size
-	let typeAllowance = $state<number | null>(null);
-	$effect(() => {
-		const kind = title?.kind;
-		if (!kind) return;
-		get<{ config: { rules?: Record<string, unknown> & { kinds?: Record<string, { size_allowance?: number | null }> } } }>('/system/config')
-			.then((c) => {
-				const r = c.config.rules;
-				const own = (['movie', 'series', 'music'].includes(kind) ? (r?.[kind] as { size_allowance?: number | null } | undefined) : r?.kinds?.[kind])?.size_allowance;
-				typeAllowance = own ?? (kind === 'series' ? 1.5 : 1);
-			})
-			.catch(() => (typeAllowance = kind === 'series' ? 1.5 : 1));
+	// File sizes for this title: its profile's (Normal), larger for this title only, or any
+	// size. Shown in real sizes for this title; tucked in the ⋯ menu unless it's been
+	// changed, or releases were turned down for their size.
+	let showSizes = $state(false);
+	const sizeShown = $derived(
+		!!title &&
+			(showSizes ||
+				title.size_allowance != null ||
+				!!title.any_size ||
+				!!(title.refused?.reasons as Record<string, number> | undefined)?.size_too_large ||
+				!!(title.refused?.reasons as Record<string, number> | undefined)?.size_too_small)
+	);
+	// the profile's largest size for its "good enough" quality, in this title's terms (MB)
+	const sizeBase = $derived.by(() => {
+		if (!title || pluginTitle) return null;
+		const p = profiles.find((x) => x.id === title!.profile_id);
+		const q = p?.ladder.find((t) => t.name === p.cutoff)?.qualities[0];
+		if (!p || !q) return null;
+		const lim = (p.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? (p.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
+		if (!lim || lim.max == null) return null;
+		const minutes = title.kind === 'music' ? 45 : (title.runtime ?? (title.kind === 'series' ? 45 : 120));
+		return { mb: lim.max * minutes, per: title.kind === 'series' ? ' per episode' : title.kind === 'music' ? ' per album' : '' };
 	});
-	const typeLabel = $derived(title?.kind === 'movie' ? 'Movies' : title?.kind === 'series' ? 'TV' : title?.kind === 'music' ? 'Music' : 'its type');
+	const sizeText = (mb: number) => (mb >= 1024 ? `${mb / 1024 < 10 ? +(mb / 1024).toFixed(1) : Math.round(mb / 1024)} GB` : `${Math.round(mb)} MB`);
+	const upTo = (k: number) => (sizeBase ? `up to ${sizeText(sizeBase.mb * k)}${sizeBase.per}` : `${k} × the usual sizes`);
+	const SIZE_STEPS: [number, string][] = [[1.5, 'Larger'], [2, 'Much larger']];
 	const sizeValue = $derived(title?.any_size ? 'any' : title?.size_allowance != null ? String(title.size_allowance) : '');
-	const sizeChoices = $derived(
-		[...new Set([1, 1.5, 2, 3, 5, ...(title?.refused?.allowance_needed ? [title.refused.allowance_needed as number] : [])])]
-			.filter((n) => n !== typeAllowance) // that's "As Movies" already
-			.concat(title?.size_allowance != null && !(([1, 1.5, 2, 3, 5] as number[]).includes(title.size_allowance)) ? [title.size_allowance] : [])
-			.concat(title?.size_allowance != null && title.size_allowance === typeAllowance ? [title.size_allowance] : [])
+	// another multiple already set (or the one a refused release needs): shown as its own size
+	const sizeExtra = $derived(
+		[title?.size_allowance, title?.refused?.allowance_needed as number | null | undefined]
+			.filter((n): n is number => n != null && !SIZE_STEPS.some(([k]) => k === n))
 			.filter((n, i, all) => all.indexOf(n) === i)
-			.sort((a, b) => a - b)
 	);
 	const sizeBody = (v: string) => (v === 'any' ? { any_size: true, size_allowance: null } : v === '' ? { any_size: false, size_allowance: null } : { any_size: false, size_allowance: Number(v) });
-	const setSizes = (v: string) => act('sizes', () => patch(`/titles/${id}`, sizeBody(v), title!.etag));
+	const setSizes = (v: string) => ((showSizes = true), act('sizes', () => patch(`/titles/${id}`, sizeBody(v), title!.etag)));
 	// from the found-but-not-taken note: allow it for this title, then search again
 	const allowAndSearch = (v: string) =>
 		act('sizes', async () => {
@@ -619,14 +629,17 @@
 </script>
 
 {#snippet sizes()}
-	<label class="inline">
-		File sizes
-		<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy}>
-			<option value="">As {typeLabel}{typeAllowance != null ? ` (×${typeAllowance})` : ''}</option>
-			{#each sizeChoices as n (n)}<option value={String(n)}>×{n} for this title</option>{/each}
-			<option value="any">Any size</option>
-		</select>
-	</label>
+	{#if sizeShown}
+		<label class="inline">
+			File sizes
+			<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy} title="This title only; Settings > Download rules has every title's">
+				<option value="">Normal: {upTo(1)}</option>
+				{#each SIZE_STEPS as [k, name] (k)}<option value={String(k)}>{name}: {upTo(k)}</option>{/each}
+				{#each sizeExtra as k (k)}<option value={String(k)}>{upTo(k).replace(/^up/, 'Up')}</option>{/each}
+				<option value="any">Any size</option>
+			</select>
+		</label>
+	{/if}
 {/snippet}
 
 {#snippet refusedNote()}
@@ -641,7 +654,7 @@
 			</p>
 			<div class="row">
 				{#if r.reasons.size_too_large && r.allowance_needed}
-					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>Allow ×{r.allowance_needed} for this title</button>
+					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>Allow files {upTo(r.allowance_needed)} for this title</button>
 				{/if}
 				{#if r.reasons.size_too_large || r.reasons.size_too_small}
 					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>Any size for this title</button>
@@ -791,6 +804,7 @@
 									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>Redownload</button>
 								{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
 						</details>
@@ -845,6 +859,7 @@
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
 								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
 						</details>
@@ -882,6 +897,7 @@
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
 						</details>
@@ -913,6 +929,7 @@
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
 							<div class="menu" role="menu">
 								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title="Ask the plugin again for its items">Refresh</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
 						</details>
