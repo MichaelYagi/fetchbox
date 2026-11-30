@@ -121,6 +121,7 @@ What a panel shows: a status line, a table, and buttons for the add-on's actions
 status: str = ""
 table: list[dict[str, Any]] = field(default_factory=list)
 actions: list[str] = field(default_factory=list)  # labels of @action methods
+done: bool = False
 ```
 
 ### `PublicEvent`

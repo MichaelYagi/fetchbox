@@ -129,6 +129,10 @@ class Panel:
     status: str = ""
     table: list[dict[str, Any]] = field(default_factory=list)
     actions: list[str] = field(default_factory=list)  # labels of @action methods
+    # nothing left to do for this title (its subtitles all there): the add-on's buttons for
+    # the title aren't offered. (Added in 1.1: check ``"done" in Panel.__dataclass_fields__``
+    # to run on Fetchbox with API 1.0 too.)
+    done: bool = False
 
 
 class Addon:

@@ -49,11 +49,15 @@ def test_files_beside_it_in_any_common_naming(tmp_path: Path) -> None:
 
 def test_tracks_inside_an_mkv(tmp_path: Path) -> None:
     video = tmp_path / "Dune.mkv"
-    # the video; English; French forced only; Spanish; one without a language (English)
+    # the video; English; French forced only; Spanish; one without a language (unknown)
     tracks = [(1, None, False), (17, "eng", False), (17, "fre", True), (17, "spa", False),
               (17, None, False)]  # fmt: skip
     video.write_bytes(mkv(tracks))
     assert inside(video, ["en", "fr", "es", "de"]) == {"en", "es"}
+    # a track without a language counts as none (MKV says English; a guess isn't counted)
+    unlabelled = tmp_path / "Unlabelled.mkv"
+    unlabelled.write_bytes(mkv([(1, None, False), (17, None, False)]))
+    assert inside(unlabelled, ["en"]) == set()
     assert inside(tmp_path / "missing.mkv", ["en"]) == set()
     mp4 = tmp_path / "Dune.mp4"
     mp4.write_bytes(b"\0" * 64)

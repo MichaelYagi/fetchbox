@@ -112,7 +112,7 @@
 				</div>
 				{#if p?.error}<p class="notice warn small">{p.error}</p>{/if}
 			{/each}
-			{#if c.acts.length}
+			{#if c.acts.length && !(c.panels.length && c.panels.every((p) => p.done))}
 				<div class="row">
 					{#each c.acts as a (`${a.addon}/${a.method}`)}
 						<button class="small" onclick={() => run(a)} disabled={!!busy || off(a)} title={off(a) ? NO_FILE : undefined}>{a.label}</button>

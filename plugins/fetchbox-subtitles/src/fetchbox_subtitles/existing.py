@@ -123,7 +123,9 @@ def inside(video: Path, wanted: list[str]) -> set[str]:
             for tid, tbody, tend in _elements(b, sbody, send):
                 if tid != _ENTRY:
                     continue
-                kind, lang, bcp47, forced = 0, "eng", "", False  # MKV's default: English
+                # a track without a language: unknown (MKV's rule makes it English; a wrong
+                # guess would keep the subtitles you want from being fetched)
+                kind, lang, bcp47, forced = 0, "", "", False
                 for fid, fbody, fend in _elements(b, tbody, tend):
                     raw = b[fbody:fend]
                     if fid == _TYPE:
@@ -134,7 +136,7 @@ def inside(video: Path, wanted: list[str]) -> set[str]:
                         bcp47 = raw.decode("ascii", "replace").strip("\0")
                     elif fid == _FORCED:
                         forced = int.from_bytes(raw, "big") == 1
-                if kind == _SUBTITLE and not forced:
+                if kind == _SUBTITLE and not forced and (lang or bcp47):
                     found |= _codes(bcp47 or lang, wanted) or _codes(lang, wanted)
             return found
     return found

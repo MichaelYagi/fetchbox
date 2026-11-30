@@ -234,11 +234,27 @@ class Subtitles(Addon):
             rows.append(row)
         n = len(files)
         status = " · ".join(f"{LANGUAGES.get(x, x)}: {have_count[x]} of {n}" for x in langs)
+        if n == 1:  # one file: say where each is, not "1 of 1"
+            [only] = rows
+            status = " · ".join(f"{LANGUAGES.get(x, x)}: {self._where(only[LANGUAGES.get(x, x)])}"
+                                for x in langs)  # fmt: skip
+        complete = all(have_count[x] == n for x in langs)
+        if complete:
+            status += " · all your languages are there"
         if any(f.id in waiting for f in files):
             status += " · the rest tried again daily"
         if await self._paused(ctx):
             status += " · OpenSubtitles' downloads for today are used up"
-        return Panel(status=status, table=rows if n > 1 or len(langs) > 1 else [])
+        out = Panel(status=status, table=rows if n > 1 or len(langs) > 1 else [])
+        if complete and "done" in getattr(Panel, "__dataclass_fields__", {}):
+            out.done = True  # nothing to find: no button (Fetchbox 0.10.30 and later)
+        return out
+
+    @staticmethod
+    def _where(cell: str) -> str:
+        """A table cell as words for the status line."""
+        return {"✓": "added", "✓ (was there)": "was there", "✓ (in the video)": "in the video",
+                "—": "not yet"}.get(cell, cell)  # fmt: skip
 
     @every(hours=24)
     async def retry_missing(self, ctx: Any) -> dict[str, Any]:

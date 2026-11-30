@@ -25,12 +25,12 @@ movie or show, or the whole library (on its card in Settings > Plugins), files t
 before the plugin included. Subtitles a file already has count and are never overwritten: a
 subtitle file beside it in that language (`Movie.eng.srt`, `Movie.English.sdh.srt` too), or,
 unless turned off, a subtitle track inside it (MKV); forced ones (signs only) don't count.
-Version 0.3.0 needs Fetchbox 0.10.4 or later.
+Version 0.3.1 needs Fetchbox 0.10.4 or later.
 
 - **Needs:** a free OpenSubtitles account's API key (Profile > API consumers > New
   consumer). Your username and password are optional: they raise the daily download limit.
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.3.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.3.1-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles)
 
 ## Comics

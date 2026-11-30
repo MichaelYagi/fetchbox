@@ -168,6 +168,10 @@ class PanelOut(BaseModel):
     table: list[dict[str, Any]]
     actions: list[str] = Field(description="Labels of the add-on's actions to offer")
     error: str | None = Field(description="Why the panel couldn't be drawn")
+    done: bool = Field(
+        default=False,
+        description="Nothing left to do for this title: the add-on's buttons aren't offered",
+    )
 
 
 class MediaKindOut(BaseModel):

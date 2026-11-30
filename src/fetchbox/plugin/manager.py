@@ -587,13 +587,14 @@ class PluginManager:
                         continue
                     row: dict[str, Any] = {
                         "plugin": pid, "addon": addon_id, "method": method, "title": spec.title,
-                        "status": "", "table": [], "actions": [], "error": None,
+                        "status": "", "table": [], "actions": [], "error": None, "done": False,
                     }  # fmt: skip
                     try:
                         async with asyncio.timeout(PANEL_SECONDS):
                             panel = await getattr(addon, method)(got.ctx, target)
                         row |= {"status": panel.status, "table": list(panel.table)[:200],
-                                "actions": list(panel.actions)}  # fmt: skip
+                                "actions": list(panel.actions),
+                                "done": bool(getattr(panel, "done", False))}  # fmt: skip
                     except TimeoutError:
                         row["error"] = f"didn't answer in {PANEL_SECONDS} s"
                     except Exception as exc:  # the plugin's failure, shown in its panel
