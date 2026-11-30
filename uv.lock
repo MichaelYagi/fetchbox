@@ -366,7 +366,7 @@ wheels = [
 
 [[package]]
 name = "fetchbox"
-version = "0.10.26"
+version = "0.10.27"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
