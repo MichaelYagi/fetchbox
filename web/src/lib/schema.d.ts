@@ -5250,6 +5250,12 @@ export interface components {
         LoginIn: {
             /** Password */
             password: string;
+            /**
+             * Remember
+             * @description Remember me: signed in until 14 days after the last use; false: until the browser closes (or 12 idle hours)
+             * @default true
+             */
+            remember: boolean;
             /** Username */
             username: string;
         };

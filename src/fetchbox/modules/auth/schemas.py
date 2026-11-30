@@ -26,6 +26,11 @@ class Me(BaseModel):
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=1024)
+    remember: bool = Field(
+        default=True,
+        description="Remember me: signed in until 14 days after the last use; false: "
+        "until the browser closes (or 12 idle hours)",
+    )
 
 
 class SetupIn(BaseModel):
