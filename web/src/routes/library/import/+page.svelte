@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import Path from '#lib/Path.svelte';
 	import Cover from '#lib/Cover.svelte';
-	import { defaultProfileId, kindOf } from '#lib/kinds.ts';
+	import { ownProfiles, defaultProfileId, kindOf } from '#lib/kinds.ts';
 	import { ApiError, bytes, get, post, type S } from '#lib/api.ts';
 
 	// Import what's already in a library folder: scan (changes nothing), review, import.
@@ -75,7 +75,7 @@
 			get<S['ProfileOut'][]>('/quality-profiles', { media }),
 			get<S['ConfigOut']>('/system/config').catch(() => null)
 		]).then(([p, c]) => {
-			profiles = p;
+			profiles = ownProfiles(key, p); // the type's own
 			const rules = (c?.config as Record<string, unknown> | undefined)?.rules as object | undefined;
 			profile = defaultProfileId(key, p, rules);
 		});

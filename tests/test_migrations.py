@@ -254,3 +254,65 @@ def test_targets_on_the_defaults_get_found_but_not_taken(tmp_path: Path) -> None
         assert json.loads(got[on]) == defaults
     finally:
         engine.dispose()
+
+
+def test_each_type_gets_its_own_profiles(tmp_path: Path) -> None:
+    """0031: Movies and TV shared one list. TV gets a copy of each (same name) and its shows
+    and defaults move to them; a per-type size multiplier is built into the sizes (what
+    anyone gets doesn't change); going back joins them again."""
+    import json
+
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'perkind.db').as_posix()}"
+    migrations.upgrade(url, "0030_title_sizes_and_refusals")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    ladder = [{"name": "WEB 1080p", "qualities": ["WEBDL-1080p", "WEBRip-1080p"]}]
+    sizes = {"WEBDL-1080p": {"min": 10.0, "preferred": 30.0, "max": 60.0}}
+    try:
+        with engine.begin() as conn:
+            hd = _insert(conn, "quality_profile", name="1080p", media="video",
+                         ladder=json.dumps(ladder), sizes=json.dumps(sizes),
+                         format_scores="{}", languages="[]")  # fmt: skip
+            lossless = _insert(conn, "quality_profile", name="Lossless", media="music",
+                               ladder=json.dumps([{"name": "FLAC", "qualities": ["FLAC"]}]),
+                               sizes="{}", format_scores="{}", languages="[]")  # fmt: skip
+            show = _insert(conn, "title", kind="series", name="Severance", profile_id=hd)
+            film = _insert(conn, "title", kind="movie", name="Dune", profile_id=hd)
+            rules = {"movie": {"size_allowance": 0.8}, "series": {"default_profile_id": hd}}
+            watch = {"series_profile_id": hd, "movie_profile_id": hd}
+            insert = text("INSERT INTO app_config (id, data, updated_at, version) "
+                          "VALUES ('system', :d, '2026-01-01', 1)")  # fmt: skip
+            conn.execute(insert, {"d": json.dumps({"rules": rules, "watchlist": watch})})
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            rows = {r.id: r for r in conn.exec_driver_sql(
+                "SELECT id, name, kind, sizes FROM quality_profile").all()}  # fmt: skip
+            tv = next(r for r in rows.values() if r.kind == "series")
+            assert tv.name == "1080p" and rows[hd].kind == "movie"
+            assert rows[lossless].kind == "music"
+            titles = dict(conn.exec_driver_sql("SELECT id, profile_id FROM title").all())
+            assert titles[show] == tv.id and titles[film] == hd
+            # Movies were x 0.8: built in (stored ones and the defaults written out)
+            movie_sizes = json.loads(rows[hd].sizes)
+            assert movie_sizes["WEBDL-1080p"] == {"min": 8.0, "preferred": 24.0, "max": 48.0}
+            assert "WEBRip-1080p" in movie_sizes
+            # TV was x 1.5 (its default): its stored one takes it, the rest are TV's defaults
+            assert json.loads(tv.sizes) == {
+                "WEBDL-1080p": {"min": 15.0, "preferred": 45.0, "max": 90.0}
+            }
+            data = json.loads(conn.exec_driver_sql("SELECT data FROM app_config").scalar())
+        assert data["rules"]["series"]["default_profile_id"] == tv.id
+        assert data["watchlist"]["series_profile_id"] == tv.id
+        assert data["watchlist"]["movie_profile_id"] == hd
+        assert data["rules"]["movie"]["size_allowance"] is None
+
+        engine.dispose()
+        command.downgrade(migrations.alembic_config(url), "0030_title_sizes_and_refusals")
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SELECT count(*) FROM quality_profile").scalar() == 2
+            titles = dict(conn.exec_driver_sql("SELECT id, profile_id FROM title").all())
+            assert titles[show] == hd
+    finally:
+        engine.dispose()

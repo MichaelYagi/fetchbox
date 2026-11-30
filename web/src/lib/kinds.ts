@@ -69,16 +69,22 @@ export function profileMedia(key: string): 'video' | 'music' {
 	return BY_KEY.get(key)?.profileMedia ?? 'video';
 }
 
+/** A type's own profiles (each type has its own; a plugin's type: those of its media). */
+export function ownProfiles<P extends { media: string; kind?: string | null }>(key: string, profiles: readonly P[]): P[] {
+	const own = profiles.filter((p) => p.kind === key);
+	return own.length ? own : profiles.filter((p) => p.media === profileMedia(key));
+}
+
 /** The quality profile a new title of this kind starts on: the one chosen in Settings >
  *  Download rules, else 1080p (Lossless for music), else the best (profiles come best
  *  first). The server picks the same (releases/rules.py, default_profile_id). */
 export function defaultProfileId(
 	key: string,
-	profiles: readonly { id: string; name: string; media: string }[],
+	profiles: readonly { id: string; name: string; media: string; kind?: string | null }[],
 	rules?: object | null // Settings > Download rules (config.rules)
 ): string {
 	const media = profileMedia(key);
-	const mine = profiles.filter((p) => p.media === media);
+	const mine = ownProfiles(key, profiles);
 	const of = rules as Record<string, { default_profile_id?: string | null } | undefined> | null | undefined;
 	const chosen = of?.[key]?.default_profile_id;
 	if (chosen && mine.some((p) => p.id === chosen)) return chosen;

@@ -118,3 +118,15 @@ async def test_move_configuration_to_a_fresh_install(
         async with srv.client() as c:
             again = (await c.post("/config/import", json={"document": plain})).json()["plan"]
             assert again["indexer"]["create"] == [] and again["indexer"]["update"] == []
+
+
+async def test_an_export_from_before_each_type_had_its_own_profiles(c: Any) -> None:
+    """Its profiles have no type: they're matched to Movies' (Music's), nothing doubled."""
+    doc = (await c.get("/config/export")).json()
+    for row in doc["tables"]["quality_profile"]:
+        row.pop("kind", None)
+    for row in doc["tables"]["quality_profile"]:
+        row["id"] = "0" * 26  # another install's ids: matched by name and type
+    plan = (await c.post("/config/import", json={"document": doc})).json()["plan"]
+    assert plan["quality_profile"]["create"] == []
+    assert "1080p" in plan["quality_profile"]["unchanged"]

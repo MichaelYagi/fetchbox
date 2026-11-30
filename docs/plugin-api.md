@@ -295,8 +295,8 @@ from them, and an upgrade is a file of a better one.
 
 ``sizes`` (optional): a quality's (smallest, largest) size of one item, in MB (None: no
 largest). A release outside it is passed over: a pack counts per item it holds. The
-user's size allowance for the kind (Download rules) multiplies both. Without it, any
-size is taken.
+user may set the type's own sizes in Download rules (they replace these), and a
+title's own File sizes multiplies them. Without it (and none set), any size is taken.
 
     Qualities(["CBZ", "PDF"], sizes={"CBZ": (5, 300)})
 

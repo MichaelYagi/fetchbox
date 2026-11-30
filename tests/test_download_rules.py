@@ -115,11 +115,16 @@ async def test_new_titles_get_the_types_defaults(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:
     hd = await standard_hd(c)
-    profiles = {p["name"]: p["id"] for p in (await c.get("/quality-profiles")).json()}
+
+    def ids(kind: str) -> Any:
+        return c.get("/quality-profiles", params={"kind": kind})
+
+    profiles = {p["name"]: p["id"] for p in (await ids("movie")).json()}
+    tv = {p["name"]: p["id"] for p in (await ids("series")).json()}  # TV's own
     r = await c.patch("/system/config", json={"rules": {
         "movie": {"default_profile_id": hd, "minimum_availability": "in_cinemas",
                   "search_on_add": False},
-        "series": {"default_profile_id": profiles["720p"], "series_mode": "first_season"},
+        "series": {"default_profile_id": tv["720p"], "series_mode": "first_season"},
     }})  # fmt: skip
     assert r.status_code == 200, r.text
 
@@ -127,7 +132,7 @@ async def test_new_titles_get_the_types_defaults(
     assert movie["profile_id"] == hd and movie["minimum_availability"] == "in_cinemas"
     assert movie["wanted"][0]["next_search_at"] is not None  # not searched straight away
     show = (await c.post("/titles", json={"kind": "series", "tmdb_id": 95396})).json()
-    assert show["profile_id"] == profiles["720p"] and show["monitor_mode"] == "first_season"
+    assert show["profile_id"] == tv["720p"] and show["monitor_mode"] == "first_season"
 
     # what's chosen for a title still wins
     other = await c.post("/titles", json={"tmdb_id": 194, "profile_id": profiles["2160p"],

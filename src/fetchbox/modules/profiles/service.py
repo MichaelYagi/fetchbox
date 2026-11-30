@@ -11,11 +11,12 @@ from fetchbox.core.concurrency import check_if_match
 from fetchbox.core.db import Database
 from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, ProblemError
 from fetchbox.core.events import Actor, EventBus, Subject
+from fetchbox.core.kinds import default_size_allowance
 from fetchbox.modules.profiles import defaults
 from fetchbox.modules.profiles.formats import Condition, FormatSpec
 from fetchbox.modules.profiles.models import CustomFormat, QualityProfile
 from fetchbox.modules.profiles.profile import ProfileSpec
-from fetchbox.modules.profiles.qualities import CATALOG
+from fetchbox.modules.profiles.qualities import CATALOG, scaled
 
 _RANK = {q.name: i for i, q in enumerate(CATALOG)}  # the catalog is worst first
 
@@ -122,14 +123,18 @@ class ProfilesService:
                     _apply(profile, ProfileSpec.model_validate(p))
                     s.add(profile)
             if not names or upgrade:
-                for p in defaults.PROFILES:
-                    if p["name"] in names:
-                        continue
-                    scores = {ids[k]: v for k, v in p["format_scores"].items() if k in ids}
-                    spec = ProfileSpec.model_validate({**p, "format_scores": scores})
-                    profile = QualityProfile()
-                    _apply(profile, spec)
-                    s.add(profile)
+                # Movies and TV each get the built-in ones (each type has its own)
+                for kind in ("movie", "series"):
+                    for p in defaults.PROFILES:
+                        if p["name"] in names:
+                            continue
+                        scores = {ids[k]: v for k, v in p["format_scores"].items() if k in ids}
+                        spec = ProfileSpec.model_validate(
+                            {**p, "format_scores": scores, "kind": kind}
+                        )
+                        profile = QualityProfile()
+                        _apply(profile, spec)
+                        s.add(profile)
             await s.commit()
 
     # ---- profiles ----------------------------------------------------------------------
@@ -141,6 +146,39 @@ class ProfilesService:
                 (await s.execute(select(QualityProfile).order_by(QualityProfile.name))).scalars()
             )
         return best_first(rows)
+
+    async def for_kind(self, profile_id: str, kind: str) -> QualityProfile:
+        """The profile a title of ``kind`` uses when given ``profile_id``: that one when it's
+        the type's; else the type's profile of the same name (Movies and TV had one shared
+        list: a movie profile sent for a show means the show's own copy), made when there's
+        none yet. ValueError when it's the wrong media (a music profile for a movie)."""
+        if kind not in ("movie", "series", "music"):
+            return await self.get_profile(profile_id)  # a plugin's type: no profiles of its own
+        row = await self.get_profile(profile_id)
+        if row.kind == kind:
+            return row
+        if (row.media == "music") != (kind == "music"):
+            what = "an artist" if kind == "music" else "a movie or series"
+            raise ValueError(f"{row.name!r} is a {row.media} profile, not for {what}")
+        async with self.db.sessionmaker() as s:
+            same = await s.scalar(
+                select(QualityProfile).where(
+                    QualityProfile.kind == kind, QualityProfile.name == row.name
+                )
+            )
+            if same is not None:
+                return same
+            spec = to_spec(row)
+            # its own sizes, as the other type had them (TV's run 1.5 x the movie ones)
+            k = default_size_allowance(kind) / default_size_allowance(row.kind)
+            copy = QualityProfile()
+            _apply(copy, spec.model_copy(update={
+                "kind": kind,
+                "sizes": {q: scaled(v, k) for q, v in spec.sizes.items()},
+            }))  # fmt: skip
+            s.add(copy)
+            await s.commit()
+            return copy
 
     async def get_profile(self, profile_id: str) -> QualityProfile:
         async with self.db.sessionmaker() as s:

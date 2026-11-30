@@ -20,7 +20,6 @@ from fetchbox.modules.releases.decision import (
 from fetchbox.providers.indexers import ReleaseCandidate
 from fetchbox_plugin import KindDeclarationError, Plugin, Qualities
 from tests.conftest import Running
-from tests.pipeline import standard_hd
 from tests.test_decision import hd
 from tests.test_plugin_upgrades import Strips
 
@@ -57,14 +56,15 @@ def episode(minutes: int = 45) -> Target:
 
 
 def codes(name: str, target: Target, size: float, **ctx: Any) -> list[str]:
-    cx = DecisionContext(profile=hd(), **ctx)
+    """Judged with the type's own 1080p profile (TV's defaults are 1.5 x the movie ones)."""
+    cx = DecisionContext(profile=hd(kind=target.kind), **ctx)
     d = decide(Candidate(title=name, size=int(size), seeders=50), target, cx)
     return [r.code for r in d.rejections]
 
 
-def test_tv_gets_half_as_much_again_per_minute() -> None:
-    """A 3.5 GB 45-minute episode (a usual 1080p WEB one) is fine; the same rate for a
-    movie (9.3 GB for 2 hours) is above its 8 GB."""
+def test_tv_profiles_take_half_as_much_again_per_minute() -> None:
+    """A 3.5 GB 45-minute episode (a usual 1080p WEB one) is fine for TV's profile; the
+    same rate for a movie (9.3 GB for 2 hours) is above the movie one's 8 GB."""
     assert codes("Severance.S01E01.1080p.WEB-DL-GRP", episode(), 3.5 * GB) == []
     assert codes("Dune.2021.1080p.WEB-DL-GRP", movie(), 9.3 * GB) == ["size_too_large"]
     # the episode's limit: 8 GB / 120 min x 45 min x 1.5 = 4.5 GB (4.6 billion bytes)
@@ -73,32 +73,48 @@ def test_tv_gets_half_as_much_again_per_minute() -> None:
     assert codes("Severance.S01E01.1080p.WEB-DL-GRP", episode(), 0.5 * GB) == ["size_too_small"]
 
 
-def test_an_allowance_set_in_download_rules_wins() -> None:
-    name = "Severance.S01E01.1080p.WEB-DL-GRP"
-    assert codes(name, episode(), 3.5 * GB, size_allowance=1) == ["size_too_large"]
+def test_a_titles_own_file_sizes() -> None:
+    """A title's File sizes (its page) multiply its profile's."""
+    assert codes("Dune.2021.1080p.WEB-DL-GRP", movie(), 12 * GB) == ["size_too_large"]
     assert codes("Dune.2021.1080p.WEB-DL-GRP", movie(), 12 * GB, size_allowance=2) == []
+    assert codes("Dune.2021.1080p.WEB-DL-GRP", movie(), 99 * GB, check_size=False) == []
 
 
-async def test_the_allowance_in_settings(c: httpx.AsyncClient) -> None:
-    rules = (await c.get("/system/config")).json()["config"]["rules"]
-    assert rules["series"]["size_allowance"] is None  # the default: 1.5 for TV
-    two = {"series": {"size_allowance": 2}, "movie": {"size_allowance": 1.2}}
-    r = await c.patch("/system/config", json={"rules": two})
-    assert r.status_code == 200, r.text
-    rules = (await c.get("/system/config")).json()["config"]["rules"]
-    assert (rules["series"]["size_allowance"], rules["movie"]["size_allowance"]) == (2, 1.2)
-    bad = await c.patch("/system/config", json={"rules": {"movie": {"size_allowance": 0}}})
-    assert bad.status_code == 422
+async def test_the_size_preview_is_the_profiles_own(c: httpx.AsyncClient) -> None:
+    """The same release, previewed with the movie and the TV 1080p profile."""
+
+    async def fits(kind: str) -> Any:
+        ps = (await c.get("/quality-profiles", params={"kind": kind})).json()
+        pid = next(p["id"] for p in ps if p["name"] == "1080p")
+        release = {"title": "Severance.S01E01.1080p.WEB-DL-GRP", "size": int(3.5 * GB)}
+        body = {"releases": [release], "runtime_minutes": 45}
+        return (await c.post(f"/quality-profiles/{pid}/evaluate", json=body)).json()[0]["size_ok"]
+
+    assert await fits("movie") is False  # over 3 GB for 45 minutes
+    assert await fits("series") is True  # TV's own sizes
 
 
-async def test_the_size_preview_takes_the_type(c: httpx.AsyncClient) -> None:
-    pid = await standard_hd(c)
-    release = {"title": "Severance.S01E01.1080p.WEB-DL-GRP", "size": int(3.5 * GB)}
-    body: dict[str, Any] = {"releases": [release], "runtime_minutes": 45}
-    r = await c.post(f"/quality-profiles/{pid}/evaluate", json=body)
-    assert r.json()[0]["size_ok"] is False  # as the sizes are: over 3 GB for 45 minutes
-    r = await c.post(f"/quality-profiles/{pid}/evaluate", json={**body, "kind": "series"})
-    assert r.json()[0]["size_ok"] is True  # TV's allowance
+async def test_a_movie_profile_given_for_a_show_means_its_tv_copy(
+    c: httpx.AsyncClient, fakes: Any
+) -> None:
+    """Older callers sent one list's id for both: a show given a movie profile gets TV's
+    of the same name; a music profile for a movie is still refused."""
+
+    async def names(kind: str) -> dict[str, str]:
+        got = (await c.get("/quality-profiles", params={"kind": kind})).json()
+        return {p["name"]: p["id"] for p in got}
+
+    film, tv = await names("movie"), await names("series")
+    music = (await c.get("/quality-profiles", params={"kind": "music"})).json()[0]["id"]
+    r = await c.post("/titles", json={"kind": "series", "tmdb_id": 95396, "search": False,
+                                      "profile_id": film["720p"]})  # fmt: skip
+    assert r.status_code == 201, r.text
+    show = r.json()
+    assert show["profile_id"] == tv["720p"]
+    r = await c.patch(f"/titles/{show['id']}", json={"profile_id": film["2160p"]})
+    assert r.json()["profile_id"] == tv["2160p"]
+    r = await c.post("/titles", json={"tmdb_id": 438631, "profile_id": music, "search": False})
+    assert r.status_code == 422
 
 
 def test_a_plugin_declares_sizes_or_not() -> None:
@@ -122,7 +138,7 @@ class SizedPlugin(Plugin):
     contributes: ClassVar[list[type[Any]]] = [Sized]
 
 
-async def test_a_plugins_sizes_times_its_allowance(server: Running, c: httpx.AsyncClient) -> None:
+async def test_a_plugins_sizes_and_the_types_own(server: Running, c: httpx.AsyncClient) -> None:
     await server.app.state.plugins.host.load(SizedPlugin)
     try:
         tid = (await c.post("/plugins/kinds/sized/titles", json={"ref": "saga"})).json()["id"]
@@ -144,10 +160,11 @@ async def test_a_plugins_sizes_times_its_allowance(server: Running, c: httpx.Asy
                  rel("Saga 2 any.cbr", 900), rel("Saga 2 unknown.cbz", None)]  # fmt: skip
         # CBZ: 10 to 100 MB; CBR declares nothing (any size); an unknown size isn't judged
         assert await picked(found) == ["Saga 1.cbz", "Saga 2 any.cbr", "Saga 2 unknown.cbz"]
-        twice = {"kinds": {"sized": {"size_allowance": 2}}}
-        r = await c.patch("/system/config", json={"rules": twice})
+        # the type's own sizes (Download rules) replace what the plugin declares
+        own = {"kinds": {"sized": {"sizes": {"CBZ": {"min": 10, "preferred": 150, "max": 200}}}}}
+        r = await c.patch("/system/config", json={"rules": own})
         assert r.status_code == 200, r.text
-        assert "Saga 2 huge.cbz" in await picked(found)  # 150 MB: under 100 x 2
+        assert "Saga 2 huge.cbz" in await picked(found)  # 150 MB: under 200
     finally:
         await server.app.state.plugins.host.unload("sized")
 

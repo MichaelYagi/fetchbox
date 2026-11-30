@@ -138,9 +138,12 @@ class MediaKindOut(BaseModel):
     plugin: str
     qualities: list[str] = Field(default=[], description="Its formats, best first")
     sized: bool = Field(
-        default=False,
-        description="The plugin limits file sizes (some of its formats): the type's size "
-        "allowance applies",
+        default=False, description="The plugin declares file sizes for some of its formats"
+    )
+    sizes: dict[str, list[float | None]] = Field(
+        default={},
+        description="What the plugin declares: a format's [smallest, largest] size of one "
+        "item, MB (largest null: no limit); Download rules may set the type's own",
     )
 
 
@@ -198,7 +201,8 @@ async def media_kinds(request: Request) -> list[MediaKindOut]:
         out.append(MediaKindOut(id=kid, name=d.label, plural=d.plural, levels=list(d.levels),
                            plugin=got.ctx.plugin_id,
                            qualities=list(mk.qualities.names),
-                           sized=bool(getattr(mk.qualities, "sizes", None))))  # fmt: skip
+                           sized=bool(declared := getattr(mk.qualities, "sizes", {})),
+                           sizes={q: list(v) for q, v in declared.items()}))  # fmt: skip
     return out
 
 

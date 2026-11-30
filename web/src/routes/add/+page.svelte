@@ -4,7 +4,7 @@
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
-	import { CORE_KINDS, defaultProfileId, kindOf, type CoreKind } from '#lib/kinds.ts';
+	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
 	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
@@ -228,7 +228,7 @@
 		const { profileMedia: media } = info;
 		const key = kind;
 		get<S['ProfileOut'][]>('/quality-profiles', { media }).then((p) => {
-			profiles = p; // best first
+			profiles = ownProfiles(key, p); // best first; the type's own
 			profile = defaultProfileId(key, p, rules);
 		});
 	});

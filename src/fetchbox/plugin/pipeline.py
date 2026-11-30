@@ -42,6 +42,7 @@ class Pick:
     quality: str
     rank: int  # the kind's quality order: 0 is the best
     items: list[str]  # the wanted items it covers
+    off_ideal: float = 0  # how far its size per item is from the ideal (MB); 0: no ideal
 
 
 class PluginPipeline:
@@ -260,14 +261,18 @@ class PluginPipeline:
         names = list(kind.qualities.names)
         # Download rules: Never / Must include skip a release; Prefer ranks it
         rules = compile_rules(self.rules(), title.kind) if self.rules else None
-        sizes: dict[str, tuple[float, float | None]] = getattr(kind.qualities, "sizes", {})
+        # sizes per item, MB (smallest, ideal, largest): the type's own (Download rules),
+        # else what the plugin declares
+        declared: dict[str, tuple[float, float | None]] = getattr(kind.qualities, "sizes", {})
+        sizes: dict[str, tuple[float, float | None, float | None]] = {
+            q: (lo, None, hi) for q, (lo, hi) in declared.items()
+        }
+        if self.rules:
+            for q, v in self.rules().of(title.kind).sizes.items():
+                sizes[q] = (v.min, v.preferred, v.max)
         if getattr(title, "any_size", False):
             sizes = {}  # the title takes any size (its page)
-        own = getattr(title, "size_allowance", None)
-        if own is not None:
-            allowance = own
-        else:
-            allowance = self.rules().size_allowance(title.kind) if self.rules else 1.0
+        allowance = getattr(title, "size_allowance", None) or 1.0  # the title's own
         picks = []
         for c in found:
             if c.title.lower() in blocked or (c.info_hash and c.info_hash in blocked):
@@ -301,10 +306,12 @@ class PluginPipeline:
             if not covered:
                 continue
             bounds = sizes.get(quality) if quality is not None else None
+            off = 0.0
             if bounds is not None and c.size:
                 n = len(parsed.numbers) or len(dict.fromkeys(ids)) or 1
                 mb = c.size / 1_000_000 / n  # per item
-                lo, hi = bounds
+                lo, ideal, hi = bounds
+                off = abs(mb - ideal * allowance) if ideal is not None else 0.0
                 too: str | None = None
                 if mb < lo * allowance:
                     too = "size_too_small"
@@ -316,10 +323,10 @@ class PluginPipeline:
                         refused.append(Refused(c.title, c.size, c.seeders, quality, (too,),
                                                allowance_needed=need))  # fmt: skip
                     continue
-            picks.append(Pick(c, quality or "Unknown", rank, covered))
+            picks.append(Pick(c, quality or "Unknown", rank, covered, off))
         bonus = rules.bonus if rules else (lambda _t: 0)
         picks.sort(
-            key=lambda p: (p.rank, -bonus(p.candidate.title), -len(p.items),
+            key=lambda p: (p.rank, -bonus(p.candidate.title), -len(p.items), p.off_ideal,
                            -(p.candidate.seeders or 0))
         )  # fmt: skip
         return picks
