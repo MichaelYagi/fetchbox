@@ -125,6 +125,18 @@ class TitleOut(_Versioned):
         default=None,
         description="A plugin media kind's title: counts (see /plugins/titles/{id}/items)",
     )
+    size_allowance: float | None = Field(
+        default=None,
+        description="This title's file sizes: this many times the quality's (null: its "
+        "type's File sizes in Download rules)",
+    )
+    any_size: bool = Field(default=False, description="This title takes a file of any size")
+    refused: dict[str, Any] | None = Field(
+        default=None,
+        description="Found but not taken: the last search for something missing found "
+        "well-seeded releases and took none, for a reason a setting can change (what, "
+        "found, reasons by code, best, allowance_needed); null otherwise",
+    )
 
 
 def title_out(
@@ -168,6 +180,9 @@ def title_out(
         episodes=SeriesStats(**stats) if stats is not None else None,
         albums=AlbumStats(**album_stats) if album_stats is not None else None,
         items=ItemStats(**item_stats) if item_stats is not None else None,
+        size_allowance=t.size_allowance,
+        any_size=bool(t.any_size),
+        refused=t.refused,
     )
 
 
@@ -248,6 +263,12 @@ class TitleIn(BaseModel):
 
 class TitlePatch(BaseModel):
     profile_id: str | None = None
+    size_allowance: float | None = Field(
+        default=None, ge=0.1, le=10,
+        description="This title's file sizes: this many times the quality's; null: its "
+        "type's (Download rules)",
+    )  # fmt: skip
+    any_size: bool | None = Field(default=None, description="Take a file of any size")
     monitor_mode: str | None = Field(default=None, min_length=1, max_length=20)
     minimum_availability: Availability | None = None
 
@@ -363,9 +384,11 @@ async def update_title(
     p: CurrentPrincipal,
     if_match: IfMatch = None,
 ) -> TitleOut:
-    """Change the quality profile or monitor mode (movies: `all` or `none`)."""
+    """Change the quality profile, monitor mode (movies: `all` or `none`) or file sizes."""
     svc = _svc(request)
     changes: dict[str, Any] = body.model_dump(exclude_unset=True, exclude_none=True)
+    if "size_allowance" in body.model_fields_set:  # null clears it: its type's again
+        changes["size_allowance"] = body.size_allowance
     t = await svc.update_title(title_id, changes, if_match=if_match, actor=p.actor())
     return await _one(svc, t, response)
 

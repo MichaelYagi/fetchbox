@@ -150,3 +150,38 @@ async def test_a_plugins_sizes_times_its_allowance(server: Running, c: httpx.Asy
         assert "Saga 2 huge.cbz" in await picked(found)  # 150 MB: under 100 x 2
     finally:
         await server.app.state.plugins.host.unload("sized")
+
+
+async def test_a_plugin_title_too_says_found_but_not_taken(
+    server: Running, c: httpx.AsyncClient
+) -> None:
+    """A plugin type's title: what its sizes turned down is counted, and the title's own
+    allowance or any size takes it."""
+    from fetchbox.modules.releases.refusals import summarize
+
+    await server.app.state.plugins.host.load(SizedPlugin)
+    try:
+        tid = (await c.post("/plugins/kinds/sized/titles", json={"ref": "saga"})).json()["id"]
+        pipeline = server.app.state.plugin_pipeline
+        kind = server.app.state.plugin_titles.kind("sized")[0]
+        rows = await pipeline._rows(tid)
+        huge = ReleaseCandidate(title="Saga 1 huge.cbz", size=250_000_000, seeders=90,
+                                info_hash="e" * 40)  # fmt: skip
+
+        async def run() -> tuple[list[str], list[Any]]:
+            title = await server.app.state.media.get_title(tid)
+            refused: list[Any] = []
+            picks = await pipeline.decide(title, kind, pipeline._details(title, rows), rows,
+                                          [huge], refused=refused)  # fmt: skip
+            return [p.candidate.title for p in picks], refused
+
+        picks, refused = await run()
+        assert picks == [] and [r.reasons for r in refused] == [("size_too_large",)]
+        s = summarize("Saga", refused, 0)
+        assert s and s["allowance_needed"] == 2.5  # 250 MB is 2.5 x 100 MB
+        await c.patch(f"/titles/{tid}", json={"size_allowance": 3})
+        assert (await run())[0] == ["Saga 1 huge.cbz"]
+        await c.patch(f"/titles/{tid}", json={"size_allowance": None, "any_size": True})
+        assert (await run())[0] == ["Saga 1 huge.cbz"]
+    finally:
+        await server.app.state.plugins.host.unload("sized")

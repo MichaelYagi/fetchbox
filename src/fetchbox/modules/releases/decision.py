@@ -177,6 +177,7 @@ class DecisionContext:
     # Download rules: sizes may be this many times the profile's (None: the type's default,
     # 1.5 for TV, 1 for the rest)
     size_allowance: float | None = None
+    check_size: bool = True  # False: a title set to take any size
 
 
 def _size_limit(
@@ -366,6 +367,7 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
     mb_per_min: float | None = None
     if candidate.size is not None and target.album_ms:
         mb_per_min = candidate.size / 1_000_000 / (target.album_ms / 60000)
+    if mb_per_min is not None and ctx.check_size:
         limit = _size_limit(profile, quality, target, ctx)
         if mb_per_min < limit.min:
             reject(
@@ -483,6 +485,7 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
     runtime = target.runtime_minutes
     if candidate.size is not None and runtime and coverage.episode_count:
         mb_per_min = candidate.size / 1_000_000 / (runtime * coverage.episode_count)
+    if mb_per_min is not None and ctx.check_size:
         limit = _size_limit(profile, ev.quality, target, ctx)
         if mb_per_min < limit.min:
             reject(
@@ -592,3 +595,20 @@ def decide_all(
     candidates: Iterable[Candidate], target: Target, ctx: DecisionContext
 ) -> list[Decision]:
     return rank(decide(c, target, ctx) for c in candidates)
+
+
+def allowance_needed(d: Decision, target: Target, ctx: DecisionContext) -> float | None:
+    """A release refused as too large: the size allowance that would take it (what the
+    title's allowance would need to be), or None."""
+    if not any(r.code == "size_too_large" for r in d.rejections) or d.candidate.size is None:
+        return None
+    if target.kind == "music":
+        minutes = (target.album_ms or 0) / 60000
+    else:
+        minutes = (target.runtime_minutes or 0) * max(1, len(d.episodes))
+    if minutes <= 0:
+        return None
+    base = ctx.profile.size_limit(d.quality)  # the quality's sizes, before any allowance
+    if not base.max:
+        return None
+    return d.candidate.size / 1_000_000 / minutes / base.max

@@ -63,6 +63,13 @@ class Title(IdMixin, VersionMixin, Base):
     meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict)
     added_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     refreshed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # File sizes for this title: this many times the quality's sizes (None: its type's
+    # setting in Download rules), or any size at all
+    size_allowance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    any_size: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # The last search for something missing found releases and took none: why (see
+    # releases.refusals); None once one is taken or nothing like that was found
+    refused: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         # Any kind name: which kinds exist is fetchbox.core.kinds (a plugin may add one)

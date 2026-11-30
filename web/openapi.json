@@ -10167,6 +10167,12 @@
       "title": "Alt Titles",
       "type": "array"
      },
+     "any_size": {
+      "default": false,
+      "description": "This title takes a file of any size",
+      "title": "Any Size",
+      "type": "boolean"
+     },
      "available_from": {
       "anyOf": [
        {
@@ -10347,6 +10353,19 @@
       ],
       "title": "Refreshed At"
      },
+     "refused": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Found but not taken: the last search for something missing found well-seeded releases and took none, for a reason a setting can change (what, found, reasons by code, best, allowance_needed); null otherwise",
+      "title": "Refused"
+     },
      "runtime": {
       "anyOf": [
        {
@@ -10357,6 +10376,18 @@
        }
       ],
       "title": "Runtime"
+     },
+     "size_allowance": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "This title's file sizes: this many times the quality's (null: its type's File sizes in Download rules)",
+      "title": "Size Allowance"
      },
      "sort_name": {
       "title": "Sort Name",
@@ -10479,6 +10510,18 @@
    },
    "TitlePatch": {
     "properties": {
+     "any_size": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Take a file of any size",
+      "title": "Any Size"
+     },
      "minimum_availability": {
       "anyOf": [
        {
@@ -10518,6 +10561,20 @@
        }
       ],
       "title": "Profile Id"
+     },
+     "size_allowance": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.1,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "This title's file sizes: this many times the quality's; null: its type's (Download rules)",
+      "title": "Size Allowance"
      }
     },
     "title": "TitlePatch",
@@ -23917,7 +23974,7 @@
     ]
    },
    "patch": {
-    "description": "Change the quality profile or monitor mode (movies: `all` or `none`).",
+    "description": "Change the quality profile, monitor mode (movies: `all` or `none`) or file sizes.",
     "operationId": "update_title_api_v1_titles__title_id__patch",
     "parameters": [
      {

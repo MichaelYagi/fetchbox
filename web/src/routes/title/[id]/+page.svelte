@@ -455,6 +455,51 @@
 		act('monitor', () => patch(`/wanted/${wanted!.id}`, { monitored: on }, wanted!.etag));
 	const setProfile = (pid: string) =>
 		act('profile', () => patch(`/titles/${id}`, { profile_id: pid }, title!.etag));
+
+	// File sizes for this title: its type's (Download rules), its own multiple, or any size
+	let typeAllowance = $state<number | null>(null);
+	$effect(() => {
+		const kind = title?.kind;
+		if (!kind) return;
+		get<{ config: { rules?: Record<string, unknown> & { kinds?: Record<string, { size_allowance?: number | null }> } } }>('/system/config')
+			.then((c) => {
+				const r = c.config.rules;
+				const own = (['movie', 'series', 'music'].includes(kind) ? (r?.[kind] as { size_allowance?: number | null } | undefined) : r?.kinds?.[kind])?.size_allowance;
+				typeAllowance = own ?? (kind === 'series' ? 1.5 : 1);
+			})
+			.catch(() => (typeAllowance = kind === 'series' ? 1.5 : 1));
+	});
+	const typeLabel = $derived(title?.kind === 'movie' ? 'Movies' : title?.kind === 'series' ? 'TV' : title?.kind === 'music' ? 'Music' : 'its type');
+	const sizeValue = $derived(title?.any_size ? 'any' : title?.size_allowance != null ? String(title.size_allowance) : '');
+	const sizeChoices = $derived(
+		[...new Set([1, 1.5, 2, 3, 5, ...(title?.refused?.allowance_needed ? [title.refused.allowance_needed as number] : [])])]
+			.filter((n) => n !== typeAllowance) // that's "As Movies" already
+			.concat(title?.size_allowance != null && !(([1, 1.5, 2, 3, 5] as number[]).includes(title.size_allowance)) ? [title.size_allowance] : [])
+			.concat(title?.size_allowance != null && title.size_allowance === typeAllowance ? [title.size_allowance] : [])
+			.filter((n, i, all) => all.indexOf(n) === i)
+			.sort((a, b) => a - b)
+	);
+	const sizeBody = (v: string) => (v === 'any' ? { any_size: true, size_allowance: null } : v === '' ? { any_size: false, size_allowance: null } : { any_size: false, size_allowance: Number(v) });
+	const setSizes = (v: string) => act('sizes', () => patch(`/titles/${id}`, sizeBody(v), title!.etag));
+	// from the found-but-not-taken note: allow it for this title, then search again
+	const allowAndSearch = (v: string) =>
+		act('sizes', async () => {
+			await patch(`/titles/${id}`, sizeBody(v), title!.etag);
+			if (pluginTitle) await post(`/plugins/titles/${id}/search`, {});
+			else await post(`/titles/${id}/search`);
+		}, 'Saved for this title; searching again.');
+	const stillMissing = $derived(
+		!!title &&
+			(title.kind === 'movie'
+				? wanted?.state === 'missing'
+				: title.kind === 'series'
+					? !!title.episodes?.missing
+					: title.kind === 'music'
+						? !!title.albums?.missing
+						: pluginItems.some((i) => i.state === 'missing'))
+	);
+	const REASONS: Record<string, string> = { size_too_large: 'too large', size_too_small: 'too small', quality_not_allowed: 'not an allowed quality', rule: 'ruled out by Download rules' };
+	const gbOf = (b: number | null | undefined) => (b ? `${(b / 1024 ** 3).toFixed(1)} GB` : '');
 	const unlock = () =>
 		act('unlock', () => post(`/wanted/${wanted!.id}/unlock`), 'Unlocked: Fetchbox may grab an upgrade.');
 	// A bad copy, gone: to the library folder's recycle folder (emptied after the days in
@@ -572,6 +617,40 @@
 		return [d.release_title, d.quality, d.reason, d.path].filter(Boolean).join(' · ');
 	}
 </script>
+
+{#snippet sizes()}
+	<label class="inline">
+		File sizes
+		<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy}>
+			<option value="">As {typeLabel}{typeAllowance != null ? ` (×${typeAllowance})` : ''}</option>
+			{#each sizeChoices as n (n)}<option value={String(n)}>×{n} for this title</option>{/each}
+			<option value="any">Any size</option>
+		</select>
+	</label>
+{/snippet}
+
+{#snippet refusedNote()}
+	{#if title?.refused && stillMissing}
+		{@const r = title.refused as { what: string; found: number; reasons: Record<string, number>; best: { title: string; size: number | null; seeders: number | null; reason: string }; allowance_needed: number | null }}
+		<div class="refused">
+			<p>
+				<strong>Found {r.what}, took none:</strong>
+				{#each Object.entries(r.reasons) as [code, n], i (code)}{i ? ' · ' : ''}{n} {REASONS[code] ?? code}{/each}.
+				Best: {[gbOf(r.best.size), r.best.seeders != null ? `${r.best.seeders} seeders` : ''].filter(Boolean).join(', ')}
+				<span class="muted">({r.best.title})</span>
+			</p>
+			<div class="row">
+				{#if r.reasons.size_too_large && r.allowance_needed}
+					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>Allow ×{r.allowance_needed} for this title</button>
+				{/if}
+				{#if r.reasons.size_too_large || r.reasons.size_too_small}
+					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>Any size for this title</button>
+				{/if}
+				{#if title.kind === 'movie'}<button class="small" onclick={() => (interactive(), reveal())} disabled={!!busy}>Choose a release</button>{/if}
+			</div>
+		</div>
+	{/if}
+{/snippet}
 
 {#snippet plex()}
 	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title="Open it in {watchAt?.server}">▶ Open in Plex</a>
@@ -691,11 +770,13 @@
 								{#each profiles.filter((x) => x.media === profileMedia(title?.kind ?? '')) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
 						</label>
+						{@render sizes()}
 						<label class="inline">
 							<input type="checkbox" checked={wanted.monitored} onchange={(e) => monitor(e.currentTarget.checked)} disabled={!!busy} />
 							Monitored
 						</label>
 					</div>
+					{@render refusedNote()}
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
 						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>Search now</button>{/if}
@@ -747,6 +828,7 @@
 								{#each profiles.filter((x) => x.media === 'music') as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
 						</label>
+						{@render sizes()}
 						<label class="inline">
 							Download
 							<select value={title.monitor_mode} onchange={(e) => setMode(e.currentTarget.value)} disabled={!!busy}>
@@ -754,6 +836,7 @@
 							</select>
 						</label>
 					</div>
+					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every wanted, released album still to get">Search all missing</button>{/if}
@@ -787,7 +870,9 @@
 								{#each MODES as [v, l] (v)}<option value={v} selected={v === title.monitor_mode}>{l}</option>{/each}
 							</select>
 						</label>
+						{@render sizes()}
 					</div>
+					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every season with aired episodes still to get">Search all missing</button>{/if}
@@ -820,6 +905,8 @@
 							<button class="small" onclick={savePq} disabled={!!busy}>Save</button>
 						</div>
 					{/if}
+					<div class="row small">{@render sizes()}</div>
+					{@render refusedNote()}
 					<div class="row actions">
 						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every wanted, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
 						<details class="more" bind:open={menuOpen}>
@@ -1335,6 +1422,16 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		box-shadow: var(--shadow, 0 6px 20px rgb(0 0 0 / 0.3));
+	}
+	.refused {
+		margin: 0.6rem 0;
+		padding: 0.6rem 0.8rem;
+		border-radius: var(--radius);
+		background: var(--warn-bg, var(--surface-2));
+		overflow-wrap: anywhere;
+	}
+	.refused p {
+		margin: 0 0 0.5rem;
 	}
 	.menu:global(.flip) {
 		left: auto;
