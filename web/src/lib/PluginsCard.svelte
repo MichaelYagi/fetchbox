@@ -96,6 +96,13 @@
 		await act(p.id, () => patch(`/plugins/${p.id}`, { enabled: !p.enabled }));
 	}
 
+	// a newer version in Fetchbox's latest release: replaces this one, settings kept, on or
+	// off as it was
+	async function update(p: P) {
+		if (!p.update) return;
+		await act(p.id, () => post(`/plugins/${p.id}/update`));
+	}
+
 	async function remove(p: P) {
 		const ok = await ask(`Remove ${p.name}? Its settings and what it stored are deleted too. Files it filed stay where they are.`, 'Remove', true);
 		if (ok) await act(p.id, () => del(`/plugins/${p.id}`));
@@ -152,8 +159,10 @@
 						<strong>{p.name}</strong>
 						{#if p.version}<span class="muted small">{p.version}</span>{/if}
 						<span class="pill {tone} small">{label}</span>
+						{#if p.update}<span class="pill warn small">{p.update.version} available</span>{/if}
 					</div>
 					<div class="row">
+						{#if p.update}<button class="small primary" onclick={() => update(p)} disabled={!!busy} title="Install {p.update.version} from Fetchbox's latest release: settings kept">{busy === p.id ? 'Updating…' : `Update to ${p.update.version}`}</button>{/if}
 						<button class="small" onclick={() => toggle(p)} disabled={!!busy || !p.api_supported}>{p.enabled ? 'Turn off' : 'Turn on'}</button>
 						<button class="small danger" onclick={() => remove(p)} disabled={!!busy}>Remove</button>
 					</div>
@@ -198,6 +207,8 @@
 		margin: 0;
 	}
 	.pill {
+		display: inline-block;
+		white-space: nowrap; /* a tag stays on one line */
 		margin-left: 0.4rem;
 		padding: 0.1rem 0.5rem;
 		border-radius: 999px;

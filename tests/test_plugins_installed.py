@@ -446,3 +446,43 @@ async def test_an_upgrade_leaves_one_version_installed(settings: Settings) -> No
         lib = settings.data_dir / "plugins" / "lib"
         assert sorted(p.name for p in lib.glob("*.dist-info")) == [f"{MODULE}-0.2.0.dist-info"]
         assert mgr.records["greeter"].version == "0.2.0"
+
+
+async def test_a_newer_version_in_the_latest_release(settings: Settings) -> None:
+    """Fetchbox's latest release carries a newer wheel of an installed plugin: the plugin
+    says so, and Update installs it, on as it was."""
+    from fetchbox.modules.system.updates import UpdateInfo
+
+    async with running(settings) as server, server.client() as c:
+        mgr = server.app.state.plugins
+        await mgr.install_wheel(wheel(), WHL)
+        assert (await c.patch("/plugins/greeter", json={"enabled": True})).status_code == 200
+        newer_whl = f"{MODULE}-0.2.0-py3-none-any.whl"
+        files = [{"name": newer_whl, "url": f"https://files.example/{newer_whl}", "size": 1},
+                 {"name": "fetchbox-0.10.99.tar.gz", "url": "https://files.example/x"}]  # fmt: skip
+        info = UpdateInfo("0.10.0", "v0.10.99", True, None, None, checked=True, downloads=files)
+
+        async def check(**_kw: Any) -> UpdateInfo:
+            return info
+
+        server.app.state.updates.check = check
+        p = (await c.get("/plugins/greeter")).json()
+        assert p["version"] == "0.1.0"
+        assert p["update"] == {"version": "0.2.0", "url": f"https://files.example/{newer_whl}"}
+        listed = next(x for x in (await c.get("/plugins")).json() if x["id"] == "greeter")
+        assert listed["update"]["version"] == "0.2.0"
+
+        transport, _seen = _fake_web(wheel(version="0.2.0"))
+        real = mgr.install_url
+
+        async def fetch(url: str, **_kw: Any) -> str:
+            return await real(url, transport=transport)
+
+        mgr.install_url = fetch
+        r = await c.post("/plugins/greeter/update")
+        assert r.status_code == 200, r.text
+        after = r.json()
+        assert after["version"] == "0.2.0" and after["enabled"] and after["update"] is None
+        assert (await c.post("/plugins/greeter/update")).status_code == 409  # up to date
+        info.downloads = []  # the check off, or GitHub unreachable: no update offered
+        assert (await c.get("/plugins/greeter")).json()["update"] is None

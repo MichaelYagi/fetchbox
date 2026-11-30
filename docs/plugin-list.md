@@ -6,6 +6,11 @@ or one more service. Install one in **Settings > Plugins**: paste its address an
 it on. Plugins run with Fetchbox's full access, so install only ones you trust. To write
 your own, see [Writing Fetchbox plugins](plugins.md).
 
+**Updates:** when Fetchbox's latest release carries a newer version of one you have,
+Settings > Plugins says so on its card (*0.3.0 available*) with an **Update** button: it
+replaces the old one, keeps its settings and stays on or off as it was. (This uses
+Fetchbox's own update check: with that off, update by installing the new address.)
+
 The addresses below always point to Fetchbox's latest release, which carries the newest
 version of these two. (Or, on the [releases page](https://github.com/MichaelYagi/fetchbox/releases),
 under *Assets*, copy the `fetchbox_subtitles-…whl` or `fetchbox_comics-…whl` link.)
