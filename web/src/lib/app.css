@@ -303,6 +303,16 @@ label:has(> input[type='radio']) {
 	background: var(--info-bg);
 	color: var(--accent);
 }
+/* phones: a button's or badge's words wrap when they must, rather than pushing the page
+   wider than the screen (a long name, a long label) */
+@media (max-width: 640px) {
+	button,
+	.button,
+	.badge {
+		white-space: normal;
+		max-width: 100%;
+	}
+}
 /* a path or address in a message or in code text wraps on a phone, rather than widening
    the page */
 code,

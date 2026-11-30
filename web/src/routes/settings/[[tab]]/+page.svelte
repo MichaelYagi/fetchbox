@@ -1113,6 +1113,34 @@
 			font-size: 0.85rem;
 		}
 	}
+	/* small phones: a check's badge and name on one line, its message below */
+	@media (max-width: 480px) {
+		.health tr {
+			display: grid;
+			grid-template-columns: auto 1fr auto;
+			column-gap: 0.6rem;
+			align-items: baseline;
+			padding: 0.5rem 0;
+			border-bottom: 1px solid var(--border);
+		}
+		.health tr:last-child {
+			border-bottom: none;
+		}
+		.health td {
+			padding: 0;
+			border: none;
+			width: auto;
+		}
+		.health td:nth-child(3) {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			padding-top: 0.2rem;
+		}
+		.health td:nth-child(4) {
+			grid-column: 3;
+			grid-row: 1;
+		}
+	}
 	/* phones: the check's name may wrap, so its message keeps room */
 	@media (max-width: 640px) {
 		.health td.w:nth-child(2) {
