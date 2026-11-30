@@ -1425,6 +1425,131 @@
     "title": "CheckResult",
     "type": "object"
    },
+   "ChoiceOut": {
+    "properties": {
+     "cells": {
+      "additionalProperties": true,
+      "title": "Cells",
+      "type": "object"
+     },
+     "group": {
+      "default": "",
+      "title": "Group",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "mark": {
+      "default": "",
+      "description": "Shown beside it (Downloaded)",
+      "title": "Mark",
+      "type": "string"
+     },
+     "tags": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "cells"
+    ],
+    "title": "ChoiceOut",
+    "type": "object"
+   },
+   "ChoicesOut": {
+    "properties": {
+     "columns": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Columns",
+      "type": "array"
+     },
+     "confirm": {
+      "default": "Download",
+      "title": "Confirm",
+      "type": "string"
+     },
+     "empty": {
+      "default": "Nothing found",
+      "title": "Empty",
+      "type": "string"
+     },
+     "filters": {
+      "default": [],
+      "description": "Tags offered as filters",
+      "items": {
+       "type": "string"
+      },
+      "title": "Filters",
+      "type": "array"
+     },
+     "groups": {
+      "default": [],
+      "description": "The rows' groups, a filter of their own",
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "intro": {
+      "default": "",
+      "title": "Intro",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ChoiceOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "note": {
+      "default": "",
+      "description": "A count or summary (2 downloaded)",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "columns",
+     "items"
+    ],
+    "title": "ChoicesOut",
+    "type": "object"
+   },
+   "ChooseIn": {
+    "properties": {
+     "ids": {
+      "default": [],
+      "description": "The rows ticked",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Ids",
+      "type": "array"
+     },
+     "item": {
+      "description": "The title, group or item it's for",
+      "title": "Item",
+      "type": "string"
+     }
+    },
+    "required": [
+     "item"
+    ],
+    "title": "ChooseIn",
+    "type": "object"
+   },
    "ClientIn": {
     "properties": {
      "enabled": {
@@ -7040,6 +7165,15 @@
      "approved": {
       "title": "Approved",
       "type": "boolean"
+     },
+     "choosers": {
+      "default": [],
+      "description": "Buttons that open a list to choose from (its dialog)",
+      "items": {
+       "$ref": "#/components/schemas/ActionOut"
+      },
+      "title": "Choosers",
+      "type": "array"
      },
      "contributes": {
       "items": {
@@ -22039,6 +22173,222 @@
      }
     ],
     "summary": "Run Action",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/{plugin_id}/choosers/{addon}/{method}": {
+   "get": {
+    "description": "A chooser's list for an item: what its dialog shows.",
+    "operationId": "chooser_choices_api_v1_plugins__plugin_id__choosers__addon___method__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plugin_id",
+      "required": true,
+      "schema": {
+       "title": "Plugin Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "addon",
+      "required": true,
+      "schema": {
+       "title": "Addon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "method",
+      "required": true,
+      "schema": {
+       "title": "Method",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "item",
+      "required": true,
+      "schema": {
+       "title": "Item",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChoicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Bad Gateway"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Chooser Choices",
+    "tags": [
+     "plugins"
+    ]
+   },
+   "post": {
+    "description": "The ticked rows to the plugin, as a job (wait for it as for an action).",
+    "operationId": "chooser_choose_api_v1_plugins__plugin_id__choosers__addon___method__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plugin_id",
+      "required": true,
+      "schema": {
+       "title": "Plugin Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "addon",
+      "required": true,
+      "schema": {
+       "title": "Addon",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "method",
+      "required": true,
+      "schema": {
+       "title": "Method",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChooseIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PluginJobOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Chooser Choose",
     "tags": [
      "plugins"
     ]

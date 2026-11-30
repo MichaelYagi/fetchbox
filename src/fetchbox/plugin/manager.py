@@ -645,6 +645,19 @@ class PluginManager:
                          "kinds": sorted(kinds) if kinds else None,
                          "needs_file": getattr(spec, "needs_file", False)}
                     )  # fmt: skip
+        choosers = []
+        if loaded:
+            for (addon, method), _job in getattr(loaded, "choosers", {}).items():
+                cspec = getattr(
+                    getattr(type(loaded.addons[addon]), method), "__fetchbox_chooser__", None
+                )
+                if cspec:
+                    kinds = loaded.addons[addon].applies_to
+                    choosers.append(
+                        {"addon": addon, "method": method, "label": cspec.label,
+                         "on": cspec.level, "kinds": sorted(kinds) if kinds else None,
+                         "needs_file": cspec.needs_file}
+                    )  # fmt: skip
         return {
             "id": pid,
             "name": getattr(cls, "name", pid),
@@ -682,6 +695,7 @@ class PluginManager:
             "error": (rec.error if rec else None) or (f.error if f else "not installed any more"),
             "settings": parts,
             "actions": actions,
+            "choosers": choosers,
         }
 
     def all(self) -> list[dict[str, Any]]:

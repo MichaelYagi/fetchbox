@@ -6,6 +6,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import ThemePicker from '#lib/ThemePicker.svelte';
 	import Dialogs from '#lib/Dialogs.svelte';
+	import Chooser from '#lib/Chooser.svelte';
 
 	let { children } = $props();
 
@@ -197,6 +198,7 @@
 	<main><p class="muted">Signing in…</p></main>
 {/if}
 <Dialogs />
+<Chooser />
 
 <style>
 	header {

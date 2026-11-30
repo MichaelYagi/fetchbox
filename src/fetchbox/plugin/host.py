@@ -43,6 +43,7 @@ from fetchbox_plugin.manifest import SUPPORTED_APIS
 log = structlog.get_logger(__name__)
 
 JOB_TIME_LIMIT = 600.0  # seconds: a plugin's job that runs longer is stopped (and retried)
+CHOICES_SECONDS = 45  # a chooser's list (it may search a service)
 PAUSE_AFTER = 5  # failed jobs within PAUSE_WINDOW pause a plugin for PAUSE_FOR
 PAUSE_WINDOW = 3600.0
 PAUSE_FOR = 3600
@@ -76,6 +77,8 @@ class Loaded:
     job_types: list[str] = field(default_factory=list)
     schedules: list[str] = field(default_factory=list)
     actions: dict[tuple[str, str], str] = field(default_factory=dict)  # (addon, method) -> job
+    # (addon, chooser method) -> the job that runs its apply method with the ticked ids
+    choosers: dict[tuple[str, str], str] = field(default_factory=dict)
     bus_handler: Any = None
     failures: list[float] = field(default_factory=list)  # when its recent jobs failed
     paused_until: float | None = None  # failing too often: its jobs wait until then
@@ -155,6 +158,25 @@ class PluginHost:
         job = await self.services.jobs.enqueue(job_type, {"item": item})
         return job.id if job else None
 
+    async def choices(self, plugin_id: str, addon: str, method: str, item: Any) -> Any:
+        """A chooser's list for an item (asked when its dialog opens; not a job)."""
+        got = self.loaded.get(plugin_id)
+        if got is None or (addon, method) not in got.choosers:
+            raise LookupError(f"{plugin_id}: no chooser {addon}.{method}")
+        async with asyncio.timeout(CHOICES_SECONDS):
+            return await getattr(got.addons[addon], method)(got.ctx, item)
+
+    async def choose(
+        self, plugin_id: str, addon: str, method: str, item: Any, ids: list[str]
+    ) -> str | None:
+        """The ticked rows to the chooser's apply method, as a job; the job's id."""
+        got = self.loaded.get(plugin_id)
+        job_type = got.choosers.get((addon, method)) if got else None
+        if job_type is None:
+            raise LookupError(f"{plugin_id}: no chooser {addon}.{method}")
+        job = await self.services.jobs.enqueue(job_type, {"item": item, "ids": ids})
+        return job.id if job else None
+
     def _check(self, plugin: type[Plugin]) -> str:
         if not (isinstance(plugin, type) and issubclass(plugin, Plugin)):
             raise PluginLoadError(f"{plugin!r} isn't a Plugin class")
@@ -221,6 +243,12 @@ class PluginHost:
             how = "library" if spec.level == "library" else "action"  # no item: fn(ctx)
             job = self._job(got, f"plugin.{pid}.{part.id}.{name}", addon, name, how)
             got.actions[(part.id, name)] = job
+        for name, spec in found.get("chooser", []):
+            if not callable(getattr(addon, spec.apply, None)):
+                raise PluginLoadError(f"{pid}: chooser {name}: no method {spec.apply!r}")
+            job = self._job(got, f"plugin.{pid}.{part.id}.{spec.apply}", addon, spec.apply,
+                            "choose", label=spec.label)  # fmt: skip
+            got.choosers[(part.id, name)] = job
 
     def _add_provider(self, got: Loaded, part: type) -> None:
         """An indexer, notifier or download client: offered in Settings like the built-in
@@ -246,7 +274,9 @@ class PluginHost:
                 f"{pid}: its settings aren't complete or valid ({wrong})"
             ) from None
 
-    def _job(self, got: Loaded, job_type: str, addon: Addon, method: str, how: str) -> str:
+    def _job(
+        self, got: Loaded, job_type: str, addon: Addon, method: str, how: str, *, label: str = ""
+    ) -> str:
         if len(job_type) > MAX_JOB_TYPE:
             raise PluginLoadError(f"{job_type}: over {MAX_JOB_TYPE} characters; use shorter ids")
         fn = getattr(addon, method)
@@ -265,6 +295,10 @@ class PluginHost:
                         out = await fn(ctx, event)
                     elif how == "action":
                         out = await fn(ctx, job.payload.get("item"))
+                    elif how == "choose":  # a chooser's ticked rows
+                        out = await fn(
+                            ctx, job.payload.get("item"), list(job.payload.get("ids") or [])
+                        )
                     else:
                         out = await fn(ctx)
             except (asyncio.CancelledError, PermanentJobError):
@@ -274,15 +308,17 @@ class PluginHost:
                 raise
             got.failures.clear()
             result = out if isinstance(out, dict) else {}
-            if how in ("action", "library"):  # someone pressed it: say how it went
-                await self._said(got, fn, job.payload.get("item"), result)
+            if how in ("action", "library", "choose"):  # someone pressed it: say how it went
+                await self._said(got, fn, job.payload.get("item"), result, label=label)
             return result
 
         self.services.jobs.register(job_type, run, queue="io")
         got.job_types.append(job_type)
         return job_type
 
-    async def _said(self, got: Loaded, fn: Any, item: Any, result: dict[str, Any]) -> None:
+    async def _said(
+        self, got: Loaded, fn: Any, item: Any, result: dict[str, Any], *, label: str = ""
+    ) -> None:
         """A plugin button's outcome in the activity log (finished jobs aren't logged): its
         message, or what it returned; linked to the title it was pressed on, if any."""
         spec = getattr(fn, "__fetchbox_action__", None)
@@ -294,7 +330,7 @@ class PluginHost:
             title_id = item.partition(":")[0] if ":" in item else item
             with contextlib.suppress(Exception):  # an item's id: its title's (else a title's)
                 title_id = (await self.services.media.get_wanted(title_id)).title_id
-        label = spec.label if spec else fn.__name__
+        label = spec.label if spec else (label or fn.__name__)
         if title_id:  # in the title's history too
             from fetchbox.modules.media.models import HistoryEvent
 

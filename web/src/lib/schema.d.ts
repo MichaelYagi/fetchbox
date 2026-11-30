@@ -2211,6 +2211,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/{plugin_id}/choosers/{addon}/{method}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chooser Choices
+         * @description A chooser's list for an item: what its dialog shows.
+         */
+        get: operations["chooser_choices_api_v1_plugins__plugin_id__choosers__addon___method__get"];
+        put?: never;
+        /**
+         * Chooser Choose
+         * @description The ticked rows to the plugin, as a job (wait for it as for an action).
+         */
+        post: operations["chooser_choose_api_v1_plugins__plugin_id__choosers__addon___method__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/{plugin_id}/settings/{part}": {
         parameters: {
             query?: never;
@@ -3789,6 +3813,85 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "warning" | "error";
+        };
+        /** ChoiceOut */
+        ChoiceOut: {
+            /** Cells */
+            cells: {
+                [key: string]: unknown;
+            };
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Id */
+            id: string;
+            /**
+             * Mark
+             * @description Shown beside it (Downloaded)
+             * @default
+             */
+            mark: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+        };
+        /** ChoicesOut */
+        ChoicesOut: {
+            /** Columns */
+            columns: string[];
+            /**
+             * Confirm
+             * @default Download
+             */
+            confirm: string;
+            /**
+             * Empty
+             * @default Nothing found
+             */
+            empty: string;
+            /**
+             * Filters
+             * @description Tags offered as filters
+             * @default []
+             */
+            filters: string[];
+            /**
+             * Groups
+             * @description The rows' groups, a filter of their own
+             * @default []
+             */
+            groups: string[];
+            /**
+             * Intro
+             * @default
+             */
+            intro: string;
+            /** Items */
+            items: components["schemas"]["ChoiceOut"][];
+            /**
+             * Note
+             * @description A count or summary (2 downloaded)
+             * @default
+             */
+            note: string;
+        };
+        /** ChooseIn */
+        ChooseIn: {
+            /**
+             * Ids
+             * @description The rows ticked
+             * @default []
+             */
+            ids: string[];
+            /**
+             * Item
+             * @description The title, group or item it's for
+             */
+            item: string;
         };
         /** ClientIn */
         ClientIn: {
@@ -6065,6 +6168,12 @@ export interface components {
             api_supported: boolean;
             /** Approved */
             approved: boolean;
+            /**
+             * Choosers
+             * @description Buttons that open a list to choose from (its dialog)
+             * @default []
+             */
+            choosers: components["schemas"]["ActionOut"][];
             /** Contributes */
             contributes: components["schemas"]["ContributionOut"][];
             /** Description */
@@ -14086,6 +14195,128 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginJobOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chooser_choices_api_v1_plugins__plugin_id__choosers__addon___method__get: {
+        parameters: {
+            query: {
+                item: string;
+            };
+            header?: never;
+            path: {
+                plugin_id: string;
+                addon: string;
+                method: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoicesOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    chooser_choose_api_v1_plugins__plugin_id__choosers__addon___method__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+                addon: string;
+                method: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseIn"];
             };
         };
         responses: {

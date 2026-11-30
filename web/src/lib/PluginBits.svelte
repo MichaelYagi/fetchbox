@@ -1,13 +1,16 @@
 <script lang="ts" module>
 	import { get, post, type S } from './api.ts';
+	import { openChooser } from './chooser.svelte.ts';
 
 	// The running plugins' actions, fetched once per page load and shared by every place
 	// on the title page that shows them (none when no plugin is running).
-	export type Act = S['ActionOut'] & { plugin: string; pluginName: string };
+	export type Act = S['ActionOut'] & { plugin: string; pluginName: string; chooser?: boolean };
 	let cache: Promise<Act[]> | null = null;
 	// Run a plugin's button and wait for its job: what it said (its message, or what it
 	// returned), for showing where it was pressed. Also in Activity.
 	export async function runAction(a: Act, item: string | null): Promise<string> {
+		// a chooser: its list in a dialog; what was done once it's closed
+		if (a.chooser) return new Promise((done) => openChooser({ ...a, item: item ?? '', done }));
 		const r = await post<S['PluginJobOut']>(`/plugins/${a.plugin}/actions/${a.addon}/${a.method}`, { item });
 		if (!r.job_id) return `${a.label}: already running`;
 		for (let i = 0; i < 400; i++) {
@@ -26,7 +29,14 @@
 
 	export function pluginActions(): Promise<Act[]> {
 		cache ??= get<S['PluginOut'][]>('/plugins')
-			.then((ps) => ps.filter((p) => p.running).flatMap((p) => p.actions.map((a) => ({ ...a, plugin: p.id, pluginName: p.name }))))
+			.then((ps) =>
+				ps
+					.filter((p) => p.running)
+					.flatMap((p) => [
+						...p.actions.map((a) => ({ ...a, plugin: p.id, pluginName: p.name })),
+						...(p.choosers ?? []).map((a) => ({ ...a, plugin: p.id, pluginName: p.name, chooser: true }))
+					])
+			)
 			.catch(() => []);
 		return cache;
 	}
@@ -69,12 +79,18 @@
 		for (const p of panels) card(p.plugin, p.title).panels.push(p);
 		for (const a of actions) {
 			const c = card(a.plugin, a.pluginName);
-			const whole = actions.some((x) => x.plugin === a.plugin && x.on === 'title');
-			if (a.on === 'item' && whole) continue;
+			const whole = actions.some((x) => x.plugin === a.plugin && x.on === 'title' && !x.chooser);
+			if (a.on === 'item' && whole && !a.chooser) continue; // (a chooser is offered anyway)
 			if (!c.acts.some((x) => x.label === a.label)) c.acts.push(a);
 		}
 		return [...out.values()];
 	});
+
+	// a plugin whose panels all say done: only its choosers (nothing else to do)
+	const shownActs = (c: Card) => {
+		const done = c.panels.length > 0 && c.panels.every((p) => p.done);
+		return c.acts.filter((a) => a.chooser || !done);
+	};
 
 	$effect(() => {
 		const t = titleId;
@@ -112,9 +128,9 @@
 				</div>
 				{#if p?.error}<p class="notice warn small">{p.error}</p>{/if}
 			{/each}
-			{#if c.acts.length && !(c.panels.length && c.panels.every((p) => p.done))}
+			{#if shownActs(c).length}
 				<div class="row">
-					{#each c.acts as a (`${a.addon}/${a.method}`)}
+					{#each shownActs(c) as a (`${a.addon}/${a.method}`)}
 						<button class="small" onclick={() => run(a)} disabled={!!busy || off(a)} title={off(a) ? NO_FILE : undefined}>{a.label}</button>
 					{/each}
 					{#if notes[c.plugin]}<span class="muted small">{notes[c.plugin]}</span>{/if}

@@ -60,6 +60,30 @@ class ActionOut(BaseModel):
     )
 
 
+class ChoiceOut(BaseModel):
+    id: str
+    cells: dict[str, Any]
+    tags: list[str] = []
+    group: str = ""
+    mark: str = Field("", description="Shown beside it (Downloaded)")
+
+
+class ChoicesOut(BaseModel):
+    columns: list[str]
+    items: list[ChoiceOut]
+    filters: list[str] = Field([], description="Tags offered as filters")
+    groups: list[str] = Field([], description="The rows' groups, a filter of their own")
+    intro: str = ""
+    note: str = Field("", description="A count or summary (2 downloaded)")
+    confirm: str = "Download"
+    empty: str = "Nothing found"
+
+
+class ChooseIn(BaseModel):
+    item: str = Field(description="The title, group or item it's for")
+    ids: list[str] = Field(default=[], max_length=200, description="The rows ticked")
+
+
 class PluginUpdateOut(BaseModel):
     version: str
     url: str = Field(description="Its wheel, in the latest release")
@@ -86,6 +110,9 @@ class PluginOut(BaseModel):
     error: str | None
     settings: list[SettingsOut]
     actions: list[ActionOut]
+    choosers: list[ActionOut] = Field(
+        [], description="Buttons that open a list to choose from (its dialog)"
+    )
     update: PluginUpdateOut | None = Field(
         None,
         description="A newer version in Fetchbox's latest release (the plugins Fetchbox "
@@ -510,6 +537,58 @@ async def run_action(
         raise ProblemError(
             409, "Conflict", f"{exc} (is the plugin running?)", slug="conflict"
         ) from None
+    return PluginJobOut(job_id=job)
+
+
+@router.get(
+    "/{plugin_id}/choosers/{addon}/{method}",
+    response_model=ChoicesOut,
+    dependencies=_read,
+    responses=pr(404, 409, 502),
+)
+async def chooser_choices(
+    plugin_id: str, addon: str, method: str, request: Request, item: str
+) -> ChoicesOut:
+    """A chooser's list for an item: what its dialog shows."""
+    m = _mgr(request)
+    _out(m, plugin_id)
+    try:
+        got = await m.host.choices(plugin_id, addon, method, item)
+    except LookupError as exc:
+        raise ProblemError(409, "Conflict", f"{exc} (is the plugin running?)",
+                           slug="conflict") from None  # fmt: skip
+    except TimeoutError:
+        raise ProblemError(502, "Bad Gateway", "the plugin didn't answer in time",
+                           slug="plugin-failed") from None  # fmt: skip
+    except Exception as exc:  # the plugin's failure (a service down): said in the dialog
+        raise ProblemError(502, "Bad Gateway", f"{type(exc).__name__}: {exc}",
+                           slug="plugin-failed") from None  # fmt: skip
+    items = [ChoiceOut(id=str(c.id), cells=dict(c.cells), tags=list(c.tags),
+                       group=c.group, mark=c.mark) for c in got.items][:500]  # fmt: skip
+    groups = list(dict.fromkeys(c.group for c in items if c.group))
+    return ChoicesOut(columns=list(got.columns), items=items, filters=list(got.filters),
+                      groups=groups, intro=got.intro, note=got.note, confirm=got.confirm,
+                      empty=got.empty)  # fmt: skip
+
+
+@router.post(
+    "/{plugin_id}/choosers/{addon}/{method}",
+    response_model=PluginJobOut,
+    status_code=202,
+    dependencies=_write,
+    responses=pr(404, 409),
+)
+async def chooser_choose(
+    plugin_id: str, addon: str, method: str, body: ChooseIn, request: Request
+) -> PluginJobOut:
+    """The ticked rows to the plugin, as a job (wait for it as for an action)."""
+    m = _mgr(request)
+    _out(m, plugin_id)
+    try:
+        job = await m.host.choose(plugin_id, addon, method, body.item, body.ids)
+    except LookupError as exc:
+        raise ProblemError(409, "Conflict", f"{exc} (is the plugin running?)",
+                           slug="conflict") from None  # fmt: skip
     return PluginJobOut(job_id=job)
 
 

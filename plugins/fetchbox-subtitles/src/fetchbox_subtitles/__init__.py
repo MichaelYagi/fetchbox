@@ -35,10 +35,26 @@ from fetchbox_plugin import (
     on,
     panel,
 )
+
+try:  # plugin API 1.2 (Fetchbox 0.10.31): Choose subtitles…; before it, not offered
+    from fetchbox_plugin import Choice, Choices, chooser
+except ImportError:  # pragma: no cover (an older Fetchbox)
+    Choice = Choices = None  # type: ignore[assignment,misc]
+
+    def chooser(*_a: Any, **_kw: Any) -> Any:  # type: ignore[no-redef]
+        return lambda fn: fn
+
+
 from fetchbox_subtitles.existing import beside, inside
 from fetchbox_subtitles.languages import LANGUAGES
 from fetchbox_subtitles.moviehash import moviehash
 from fetchbox_subtitles.opensubtitles import Found, OpenSubtitles, OpenSubtitlesError, QuotaReached
+
+
+def _lang_of(suffix: str) -> str:
+    """A subtitle file's language from its suffix: en.srt, en.2.srt -> en."""
+    return suffix.removesuffix(".srt").split(".")[0]
+
 
 MISSING = "missing"  # store: {file id: [languages not found yet]}
 PAUSED = "paused_until"  # store: when the daily downloads run out, until when
@@ -124,6 +140,102 @@ class Subtitles(Addon):
             message = "It has subtitles in all your languages"
         return {"subtitles": got, "message": message}
 
+    # ---- choosing them yourself -------------------------------------------------------------
+
+    @chooser("Choose subtitles…", on="item", needs_file=True, apply="download_chosen")
+    async def choose(self, ctx: Any, item: str) -> Choices:
+        """OpenSubtitles' subtitles for this movie or episode, in your languages: tick any
+        (one, several, none); those already downloaded are marked."""
+        f = await self._file_of(ctx, item)
+        columns = ["Release", "Language", "Downloads"]
+        filters = ["Timed to this file", "By people", "Hearing impaired"]
+        if f is None:
+            return Choices(
+                columns, [], filters, empty="No file yet: subtitles come once it's downloaded"
+            )
+        mine = await ctx.files.sidecars(f.id)
+        have = {str((s.meta or {}).get("file_id")) for s in mine if (s.meta or {}).get("file_id")}
+        query = await self._query(ctx, f)
+        if query is None:
+            return Choices(columns, [], filters,
+                           empty="Nothing to search by: it has no TMDB or IMDb id")  # fmt: skip
+        client = self._client(ctx)
+        rows: list[Choice] = []
+        for lang in self.settings.languages:
+            found = await client.search({**query, "languages": lang})
+            # timed to this file first, then by people, then the most downloaded
+            found.sort(key=lambda x: (not x.hash_match, x.machine_made, -x.downloads))
+            for x in found:
+                flags = (("Timed to this file", x.hash_match), ("By people", not x.machine_made),
+                         ("Hearing impaired", x.hearing_impaired))  # fmt: skip
+                tags = [t for t, yes in flags if yes]
+                rows.append(Choice(
+                    id=f"{lang}:{x.file_id}",
+                    cells={"Release": x.release or "(no name)",
+                           "Language": LANGUAGES.get(lang, lang), "Downloads": x.downloads},
+                    tags=tags, group=LANGUAGES.get(lang, lang),
+                    mark="Downloaded" if str(x.file_id) in have else "",
+                ))  # fmt: skip
+        n = len(have)
+        return Choices(
+            columns, rows, filters,
+            intro="In your languages. Tick any to download; subtitles already there are kept.",
+            note=f"{n} downloaded for this file" if n else "None downloaded for this file yet",
+            empty="OpenSubtitles has none in your languages yet",
+        )  # fmt: skip
+
+    async def download_chosen(self, ctx: Any, item: str, ids: list[str]) -> dict[str, Any]:
+        """The ticked subtitles, each its own file: the first of a language as
+        Movie.en.srt, more as Movie.en.2.srt, …; nothing already there is written over."""
+        f = await self._file_of(ctx, item)
+        if f is None or not ids:
+            return {"added": 0, "message": "Nothing chosen" if ids == [] else "No file yet"}
+        mine = await ctx.files.sidecars(f.id)
+        taken = {s.suffix for s in mine}
+        had = {str((s.meta or {}).get("file_id")) for s in mine}
+        client = self._client(ctx)
+        added = 0
+        for choice in ids:
+            lang, _, raw = choice.partition(":")
+            if not raw.isdigit() or raw in had or lang not in self.settings.languages:
+                continue
+            try:
+                data = await client.download(int(raw))
+            except QuotaReached as exc:
+                await ctx.store.set(PAUSED, exc.reset)
+                return {"added": added, "message": f"{added} downloaded; OpenSubtitles' "
+                        "downloads for today are used up"}  # fmt: skip
+            suffix = self._free_suffix(f, lang, taken)
+            await ctx.files.add_sidecar(f.id, suffix, data,
+                                        meta={"source": "OpenSubtitles", "file_id": int(raw),
+                                              "chosen": True})  # fmt: skip
+            taken.add(suffix)
+            had.add(raw)
+            added += 1
+        if added:  # what's still missing for this file (it may have been waiting)
+            have = await self._present(ctx, f)
+            await self._remember(ctx, f.id, [x for x in self.settings.languages if x not in have])
+        return {"added": added, "message": f"{added} subtitle file(s) downloaded" if added
+                else "Already downloaded"}  # fmt: skip
+
+    @staticmethod
+    def _free_suffix(f: FileInfo, lang: str, taken: set[str]) -> str:
+        """en.srt if it's free (not ours already, not someone else's file), else en.2.srt…"""
+        n = 1
+        while True:
+            suffix = f"{lang}.srt" if n == 1 else f"{lang}.{n}.srt"
+            on_disk = (f.path.parent / f"{f.path.stem}.{suffix}").exists()
+            if suffix not in taken and not on_disk:
+                return suffix
+            n += 1
+
+    async def _file_of(self, ctx: Any, item: str) -> FileInfo | None:
+        it = await ctx.library.item(item)
+        for f in await ctx.library.files(it.title_id):
+            if item in f.item_ids:
+                return f
+        return None
+
     @action("Find missing subtitles", on="title", needs_file=True)
     async def find_for_title(self, ctx: Any, title: str) -> dict[str, Any]:
         """Every file of a movie or show without subtitles in one of your languages."""
@@ -157,7 +269,7 @@ class Subtitles(Addon):
         langs = list(self.settings.languages)
         out: dict[str, str] = {}
         for s in await ctx.files.sidecars(f.id):
-            lang = s.suffix.removesuffix(".srt")
+            lang = _lang_of(s.suffix)
             if lang in langs:
                 out[lang] = "added"
         if len(out) < len(langs):

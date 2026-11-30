@@ -94,6 +94,47 @@ Plugins: ``async def m(self, ctx)`` (Fetchbox 0.10.4 or later). Runs as a job an
 its progress and result. ``needs_file=True``: disabled where there's no downloaded file
 yet (an item without one; a season or title without any), saying so (Fetchbox 0.10.4).
 
+### `chooser`
+
+```python
+chooser(label: str, *, apply: str, on: Level = item, needs_file: bool = False) -> Callable[[F], F]
+```
+
+A button that opens a list to choose from (API 1.2, Fetchbox 0.10.31): ``async def
+m(self, ctx, item) -> Choices``. Fetchbox shows the list in a dialog, with filters and
+a checkbox per row; the ones ticked go to the ``apply`` method, ``async def a(self,
+ctx, item, ids: list[str])``, run as a job (its message shown, as an action's).
+
+### `Choices`
+
+`class Choices`
+
+What a chooser offers: the columns, the rows, the filters to offer.
+
+```python
+columns: list[str]
+items: list[Choice] = field(default_factory=list)
+filters: list[str] = field(default_factory=list)  # tags offered as filters
+intro: str = ""  # a line above the list
+note: str = ""  # a count or summary ("2 downloaded")
+confirm: str = "Download"  # the button's label
+empty: str = "Nothing found"  # said when there are no rows
+```
+
+### `Choice`
+
+`class Choice`
+
+One row of a chooser's list.
+
+```python
+id: str  # given back to the apply method when ticked
+cells: dict[str, Any]  # column -> what it shows
+tags: list[str] = field(default_factory=list)  # filters it matches ("By people")
+group: str = ""  # its group, a filter of its own ("English")
+mark: str = ""  # shown beside it ("Downloaded")
+```
+
 ### `every`
 
 ```python
