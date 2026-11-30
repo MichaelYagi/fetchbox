@@ -293,6 +293,13 @@ size: int
 The kind's qualities, best first. Fetchbox's quality profiles for the kind are made
 from them, and an upgrade is a file of a better one.
 
+``sizes`` (optional): a quality's (smallest, largest) size of one item, in MB (None: no
+largest). A release outside it is passed over: a pack counts per item it holds. The
+user's size allowance for the kind (Download rules) multiplies both. Without it, any
+size is taken.
+
+    Qualities(["CBZ", "PDF"], sizes={"CBZ": (5, 300)})
+
 - **`rank(name: str) -> int`**: 0 for the best; ValueError for a quality that isn't the kind's.
 
 ### `Naming`

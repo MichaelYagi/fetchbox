@@ -22,10 +22,35 @@ class Quality:
     resolution: int | None
     min_mb_per_min: float
     max_mb_per_min: float | None
+    preferred_mb_per_min: float | None = None  # the ideal size: closest wins among equals
 
 
-def _q(name: str, res: int | None, lo: float, hi: float | None) -> Quality:
-    return Quality(name, res, lo, hi)
+def _q(
+    name: str, res: int | None, lo: float, hi: float | None, ideal: float | None = None
+) -> Quality:
+    return Quality(name, res, lo, hi, ideal)
+
+
+def _gb(
+    lo: float, ideal: float | None, hi: float | None
+) -> tuple[float, float | None, float | None]:
+    """Sizes as GB for a 2-hour movie (how the settings show them: 1 GB = 1024 MB) to MB
+    per minute."""
+
+    def per(gb: float) -> float:
+        return gb * 1024 / 120
+
+    return (
+        per(lo),
+        (per(ideal) if ideal is not None else None),
+        (per(hi) if hi is not None else None),
+    )
+
+
+def _v(name: str, res: int | None, lo: float, ideal: float | None, hi: float | None) -> Quality:
+    """A video quality, its sizes in GB for a 2-hour movie: smallest, ideal, largest."""
+    mn, pref, mx = _gb(lo, ideal, hi)
+    return Quality(name, res, mn, mx, pref)
 
 
 CATALOG: tuple[Quality, ...] = (
@@ -36,32 +61,32 @@ CATALOG: tuple[Quality, ...] = (
     _q("TELECINE", None, 0, 100),
     _q("REGIONAL", 480, 0, 100),
     _q("DVDSCR", 480, 0, 100),
-    _q("SDTV", 480, 2, 100),
-    _q("DVD", 480, 2, 100),
-    _q("Unknown-480p", 480, 2, 100),
-    _q("WEBRip-480p", 480, 2, 100),
-    _q("WEBDL-480p", 480, 2, 100),
-    _q("Bluray-480p", 480, 2, 100),
-    _q("Bluray-576p", 576, 3, 100),
-    _q("DVD-Remux", 480, 2, None),
-    _q("Unknown-720p", 720, 3, 137),
-    _q("HDTV-720p", 720, 3, 125),
-    _q("WEBRip-720p", 720, 3, 137),
-    _q("WEBDL-720p", 720, 3, 137),
-    _q("Bluray-720p", 720, 4, 137),
+    _v("SDTV", 480, 0.3, 0.7, 2),
+    _v("DVD", 480, 0.7, 1.5, 4.5),
+    _v("Unknown-480p", 480, 0.4, 1, 2.5),
+    _v("WEBRip-480p", 480, 0.4, 1, 2.5),
+    _v("WEBDL-480p", 480, 0.4, 1, 2.5),
+    _v("Bluray-480p", 480, 0.7, 1.5, 4.5),
+    _v("Bluray-576p", 576, 0.8, 2, 5),
+    _v("DVD-Remux", 480, 3, 6, 9),
+    _v("Unknown-720p", 720, 0.7, 2, 4),
+    _v("HDTV-720p", 720, 0.7, 1.5, 3),
+    _v("WEBRip-720p", 720, 0.7, 2, 4),
+    _v("WEBDL-720p", 720, 0.7, 2, 4),
+    _v("Bluray-720p", 720, 2, 4, 7),
     _q("Raw-HD", 1080, 4, None),
-    _q("Unknown-1080p", 1080, 4, 137),
-    _q("HDTV-1080p", 1080, 4, 137),
-    _q("WEBRip-1080p", 1080, 4, 137),
-    _q("WEBDL-1080p", 1080, 4, 137),
-    _q("Bluray-1080p", 1080, 4, 155),
-    _q("Remux-1080p", 1080, 17, 400),
-    _q("Unknown-2160p", 2160, 15, 400),
-    _q("HDTV-2160p", 2160, 15, 400),
-    _q("WEBRip-2160p", 2160, 15, 400),
-    _q("WEBDL-2160p", 2160, 15, 400),
-    _q("Bluray-2160p", 2160, 35, 400),
-    _q("Remux-2160p", 2160, 35, None),
+    _v("Unknown-1080p", 1080, 1, 4, 8),
+    _v("HDTV-1080p", 1080, 1, 3, 6),
+    _v("WEBRip-1080p", 1080, 1, 4, 8),
+    _v("WEBDL-1080p", 1080, 1, 4, 8),
+    _v("Bluray-1080p", 1080, 4, 8, 15),
+    _v("Remux-1080p", 1080, 15, 25, 40),
+    _v("Unknown-2160p", 2160, 10, 20, 50),
+    _v("HDTV-2160p", 2160, 10, 20, 50),
+    _v("WEBRip-2160p", 2160, 10, 20, 50),
+    _v("WEBDL-2160p", 2160, 10, 20, 50),
+    _v("Bluray-2160p", 2160, 15, 30, 60),
+    _v("Remux-2160p", 2160, 40, 60, 100),
     _q("BR-DISK", None, 20, None),
     # Music, worst first. Size bounds are MB per minute of the album's running time.
     _q("Unknown-Audio", None, 0, None),
@@ -111,7 +136,18 @@ class SizeLimit(BaseModel):
 
 def default_size(name: str) -> SizeLimit:
     q = BY_NAME[name]
-    return SizeLimit(min=q.min_mb_per_min, max=q.max_mb_per_min)
+    return SizeLimit(min=q.min_mb_per_min, preferred=q.preferred_mb_per_min, max=q.max_mb_per_min)
+
+
+def scaled(limit: SizeLimit, allowance: float) -> SizeLimit:
+    """A limit times a media type's size allowance (TV: 1.5 by default)."""
+    if allowance == 1:
+        return limit
+    return SizeLimit(
+        min=limit.min * allowance,
+        preferred=None if limit.preferred is None else limit.preferred * allowance,
+        max=None if limit.max is None else limit.max * allowance,
+    )
 
 
 def size_ok(limit: SizeLimit, size_bytes: int, runtime_minutes: int) -> bool:

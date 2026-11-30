@@ -129,14 +129,32 @@ class File:
 
 class Qualities:
     """The kind's qualities, best first. Fetchbox's quality profiles for the kind are made
-    from them, and an upgrade is a file of a better one."""
+    from them, and an upgrade is a file of a better one.
 
-    def __init__(self, names: list[str]) -> None:
+    ``sizes`` (optional): a quality's (smallest, largest) size of one item, in MB (None: no
+    largest). A release outside it is passed over: a pack counts per item it holds. The
+    user's size allowance for the kind (Download rules) multiplies both. Without it, any
+    size is taken.
+
+        Qualities(["CBZ", "PDF"], sizes={"CBZ": (5, 300)})
+    """
+
+    def __init__(
+        self, names: list[str], sizes: dict[str, tuple[float, float | None]] | None = None
+    ) -> None:
         if not names:
             raise KindDeclarationError("Qualities needs at least one quality")
         if len(set(names)) != len(names):
             raise KindDeclarationError("each quality is listed once")
         self.names = tuple(names)
+        self.sizes: dict[str, tuple[float, float | None]] = {}
+        for name, bounds in (sizes or {}).items():
+            if name not in self.names:
+                raise KindDeclarationError(f"sizes: {name!r} isn't one of the qualities")
+            lo, hi = bounds
+            if lo < 0 or (hi is not None and hi < lo):
+                raise KindDeclarationError(f"sizes: {name!r} needs 0 <= smallest <= largest")
+            self.sizes[name] = (float(lo), None if hi is None else float(hi))
 
     def rank(self, name: str) -> int:
         """0 for the best; ValueError for a quality that isn't the kind's."""

@@ -86,6 +86,7 @@ async def test_a_plugin_kind_title(
             "levels": ["series", "issue"],
             "plugin": "zines",
             "qualities": ["CBZ"],  # its formats, best first (Download rules' defaults)
+            "sized": False,  # it sets no file sizes: any size is taken
         }
     ]
     [hit] = (await c.get("/plugins/kinds/zines/search", params={"q": "saga"})).json()

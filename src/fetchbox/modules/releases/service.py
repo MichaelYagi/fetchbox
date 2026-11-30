@@ -258,6 +258,7 @@ class ReleasesService:
             protocols=await self.protocols() if self.protocols else DecisionContext.protocols,
             prefer_protocol=rules_cfg.prefer_protocol,
             bonus=rules.bonus if title.kind == "music" and rules.prefer else None,
+            size_allowance=rules_cfg.size_allowance(title.kind),
         )
         return Plan(title.id, target, query, ctx, by_key)
 

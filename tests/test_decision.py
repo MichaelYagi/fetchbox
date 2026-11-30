@@ -47,7 +47,7 @@ def ctx(**kw: Any) -> DecisionContext:
 DUNE = Target("movie", ("Dune", "Dune: Part One"), 2021, "en", runtime_minutes=155)
 
 
-def c(title: str, size: float | None = 4 * GB, seeders: int | None = 50, **kw: Any) -> Candidate:
+def c(title: str, size: float | None = 6 * GB, seeders: int | None = 50, **kw: Any) -> Candidate:
     return Candidate(title=title, size=int(size) if size else None, seeders=seeders, **kw)
 
 
@@ -177,7 +177,7 @@ def _ranked(cands: list[Candidate], target: Target = DUNE) -> list[str]:
 def test_rank_order() -> None:
     order = _ranked(
         [
-            c("Dune.2021.720p.HDTV.x264-A", seeders=900),
+            c("Dune.2021.720p.HDTV.x264-A", seeders=900, size=2 * GB),
             c("Dune.2021.1080p.BluRay.x264-REJ", seeders=0),  # rejected: no seeders
             c("Dune.2021.1080p.WEB-DL-B", seeders=50),
             c("Dune.2021.1080p.WEB-DL.Atmos-C", seeders=5),  # +5 score beats seeders

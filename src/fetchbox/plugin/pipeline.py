@@ -253,6 +253,8 @@ class PluginPipeline:
         names = list(kind.qualities.names)
         # Download rules: Never / Must include skip a release; Prefer ranks it
         rules = compile_rules(self.rules(), title.kind) if self.rules else None
+        sizes: dict[str, tuple[float, float | None]] = getattr(kind.qualities, "sizes", {})
+        allowance = self.rules().size_allowance(title.kind) if self.rules else 1.0
         picks = []
         for c in found:
             if c.title.lower() in blocked or (c.info_hash and c.info_hash in blocked):
@@ -285,6 +287,13 @@ class PluginPipeline:
             ]  # fmt: skip
             if not covered:
                 continue
+            bounds = sizes.get(quality) if quality is not None else None
+            if bounds is not None and c.size:
+                n = len(parsed.numbers) or len(dict.fromkeys(ids)) or 1
+                mb = c.size / 1_000_000 / n  # per item
+                lo, hi = bounds
+                if mb < lo * allowance or (hi is not None and mb > hi * allowance):
+                    continue  # the kind's sizes for this quality, times the allowance
             picks.append(Pick(c, quality or "Unknown", rank, covered))
         bonus = rules.bonus if rules else (lambda _t: 0)
         picks.sort(

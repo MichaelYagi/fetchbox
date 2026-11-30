@@ -21,6 +21,7 @@
 		search_on_add: boolean;
 		qualities?: string[];
 		cutoff?: string | null;
+		size_allowance?: number | null;
 	};
 	type Rules = { never: string[]; prefer_protocol: string; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
 	type Search = { min_seeders: number; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrade_every_hours: number };
@@ -50,7 +51,7 @@
 	// a plugin type's rules (made when first edited)
 	$effect(() => {
 		if (rules && pluginKind && !rules.kinds[pluginKind.id])
-			rules.kinds[pluginKind.id] = { default_profile_id: null, never: [], must: [], prefer: [], patterns: [], series_mode: 'all', minimum_availability: 'released', album_kinds: ['album'], search_on_add: true, qualities: [], cutoff: null };
+			rules.kinds[pluginKind.id] = { default_profile_id: null, never: [], must: [], prefer: [], patterns: [], series_mode: 'all', minimum_availability: 'released', album_kinds: ['album'], search_on_add: true, qualities: [], cutoff: null, size_allowance: null };
 	});
 	const pk = $derived(rules && pluginKind ? (rules.kinds[pluginKind.id] ?? null) : null);
 
@@ -158,7 +159,14 @@
 			if (!ladder.length) throw new Error('Choose at least one quality');
 			const cutoff = d.on.has(d.cutoff) ? d.cutoff : ladder[ladder.length - 1].name;
 			const sizes: Record<string, S['SizeLimit']> = {};
-			for (const t of ladder) for (const q of t.qualities) if (d.sizes[t.name]) sizes[q] = d.sizes[t.name];
+			// only the sizes changed from the defaults: the rest follow the defaults as they change
+			const same = (a: number | null | undefined, b: number | null | undefined) => gb(a ?? null) === gb(b ?? null); // as shown
+			for (const t of ladder)
+				for (const q of t.qualities) {
+					const s = d.sizes[t.name];
+					const def = qualities.find((x) => x.name === q)?.default_size;
+					if (s && !(def && same(s.min, def.min) && same(s.preferred, def.preferred) && same(s.max, def.max))) sizes[q] = s;
+				}
 			await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, upgrade_allowed: d.upgrades, sizes }, d.etag);
 			await load();
 			pick(d.id);
@@ -219,6 +227,14 @@
 {#if error}<p class="notice error">{error}</p>{/if}
 {#if message}<p class="notice">{message}</p>{/if}
 
+{#snippet allowance(r: KindRules, def: number, why: string)}
+	<label class="field allowance"
+		><span>File sizes: × </span>
+		<input type="number" inputmode="decimal" min="0.1" max="10" step="0.1" placeholder={String(def)} value={r.size_allowance ?? ''} onchange={(e) => { const v = parseFloat(e.currentTarget.value); r.size_allowance = Number.isFinite(v) && v > 0 ? v : null; }} /></label
+	>
+	<p class="muted small">{why} Empty: the default ({def}).</p>
+{/snippet}
+
 {#if rules && search && kr}
 	{@const kind = tab as Kind}
 	<!-- 1. quality -->
@@ -231,6 +247,7 @@
 			</select></label
 		>
 		{#if others(kind)}<p class="muted small">{others(kind)} {kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist'}{others(kind) === 1 ? ' uses' : 's use'} another quality (chosen on its page).</p>{/if}
+		{@render allowance(kr, kind === 'series' ? 1.5 : 1, kind === 'series' ? 'Episodes run bigger per minute than movies, so TV takes 1.5 × the sizes in the table below by default.' : kind === 'music' ? 'Albums may be this many times the sizes in the table below.' : 'Movies may be this many times the sizes in the table below.')}
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
 
 		{#if editing}
@@ -267,6 +284,7 @@
 					Sizes are for {per}{media === 'video' ? ', and scale with runtime (a 45-minute episode is about ⅜ of these)' : ''}.
 					<strong>Smallest:</strong> smaller files are refused. <strong>Ideal:</strong> between equally good releases, the one
 					closest to it wins (empty: no preference). <strong>Largest:</strong> bigger files are refused (empty: no limit).
+					{#if media === 'video'}TV takes {rules?.series.size_allowance ?? 1.5} × these (File sizes, on the TV tab).{/if}
 				</p>
 				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> Upgrade to a better copy when one turns up (up to “Stop upgrading here”)</label>
 				<button class="primary narrow" onclick={saveProfile} disabled={!!busy}>Save profile</button>
@@ -350,6 +368,9 @@
 			</select></label
 		>
 		<label class="check"><input type="checkbox" bind:checked={pk.search_on_add} /> Search for a new title straight away</label>
+		{#if pluginKind.sized}
+			{@render allowance(pk, 1, `Files may be this many times the sizes the ${pluginKind.name} plugin allows for each format.`)}
+		{/if}
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
 	</div>
 	<div class="card stack">
@@ -420,6 +441,9 @@
 	.editor {
 		border-top: 1px solid var(--border);
 		padding-top: 0.75rem;
+	}
+	.allowance input {
+		width: 6rem;
 	}
 	.tiers .gb {
 		width: 5.5rem;
