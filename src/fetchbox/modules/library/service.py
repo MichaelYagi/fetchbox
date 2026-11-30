@@ -75,6 +75,8 @@ from fetchbox.providers.storage import StorageError
 from fetchbox.providers.storage.local import inside, quick_hash
 
 log = structlog.get_logger(__name__)
+# a replaced file still open: tried again after these waits (seconds), about 7 in all
+DISCARD_RETRIES = (0.25, 0.5, 1.0, 2.0, 3.0)
 
 IMPORT_JOB = "library.import"
 DEFAULT_TEMPLATE = "Plex / Jellyfin"
@@ -689,8 +691,7 @@ class LibraryService:
                 # an upgrade at the same path (FLAC over FLAC): the old file is recycled,
                 # after stopping the torrent that seeds it (if one still does)
                 await self.downloads.release_files({str(dst)})
-                with contextlib.suppress(StorageError):
-                    await self.storage.local.delete(str(dst), recycle_dir=recycle)
+                await self._discard(str(dst), recycle)
             placed.append((t, rel, dst, await self._place(af.path, dst, dest, d, af.rel), af))
 
         if placed and naming.folder != "artist - album (year)":  # Artist/Album: the artist's
@@ -797,8 +798,7 @@ class LibraryService:
             )
             await s.commit()
         for full in doomed:
-            with contextlib.suppress(StorageError):
-                await self.storage.local.delete(full, recycle_dir=recycle)
+            await self._discard(full, recycle)
         assert first is not None
         await self._announce(
             title, dest, first, placed[0][1], quality, mode, replaced, file_ids=album_files
@@ -997,13 +997,35 @@ class LibraryService:
             await s.commit()
         for old_dest, old_rel, sc in doomed:
             recycle = str(Path(old_dest.path) / RECYCLE_DIR) if old_dest.recycle else None
-            with contextlib.suppress(StorageError):
-                await self.storage.local.delete(
-                    str(Path(old_dest.path) / old_rel), recycle_dir=recycle
-                )
+            await self._discard(str(Path(old_dest.path) / old_rel), recycle)
             if sc:
                 await self._drop_sidecar_files(old_dest, old_rel, sc)
         return mf, replaced, cutoff_met
+
+    async def _discard(self, full: str, recycle: str | None) -> bool:
+        """A file an upgrade replaced: to the recycle folder (or deleted). One still open
+        (Windows: a torrent letting go of it, a player) is tried again for a few seconds;
+        one that still can't go is reported, not left behind silently."""
+        last: StorageError | None = None
+        for wait in DISCARD_RETRIES:
+            try:
+                await self.storage.local.delete(full, recycle_dir=recycle)
+                return True
+            except StorageError as exc:
+                if exc.kind not in ("permission", "io"):
+                    last = exc
+                    break  # gone already, no space, …: no use waiting
+                last = exc
+                await asyncio.sleep(wait)
+        log.warning("library.replaced_file_kept", path=full, error=str(last))
+        await self.bus.emit(
+            "recycle.failed",
+            subject=Subject(type="path", id=full),
+            path=full,
+            name=Path(full).name,
+            error=last.message if last else "",
+        )
+        return False
 
     async def _announce(
         self,
