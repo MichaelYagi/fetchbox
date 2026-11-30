@@ -16,7 +16,6 @@ from fetchbox.core.concurrency import PreconditionFailed, check_if_match
 from fetchbox.core.db import Database
 from fetchbox.core.errors import FieldError, ProblemError
 from fetchbox.core.events import Actor, EventBus
-from fetchbox.core.kinds import default_size_allowance
 from fetchbox.core.secrets import MASK, SecretBox, is_encrypted, strip_key
 from fetchbox.modules.system.models import ConfigRow
 
@@ -112,6 +111,14 @@ class PatternRule(BaseModel):
         return v
 
 
+class ItemSize(BaseModel):
+    """A plugin format's size of one item, MB."""
+
+    min: float = Field(default=0, ge=0)
+    preferred: float | None = Field(default=None, ge=0)
+    max: float | None = Field(default=None, ge=0)
+
+
 class KindRules(BaseModel):
     """Download rules for one media type (Movies, TV, Music, or a plugin's)."""
 
@@ -147,8 +154,13 @@ class KindRules(BaseModel):
         default=None,
         ge=0.1,
         le=10,
-        description="File sizes may be this many times the quality's sizes (empty: 1.5 for "
-        "TV, whose episodes run bigger per minute than movies; 1 for the rest)",
+        description="Retired (kept for older callers; unused): each type's profiles have "
+        "its own sizes now, and a title its own File sizes",
+    )
+    sizes: dict[str, ItemSize] = Field(
+        default={},
+        description="Plugin types: a format's size of one item, MB (smallest, ideal, "
+        "largest); replaces what the plugin declares",
     )
 
     @field_validator("never", "must", "prefer")
@@ -183,11 +195,6 @@ class RulesConfig(BaseModel):
             rules: KindRules = getattr(self, kind)
             return rules
         return self.kinds.get(kind) or KindRules()
-
-    def size_allowance(self, kind: str) -> float:
-        """How many times the quality's sizes this kind's files may be."""
-        own = self.of(kind).size_allowance
-        return own if own is not None else default_size_allowance(kind)
 
 
 class WatchlistConfig(BaseModel):

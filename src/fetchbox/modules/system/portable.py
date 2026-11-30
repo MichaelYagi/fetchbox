@@ -47,11 +47,19 @@ from fetchbox.modules.system.models import ConfigRow
 FORMAT = "fetchbox-config"
 VERSION = 1
 
+def _key(table: str, row: Any, natural: str) -> Any:
+    """What matches an imported row to one here: its natural key (a profile: with its type)."""
+    if table == "quality_profile":
+        kind = row.get("kind") or ("music" if row.get("media") == "music" else "movie")
+        return (kind, row.get(natural))
+    return row.get(natural)
+
+
 # table -> (natural key, provider category for sealed settings, {column: referenced table})
 TABLES: dict[str, tuple[str, str | None, dict[str, str]]] = {
     "naming_template": ("name", None, {}),
     "custom_format": ("name", None, {}),
-    "quality_profile": ("name", None, {}),
+    "quality_profile": ("name", None, {}),  # with its type: each type has its own
     "indexer_definition": ("slug", None, {}),
     "indexer": ("name", "indexer", {"definition_id": "indexer_definition"}),
     "download_client": ("name", "download_client", {}),
@@ -187,20 +195,25 @@ class Portable:
             for name, (natural, category, refs) in TABLES.items():
                 t = _table(name)
                 current = {r["id"]: dict(r) for r in (await s.execute(select(t))).mappings()}
-                by_key = {r[natural]: r for r in current.values()}
+                by_key = {_key(name, r, natural): r for r in current.values()}
                 created, updated, same = [], [], []
                 for incoming in doc.get("tables", {}).get(name, []):
                     row = {k: v for k, v in incoming.items() if k in t.c and k not in RUNTIME}
                     for col, target in refs.items():
                         if row.get(col) is not None:
                             row[col] = id_map[target].get(row[col], row[col])
-                    local = current.get(row["id"]) or by_key.get(row[natural])
+                    if name == "quality_profile" and not row.get("kind"):
+                        # from before each type had its own: Movies' (Music's for music)
+                        row["kind"] = "music" if row.get("media") == "music" else "movie"
+                    local = current.get(row["id"]) or by_key.get(_key(name, row, natural))
                     local_id = local["id"] if local else row["id"]
                     id_map[name][row["id"]] = local_id
                     row["id"] = local_id
                     if "settings" in row and category is not None:
                         row["settings"] = self._seal(name, row, local, secrets.get, incoming["id"])
                     label = str(row.get(natural))
+                    if name == "quality_profile":
+                        label += " (TV)" if row["kind"] == "series" else ""  # Movies, Music: as named
                     if local is None:
                         created.append(label)
                         if apply:

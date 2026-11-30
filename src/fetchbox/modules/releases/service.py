@@ -260,10 +260,8 @@ class ReleasesService:
             protocols=await self.protocols() if self.protocols else DecisionContext.protocols,
             prefer_protocol=rules_cfg.prefer_protocol,
             bonus=rules.bonus if title.kind == "music" and rules.prefer else None,
-            # the title's own size allowance (its page) wins over its type's
-            size_allowance=title.size_allowance
-            if title.size_allowance is not None
-            else rules_cfg.size_allowance(title.kind),
+            # the title's own file sizes (its page); its profile has its type's
+            size_allowance=title.size_allowance,
             check_size=not title.any_size,
         )
         return Plan(title.id, target, query, ctx, by_key)

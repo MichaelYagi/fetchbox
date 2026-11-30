@@ -108,9 +108,16 @@ async def default_profile_id(profiles: Any, cfg: RulesConfig, kind: str) -> str 
     from fetchbox.modules.profiles.service import FALLBACK_PROFILE
 
     media = "music" if kind == "music" else "video"
-    mine = [p for p in await profiles.list_profiles() if p.media == media]
+    every = await profiles.list_profiles()
+    # each type has its own profiles (a plugin's type: none; any one does)
+    mine = [p for p in every if p.kind == kind] or [p for p in every if p.media == media]
     chosen = cfg.of(kind).default_profile_id
     if chosen and any(p.id == chosen for p in mine):
         return chosen
+    if chosen and kind in ("movie", "series"):  # one from before each type had its own
+        try:
+            return str((await profiles.for_kind(chosen, kind)).id)
+        except Exception:  # gone, or the wrong media: the fallback below
+            pass
     named = next((p for p in mine if p.name == FALLBACK_PROFILE[media]), None)
     return named.id if named else (mine[0].id if mine else None)

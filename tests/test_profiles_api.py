@@ -28,14 +28,17 @@ async def test_defaults_are_seeded_once(server: Running, settings: Any) -> None:
     async with server.client() as c:
         profiles = (await c.get("/quality-profiles")).json()
         formats = (await c.get("/custom-formats")).json()
-    video = [p["name"] for p in profiles if p["media"] == "video"]
-    assert video == ["2160p", "1080p", "720p", "480p", "Any"]  # best first
+    # each type has its own: Movies and TV each the built-in ones, best first
+    for kind in ("movie", "series"):
+        video = [p["name"] for p in profiles if p["kind"] == kind]
+        assert video == ["2160p", "1080p", "720p", "480p", "Any"]
     music = [p["name"] for p in profiles if p["media"] == "music"]
     assert music == ["Lossless", "High-quality lossy", "Any audio"]
-    hd = next(p for p in profiles if p["name"] == "1080p")
+    hd = next(p for p in profiles if p["name"] == "1080p" and p["kind"] == "movie")
     assert hd["cutoff"] == "WEB 1080p" and hd["languages"] == ["original"]
+    assert all(p["kind"] == "music" for p in profiles if p["media"] == "music")
     assert {f["name"] for f in formats} >= {"Hardcoded subtitles", "3D", "Dolby Vision"}
-    four_k = next(p for p in profiles if p["name"] == "2160p")
+    four_k = next(p for p in profiles if p["name"] == "2160p" and p["kind"] == "series")
     dv = next(f for f in formats if f["name"] == "Dolby Vision")
     assert four_k["format_scores"][dv["id"]] == 20
 
@@ -48,10 +51,11 @@ async def test_seed_does_not_overwrite_edits(settings: Any) -> None:
 
     async with running(settings) as srv, srv.client() as c:
         key = (await c.post("/auth/keys", json={"name": "t", "scopes": ["*"]})).json()["key"]
-        hd = next(p for p in (await c.get("/quality-profiles")).json() if p["name"] == "1080p")
+        movies = (await c.get("/quality-profiles", params={"kind": "movie"})).json()
+        hd = next(p for p in movies if p["name"] == "1080p")
         r = await c.patch(f"/quality-profiles/{hd['id']}", json={"cutoff": "Bluray-1080p"})
         assert r.status_code == 200
-        four_k = next(p for p in (await c.get("/quality-profiles")).json() if p["name"] == "2160p")
+        four_k = next(p for p in movies if p["name"] == "2160p")
         assert (await c.delete(f"/quality-profiles/{four_k['id']}")).status_code == 204
 
     app = create_app(settings, on_bootstrap_key=lambda _k: None)  # restart: no new key
@@ -59,7 +63,7 @@ async def test_seed_does_not_overwrite_edits(settings: Any) -> None:
         LifespanManager(app, startup_timeout=60, shutdown_timeout=60),
         Running(app, key).client() as c,
     ):
-        got = (await c.get("/quality-profiles", params={"media": "video"})).json()
+        got = (await c.get("/quality-profiles", params={"kind": "movie"})).json()
         names = {p["name"]: p for p in got}
     assert set(names) == {"1080p", "480p", "720p", "Any"}  # a deleted default stays deleted
     assert names["1080p"]["cutoff"] == "Bluray-1080p"
@@ -215,8 +219,9 @@ async def test_old_defaults_get_the_new_ones_once(server: Running) -> None:
         await s.commit()
     svc = server.app.state.profiles
     await svc.seed_defaults()
-    names = sorted(p.name for p in await svc.list_profiles() if p.media == "video")
-    assert names == ["1080p", "2160p", "480p", "4K", "720p", "Any", "Standard HD"]
+    for kind in ("movie", "series"):
+        names = sorted(p.name for p in await svc.list_profiles() if p.kind == kind)
+        assert names == ["1080p", "2160p", "480p", "4K", "720p", "Any", "Standard HD"]
     # once: deleting a new one afterwards sticks
     async with db.sessionmaker() as s:
         await s.execute(delete(QualityProfile).where(QualityProfile.name == "480p"))
@@ -228,7 +233,10 @@ async def test_old_defaults_get_the_new_ones_once(server: Running) -> None:
 async def test_profiles_come_best_first(c: httpx.AsyncClient) -> None:
     """Every quality dropdown shows them in this order: by the quality each aims for, the
     one that takes anything last (not by name: 1080p, 2160p, 480p, 720p, Any)."""
-    names = [p["name"] for p in (await c.get("/quality-profiles")).json()]
+    names = [p["name"] for p in (await c.get("/quality-profiles", params={"kind": "movie"})).json()]
+    names += [
+        p["name"] for p in (await c.get("/quality-profiles", params={"media": "music"})).json()
+    ]
     video = [n for n in names if n in {"2160p", "1080p", "720p", "480p", "Any"}]
     music = [n for n in names if n in {"Lossless", "High-quality lossy", "Any audio"}]
     assert video == ["2160p", "1080p", "720p", "480p", "Any"]
@@ -245,11 +253,17 @@ async def test_a_new_titles_default_profile(server: Any) -> None:
     from fetchbox.modules.system.config import RulesConfig
 
     profiles = server.app.state.profiles
-    by_name = {p.name: p.id for p in await profiles.list_profiles()}
+    every = await profiles.list_profiles()
+    film = {p.name: p.id for p in every if p.kind == "movie"}
+    tv = {p.name: p.id for p in every if p.kind == "series"}
+    music = {p.name: p.id for p in every if p.kind == "music"}
     none_set = RulesConfig()
-    assert await default_profile_id(profiles, none_set, "movie") == by_name["1080p"]
-    assert await default_profile_id(profiles, none_set, "series") == by_name["1080p"]
-    assert await default_profile_id(profiles, none_set, "music") == by_name["Lossless"]
-    chosen = RulesConfig.model_validate({"movie": {"default_profile_id": by_name["720p"]}})
-    assert await default_profile_id(profiles, chosen, "movie") == by_name["720p"]
-    assert await default_profile_id(profiles, chosen, "series") == by_name["1080p"]
+    assert await default_profile_id(profiles, none_set, "movie") == film["1080p"]
+    assert await default_profile_id(profiles, none_set, "series") == tv["1080p"]  # TV's own
+    assert await default_profile_id(profiles, none_set, "music") == music["Lossless"]
+    chosen = RulesConfig.model_validate({"movie": {"default_profile_id": film["720p"]}})
+    assert await default_profile_id(profiles, chosen, "movie") == film["720p"]
+    assert await default_profile_id(profiles, chosen, "series") == tv["1080p"]
+    # one chosen before each type had its own (a movie one for TV): TV's of that name
+    old = RulesConfig.model_validate({"series": {"default_profile_id": film["720p"]}})
+    assert await default_profile_id(profiles, old, "series") == tv["720p"]

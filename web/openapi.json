@@ -2770,7 +2770,7 @@
         "type": "null"
        }
       ],
-      "description": "The media type the sizes are judged for (its size allowance: TV 1.5 by default); empty: the sizes as they are",
+      "description": "Kept for older callers; unused: a profile's sizes are its own type's",
       "title": "Kind"
      },
      "original_language": {
@@ -4678,6 +4678,43 @@
     "title": "ItemOut",
     "type": "object"
    },
+   "ItemSize": {
+    "description": "A plugin format's size of one item, MB.",
+    "properties": {
+     "max": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max"
+     },
+     "min": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Min",
+      "type": "number"
+     },
+     "preferred": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preferred"
+     }
+    },
+    "title": "ItemSize",
+    "type": "object"
+   },
    "ItemStats": {
     "properties": {
      "acquired": {
@@ -5036,8 +5073,17 @@
         "type": "null"
        }
       ],
-      "description": "File sizes may be this many times the quality's sizes (empty: 1.5 for TV, whose episodes run bigger per minute than movies; 1 for the rest)",
+      "description": "Retired (kept for older callers; unused): each type's profiles have its own sizes now, and a title its own File sizes",
       "title": "Size Allowance"
+     },
+     "sizes": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ItemSize"
+      },
+      "default": {},
+      "description": "Plugin types: a format's size of one item, MB (smallest, ideal, largest); replaces what the plugin declares",
+      "title": "Sizes",
+      "type": "object"
      }
     },
     "title": "KindRules",
@@ -5360,9 +5406,28 @@
      },
      "sized": {
       "default": false,
-      "description": "The plugin limits file sizes (some of its formats): the type's size allowance applies",
+      "description": "The plugin declares file sizes for some of its formats",
       "title": "Sized",
       "type": "boolean"
+     },
+     "sizes": {
+      "additionalProperties": {
+       "items": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      "default": {},
+      "description": "What the plugin declares: a format's [smallest, largest] size of one item, MB (largest null: no limit); Download rules may set the type's own",
+      "title": "Sizes",
+      "type": "object"
      }
     },
     "required": [
@@ -7462,6 +7527,15 @@
       "description": "Upgrades also continue until this score is reached",
       "title": "Cutoff Format Score"
      },
+     "default_sizes": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SizeLimit"
+      },
+      "default": {},
+      "description": "Its type's default size for each quality of its media, MB per minute (TV's are 1.5 x the movie ones): what a quality without its own size uses",
+      "title": "Default Sizes",
+      "type": "object"
+     },
      "etag": {
       "readOnly": true,
       "title": "Etag",
@@ -7478,6 +7552,23 @@
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "movie",
+         "series",
+         "music"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whose profile it is: movie, series or music (each type has its own). Empty when creating: movie for a video profile, music for a music one",
+      "title": "Kind"
      },
      "ladder": {
       "description": "Tiers, worst first",
@@ -7715,6 +7806,23 @@
       "description": "custom_format_id -> score (overrides default_score)",
       "title": "Format Scores",
       "type": "object"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "movie",
+         "series",
+         "music"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whose profile it is: movie, series or music (each type has its own). Empty when creating: movie for a video profile, music for a music one",
+      "title": "Kind"
      },
      "ladder": {
       "description": "Tiers, worst first",
@@ -8480,7 +8588,8 @@
        "prefer": [],
        "qualities": [],
        "search_on_add": true,
-       "series_mode": "all"
+       "series_mode": "all",
+       "sizes": {}
       }
      },
      "music": {
@@ -8496,7 +8605,8 @@
        "prefer": [],
        "qualities": [],
        "search_on_add": false,
-       "series_mode": "all"
+       "series_mode": "all",
+       "sizes": {}
       }
      },
      "never": {
@@ -8532,7 +8642,8 @@
        "prefer": [],
        "qualities": [],
        "search_on_add": true,
-       "series_mode": "all"
+       "series_mode": "all",
+       "sizes": {}
       }
      }
     },
@@ -22141,6 +22252,29 @@
        ],
        "description": "Only profiles for movies and TV (video) or for music",
        "title": "Media"
+      }
+     },
+     {
+      "description": "Only one type's profiles (each type has its own)",
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "movie",
+          "series",
+          "music"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only one type's profiles (each type has its own)",
+       "title": "Kind"
       }
      }
     ],

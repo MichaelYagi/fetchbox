@@ -4272,7 +4272,7 @@ export interface components {
         EvaluateIn: {
             /**
              * Kind
-             * @description The media type the sizes are judged for (its size allowance: TV 1.5 by default); empty: the sizes as they are
+             * @description Kept for older callers; unused: a profile's sizes are its own type's
              */
             kind?: string | null;
             /** Original Language */
@@ -5011,6 +5011,21 @@ export interface components {
             /** Year */
             year: number | null;
         };
+        /**
+         * ItemSize
+         * @description A plugin format's size of one item, MB.
+         */
+        ItemSize: {
+            /** Max */
+            max?: number | null;
+            /**
+             * Min
+             * @default 0
+             */
+            min: number;
+            /** Preferred */
+            preferred?: number | null;
+        };
         /** ItemStats */
         ItemStats: {
             /** Acquired */
@@ -5168,9 +5183,17 @@ export interface components {
             series_mode: "all" | "future" | "missing" | "first_season" | "latest_season" | "none";
             /**
              * Size Allowance
-             * @description File sizes may be this many times the quality's sizes (empty: 1.5 for TV, whose episodes run bigger per minute than movies; 1 for the rest)
+             * @description Retired (kept for older callers; unused): each type's profiles have its own sizes now, and a title its own File sizes
              */
             size_allowance?: number | null;
+            /**
+             * Sizes
+             * @description Plugin types: a format's size of one item, MB (smallest, ideal, largest); replaces what the plugin declares
+             * @default {}
+             */
+            sizes: {
+                [key: string]: components["schemas"]["ItemSize"];
+            };
         };
         /** Library */
         Library: {
@@ -5299,10 +5322,18 @@ export interface components {
             qualities: string[];
             /**
              * Sized
-             * @description The plugin limits file sizes (some of its formats): the type's size allowance applies
+             * @description The plugin declares file sizes for some of its formats
              * @default false
              */
             sized: boolean;
+            /**
+             * Sizes
+             * @description What the plugin declares: a format's [smallest, largest] size of one item, MB (largest null: no limit); Download rules may set the type's own
+             * @default {}
+             */
+            sizes: {
+                [key: string]: (number | null)[];
+            };
         };
         /** MediaLinkOut */
         MediaLinkOut: {
@@ -6225,6 +6256,14 @@ export interface components {
              * @description Upgrades also continue until this score is reached
              */
             cutoff_format_score?: number | null;
+            /**
+             * Default Sizes
+             * @description Its type's default size for each quality of its media, MB per minute (TV's are 1.5 x the movie ones): what a quality without its own size uses
+             * @default {}
+             */
+            default_sizes: {
+                [key: string]: components["schemas"]["SizeLimit"];
+            };
             /** Etag */
             readonly etag: string;
             /**
@@ -6236,6 +6275,11 @@ export interface components {
             };
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @description Whose profile it is: movie, series or music (each type has its own). Empty when creating: movie for a video profile, music for a music one
+             */
+            kind?: ("movie" | "series" | "music") | null;
             /**
              * Ladder
              * @description Tiers, worst first
@@ -6337,6 +6381,11 @@ export interface components {
             format_scores?: {
                 [key: string]: number;
             };
+            /**
+             * Kind
+             * @description Whose profile it is: movie, series or music (each type has its own). Empty when creating: movie for a video profile, music for a music one
+             */
+            kind?: ("movie" | "series" | "music") | null;
             /**
              * Ladder
              * @description Tiers, worst first
@@ -6688,7 +6737,8 @@ export interface components {
              *       "prefer": [],
              *       "qualities": [],
              *       "search_on_add": true,
-             *       "series_mode": "all"
+             *       "series_mode": "all",
+             *       "sizes": {}
              *     }
              */
             movie: components["schemas"]["KindRules"];
@@ -6704,7 +6754,8 @@ export interface components {
              *       "prefer": [],
              *       "qualities": [],
              *       "search_on_add": false,
-             *       "series_mode": "all"
+             *       "series_mode": "all",
+             *       "sizes": {}
              *     }
              */
             music: components["schemas"]["KindRules"];
@@ -6733,7 +6784,8 @@ export interface components {
              *       "prefer": [],
              *       "qualities": [],
              *       "search_on_add": true,
-             *       "series_mode": "all"
+             *       "series_mode": "all",
+             *       "sizes": {}
              *     }
              */
             series: components["schemas"]["KindRules"];
@@ -14170,6 +14222,8 @@ export interface operations {
             query?: {
                 /** @description Only profiles for movies and TV (video) or for music */
                 media?: ("video" | "music") | null;
+                /** @description Only one type's profiles (each type has its own) */
+                kind?: ("movie" | "series" | "music") | null;
             };
             header?: never;
             path?: never;

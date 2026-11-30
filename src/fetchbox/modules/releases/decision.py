@@ -28,7 +28,6 @@ from typing import Literal
 
 from pydantic import BaseModel, PrivateAttr, computed_field
 
-from fetchbox.core.kinds import default_size_allowance
 from fetchbox.modules.profiles.formats import FormatSpec, ReleaseInfo
 from fetchbox.modules.profiles.profile import ProfileSpec, evaluate, language_ok
 from fetchbox.modules.profiles.qualities import SizeLimit, scaled
@@ -174,8 +173,7 @@ class DecisionContext:
     # what Prefer words and patterns add to a release's rank
     prefer_protocol: str = "either"
     bonus: Callable[[str], int] | None = None
-    # Download rules: sizes may be this many times the profile's (None: the type's default,
-    # 1.5 for TV, 1 for the rest)
+    # the title's own file sizes (its page): this many times its profile's (None: as they are)
     size_allowance: float | None = None
     check_size: bool = True  # False: a title set to take any size
 
@@ -183,12 +181,8 @@ class DecisionContext:
 def _size_limit(
     profile: ProfileSpec, quality: str, target: Target, ctx: DecisionContext
 ) -> SizeLimit:
-    k = (
-        ctx.size_allowance
-        if ctx.size_allowance is not None
-        else default_size_allowance(target.kind)
-    )
-    return scaled(profile.size_limit(quality), k)
+    # the profile's sizes are its type's own (TV's defaults already 1.5 x the movie ones)
+    return scaled(profile.size_limit(quality), ctx.size_allowance or 1.0)
 
 
 # ---- outputs --------------------------------------------------------------------------------

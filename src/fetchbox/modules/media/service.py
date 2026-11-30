@@ -12,7 +12,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
-from fetchbox.core import kinds
 from fetchbox.core.concurrency import PreconditionFailed, check_if_match
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, ProblemError
@@ -185,14 +184,16 @@ class MediaService:
 
     # ---- titles -----------------------------------------------------------------------------
 
-    async def _check_profile(self, profile_id: str, media: str = "video") -> None:
+    async def _check_profile(self, profile_id: str, kind: str = "movie") -> str:
+        """The profile id a title of ``kind`` gets for ``profile_id``: its type's own (a
+        movie profile given for a show: the show's copy of the same name)."""
         try:
-            p = await self.profiles.get_profile(profile_id)
+            p = await self.profiles.for_kind(profile_id, kind)
         except NotFoundError:
             raise _invalid("body.profile_id", f"no quality profile {profile_id!r}") from None
-        if p.media != media:
-            what = "an artist" if media == "music" else "a movie or series"
-            raise _invalid("body.profile_id", f"{p.name!r} is a {p.media} profile, not for {what}")
+        except ValueError as exc:
+            raise _invalid("body.profile_id", str(exc)) from None
+        return p.id
 
     async def _existing(self, s: AsyncSession, kind: str, tmdb_id: int) -> Title | None:
         q = select(Title).where(Title.kind == kind, Title.tmdb_id == tmdb_id)
@@ -214,7 +215,7 @@ class MediaService:
         the movie is available per ``minimum_availability``."""
         if minimum_availability not in AVAILABILITY:
             raise _invalid("body.minimum_availability", f"one of {', '.join(AVAILABILITY)}")
-        await self._check_profile(profile_id)
+        profile_id = await self._check_profile(profile_id, "movie")
         async with self.db.sessionmaker() as s:
             if (dup := await self._existing(s, "movie", tmdb_id)) is not None:
                 raise ConflictError(f"{dup.name} ({dup.year}) is already in the library: {dup.id}")
@@ -258,7 +259,7 @@ class MediaService:
         monitored per ``monitor_mode``."""
         if monitor_mode not in SERIES_MODES:
             raise _invalid("body.monitor_mode", f"one of {', '.join(SERIES_MODES)}")
-        await self._check_profile(profile_id)
+        profile_id = await self._check_profile(profile_id, "series")
         async with self.db.sessionmaker() as s:
             if (dup := await self._existing(s, "series", tmdb_id)) is not None:
                 raise ConflictError(f"{dup.name} ({dup.year}) is already in the library: {dup.id}")
@@ -616,7 +617,10 @@ class MediaService:
         async with self.db.sessionmaker() as s:
             kind = (await self._title(s, title_id)).kind
         if "profile_id" in changes:
-            await self._check_profile(changes["profile_id"], kinds.get(kind).profile_media)
+            changes = {
+                **changes,
+                "profile_id": await self._check_profile(changes["profile_id"], kind),
+            }
         async with self.db.sessionmaker() as s:
             row = await self._title(s, title_id)
             check_if_match(row, if_match)

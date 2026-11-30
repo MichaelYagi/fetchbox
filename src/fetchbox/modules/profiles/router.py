@@ -11,12 +11,18 @@ from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.profiles.formats import Condition, ReleaseInfo
 from fetchbox.modules.profiles.models import CustomFormat, QualityProfile
-from fetchbox.modules.profiles.profile import ProfileSpec, Tier, evaluate, language_ok
+from fetchbox.modules.profiles.profile import (
+    ProfileSpec,
+    Tier,
+    evaluate,
+    kind_default_size,
+    language_ok,
+)
 from fetchbox.modules.profiles.qualities import (
     CATALOG,
     SizeLimit,
     default_size,
-    scaled,
+    media_of,
     size_ok,
 )
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
@@ -69,6 +75,11 @@ class ProfileOut(ProfileSpec, _Versioned):
     id: str
     created_at: datetime
     updated_at: datetime
+    default_sizes: dict[str, SizeLimit] = Field(
+        default={},
+        description="Its type's default size for each quality of its media, MB per minute "
+        "(TV's are 1.5 x the movie ones): what a quality without its own size uses",
+    )
 
 
 class ProfilePatch(BaseModel):
@@ -87,9 +98,16 @@ class ProfilePatch(BaseModel):
 
 
 def _profile_out(row: QualityProfile, response: Response | None = None) -> ProfileOut:
+    spec = to_spec(row)
+    defaults = {
+        q.name: kind_default_size(spec.kind or "movie", q.name)
+        for q in CATALOG
+        if media_of(q.name) == spec.media
+    }
     out = ProfileOut.model_validate(
         {
-            **to_spec(row).model_dump(),
+            **spec.model_dump(),
+            "default_sizes": defaults,
             "id": row.id,
             "version": row.version,
             "created_at": row.created_at,
@@ -107,9 +125,16 @@ async def list_profiles(
     media: Literal["video", "music"] | None = Query(
         None, description="Only profiles for movies and TV (video) or for music"
     ),
+    kind: Literal["movie", "series", "music"] | None = Query(
+        None, description="Only one type's profiles (each type has its own)"
+    ),
 ) -> list[ProfileOut]:
     rows = await _svc(request).list_profiles()
-    return [_profile_out(r) for r in rows if media is None or r.media == media]
+    return [
+        _profile_out(r)
+        for r in rows
+        if (media is None or r.media == media) and (kind is None or r.kind == kind)
+    ]
 
 
 @router.post(
@@ -187,8 +212,7 @@ class EvaluateIn(BaseModel):
     kind: str | None = Field(
         default=None,
         max_length=10,
-        description="The media type the sizes are judged for (its size allowance: TV 1.5 by "
-        "default); empty: the sizes as they are",
+        description="Kept for older callers; unused: a profile's sizes are its own type's",
     )
 
 
@@ -225,9 +249,6 @@ async def evaluate_releases(
     svc = _svc(request)
     spec = to_spec(await svc.get_profile(profile_id))
     formats = await svc.format_specs()
-    allowance = 1.0
-    if body.kind:
-        allowance = request.app.state.config.current.rules.size_allowance(body.kind)
     out = []
     for rel in body.releases:
         parsed = parse_release(rel.title)
@@ -235,8 +256,7 @@ async def evaluate_releases(
         ev = evaluate(spec, info, formats)
         fits: bool | None = None
         if rel.size is not None and body.runtime_minutes:
-            limit = scaled(spec.size_limit(ev.quality), allowance)
-            fits = size_ok(limit, rel.size, body.runtime_minutes)
+            fits = size_ok(spec.size_limit(ev.quality), rel.size, body.runtime_minutes)
         out.append(
             EvaluationOut(
                 title=rel.title,

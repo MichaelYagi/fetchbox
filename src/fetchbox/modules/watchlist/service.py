@@ -426,7 +426,7 @@ class WatchlistService:
         chosen = cfg.series_profile_id if kind == "series" else cfg.movie_profile_id
         video = [p for p in await self.profiles.list_profiles() if p.media == "video"]
         if chosen and any(p.id == chosen for p in video):
-            return chosen
+            return str((await self.profiles.for_kind(chosen, kind)).id)  # the type's own
         return await default_profile_id(self.profiles, self.config.current.rules, kind)
 
     def _series_mode(self) -> Any:

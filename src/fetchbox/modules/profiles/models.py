@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Integer, String
+from sqlalchemy import JSON, Boolean, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fetchbox.core.concurrency import VersionMixin
@@ -13,8 +13,12 @@ from fetchbox.core.db import Base, IdMixin, UTCDateTime, utcnow
 class QualityProfile(IdMixin, VersionMixin, Base):
     __tablename__ = "quality_profile"
 
-    name: Mapped[str] = mapped_column(String(100), unique=True)
+    __table_args__ = (UniqueConstraint("kind", "name"),)
+
+    name: Mapped[str] = mapped_column(String(100))
     media: Mapped[str] = mapped_column(String(10), default="video", server_default="video")
+    # whose it is: movie, series or music (each type has its own profiles)
+    kind: Mapped[str] = mapped_column(String(10), default="movie", server_default="movie")
     ladder: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     cutoff: Mapped[str] = mapped_column(String(100))
     upgrade_allowed: Mapped[bool] = mapped_column(Boolean, default=True)

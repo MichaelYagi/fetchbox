@@ -15,8 +15,15 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from fetchbox.core.kinds import default_size_allowance
 from fetchbox.modules.profiles.formats import FormatScore, FormatSpec, ReleaseInfo, score_release
-from fetchbox.modules.profiles.qualities import BY_NAME, SizeLimit, default_size, media_of
+from fetchbox.modules.profiles.qualities import (
+    BY_NAME,
+    SizeLimit,
+    default_size,
+    media_of,
+    scaled,
+)
 from fetchbox.modules.releases.parser import ParsedRelease
 
 ORIGINAL = "original"  # pseudo-language: the title's original language
@@ -27,12 +34,22 @@ class Tier(BaseModel):
     qualities: list[str] = Field(min_length=1)
 
 
+def kind_default_size(kind: str, quality: str) -> SizeLimit:
+    """A type's default size for a quality: TV's are 1.5 x the movie ones."""
+    return scaled(default_size(quality), default_size_allowance(kind))
+
+
 class ProfileSpec(BaseModel):
     """The editable content of a profile, validated as a whole."""
 
     name: str = Field(min_length=1, max_length=100)
     media: Literal["video", "music"] = Field(
         default="video", description="video: movies and TV; music: artists"
+    )
+    kind: Literal["movie", "series", "music"] | None = Field(
+        default=None,
+        description="Whose profile it is: movie, series or music (each type has its own). "
+        "Empty when creating: movie for a video profile, music for a music one",
     )
     ladder: list[Tier] = Field(min_length=1, description="Tiers, worst first")
     cutoff: str = Field(description="Name of the tier at which upgrades stop")
@@ -59,6 +76,11 @@ class ProfileSpec(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> ProfileSpec:
+        if self.kind is None:
+            self.kind = "music" if self.media == "music" else "movie"
+        if (self.kind == "music") != (self.media == "music"):
+            want = "music" if self.kind == "music" else "video"
+            raise ValueError(f"a {self.kind} profile is a {want} one")
         names = [t.name for t in self.ladder]
         if len(set(names)) != len(names):
             raise ValueError("tier names must be unique")
@@ -93,7 +115,10 @@ class ProfileSpec(BaseModel):
         return next(i for i, t in enumerate(self.ladder) if t.name == self.cutoff)
 
     def size_limit(self, quality: str) -> SizeLimit:
-        return self.sizes.get(quality) or default_size(quality)
+        """Its own size for the quality, else the default for its type (TV's defaults are
+        1.5 x the movie ones: episodes run bigger per minute)."""
+        own = self.sizes.get(quality)
+        return own if own is not None else kind_default_size(self.kind or "movie", quality)
 
 
 @dataclass(frozen=True)

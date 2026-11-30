@@ -181,8 +181,8 @@ async def test_what_you_choose_when_adding_is_what_the_show_keeps(
 ) -> None:
     """The Add dialog's choices (quality, which episodes) are what the show's page shows
     afterwards: stored on the title, not just used once."""
-    profiles = (await c.get("/quality-profiles")).json()
-    four_k = next(p["id"] for p in profiles if p["name"] != "1080p" and p["media"] == "video")
+    profiles = (await c.get("/quality-profiles", params={"kind": "series"})).json()
+    four_k = next(p["id"] for p in profiles if p["name"] != "1080p")
     r = await c.post(
         "/titles",
         json={"kind": "series", "tmdb_id": 95396, "profile_id": four_k,

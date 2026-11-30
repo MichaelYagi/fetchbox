@@ -2,10 +2,12 @@
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { defaultProfileId } from '#lib/kinds.ts';
+	import SizeSlider, { type Sizes } from '#lib/SizeSlider.svelte';
 
 	// Settings > Download rules: what gets downloaded, per media type and for everything.
-	// Quality profiles (shared by Movies and TV; Music has its own), release-name words,
-	// and the defaults a new title gets. A title's own choices still win.
+	// Each type's own quality profiles (sizes in its own terms: per movie, per episode, per
+	// album, per item), release-name words, and the defaults a new title gets. A title's own
+	// choices still win.
 	type Profile = S['ProfileOut'];
 	type Quality = S['QualityOut'];
 	type Pattern = { pattern: string; score: number; name?: string | null };
@@ -21,7 +23,7 @@
 		search_on_add: boolean;
 		qualities?: string[];
 		cutoff?: string | null;
-		size_allowance?: number | null;
+		sizes?: Record<string, Sizes>; // a plugin type's, MB per item
 	};
 	type Rules = { never: string[]; prefer_protocol: string; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
 	type Search = { min_seeders: number; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrade_every_hours: number };
@@ -51,9 +53,10 @@
 	// a plugin type's rules (made when first edited)
 	$effect(() => {
 		if (rules && pluginKind && !rules.kinds[pluginKind.id])
-			rules.kinds[pluginKind.id] = { default_profile_id: null, never: [], must: [], prefer: [], patterns: [], series_mode: 'all', minimum_availability: 'released', album_kinds: ['album'], search_on_add: true, qualities: [], cutoff: null, size_allowance: null };
+			rules.kinds[pluginKind.id] = { default_profile_id: null, never: [], must: [], prefer: [], patterns: [], series_mode: 'all', minimum_availability: 'released', album_kinds: ['album'], search_on_add: true, qualities: [], cutoff: null, sizes: {} };
 	});
 	const pk = $derived(rules && pluginKind ? (rules.kinds[pluginKind.id] ?? null) : null);
+	const pluginItem = $derived(pluginKind?.levels[pluginKind.levels.length - 1] ?? 'item'); // "issue"
 
 	async function load() {
 		try {
@@ -98,10 +101,10 @@
 	// ---- quality profiles ----------------------------------------------------------------
 
 	const media = $derived(tab === 'music' ? 'music' : 'video');
-	const mine = $derived(profiles.filter((p) => p.media === media));
+	const mine = $derived(profiles.filter((p) => p.kind === tab)); // each type has its own
 	const kr = $derived(rules && (tab === 'movie' || tab === 'series' || tab === 'music') ? rules[tab as Kind] : null);
 	// what a new title gets: the one chosen here, else 1080p (Lossless), as the server picks
-	const effectiveDefault = (kind: Kind) => defaultProfileId(kind, profiles, rules) || null;
+	const effectiveDefault = (kind: string) => defaultProfileId(kind, profiles, rules) || null;
 	const others = (kind: Kind) => titles.filter((t) => t.kind === kind && t.profile_id !== effectiveDefault(kind)).length;
 
 	// The tiers a profile can have: every tier any profile of this media has, best first
@@ -120,20 +123,41 @@
 		}
 		return out.sort((a, b) => Math.max(...b.qualities.map(rank)) - Math.max(...a.qualities.map(rank)));
 	});
-	// sizes are stored per minute; shown for a typical runtime
-	const MINUTES = $derived(media === 'music' ? 45 : 120);
-	const per = $derived(media === 'music' ? 'a 45-minute album' : 'a 2-hour movie');
+	// sizes are stored per minute; shown in the type's own terms
+	const MINUTES = $derived(tab === 'movie' ? 120 : 45);
+	const per = $derived(tab === 'movie' ? 'a 2-hour movie' : tab === 'series' ? 'a 45-minute episode' : 'a 45-minute album');
+	// the axis (GB): from the smallest to the largest anyone would want
+	const AXIS = $derived<[number, number]>(tab === 'movie' ? [0.1, 200] : tab === 'series' ? [0.05, 80] : [10, 5000]);
+	// music in MB per album (0.1 GB reads worse than 110 MB); video in GB
+	const UNIT = $derived(tab === 'music' ? 'MB' : 'GB');
+	const PER_UNIT = $derived(tab === 'music' ? 1 : 1024);
+	// what releases usually are, GB for a 2-hour movie (TV: x 1.5 per minute) or per album
+	const TYPICAL: Record<string, [number, number]> = {
+		SDTV: [0.4, 1.5], DVD: [1.4, 4.4], 'WEBDL-480p': [0.6, 2], 'WEBRip-480p': [0.6, 2], 'Bluray-480p': [1, 3], 'Bluray-576p': [1.2, 4],
+		'DVD-Remux': [4, 8], 'HDTV-720p': [1, 3], 'WEBDL-720p': [1.5, 4], 'WEBRip-720p': [1.5, 4], 'Bluray-720p': [3, 7],
+		'HDTV-1080p': [2, 6], 'WEBDL-1080p': [3, 8], 'WEBRip-1080p': [2.5, 7], 'Bluray-1080p': [6, 15], 'Remux-1080p': [20, 35],
+		'HDTV-2160p': [8, 20], 'WEBDL-2160p': [12, 25], 'WEBRip-2160p': [10, 22], 'Bluray-2160p': [30, 60], 'Remux-2160p': [50, 90],
+		'MP3-128': [0.04, 0.06], 'MP3-192': [0.06, 0.09], 'MP3-256': [0.08, 0.12], 'MP3-320': [0.1, 0.15], 'MP3-VBR-V0': [0.08, 0.13],
+		'MP3-VBR-V2': [0.06, 0.1], AAC: [0.06, 0.12], FLAC: [0.2, 0.45], ALAC: [0.2, 0.45], 'FLAC-24bit': [0.6, 2]
+	};
+	function typical(q: string): [number, number] | null {
+		const t = TYPICAL[q];
+		if (!t) return null;
+		const k = tab === 'music' ? 1024 : (MINUTES / 120) * (tab === 'series' ? 1.5 : 1);
+		return [t[0] * k, t[1] * k];
+	}
 
 	type Draft = { id: string; etag: string; name: string; on: Set<string>; cutoff: string; upgrades: boolean; sizes: Record<string, { min: number; preferred: number | null; max: number | null }> };
 	let editing = $state<Draft | null>(null);
 
 	function pick(id: string | null) {
-		const p = profiles.find((x) => x.id === id) ?? profiles.find((x) => x.id === effectiveDefault(tab === 'music' ? 'music' : 'movie')) ?? mine[0];
+		// this tab's own: the one asked for, else the type's default, else its first
+		const p = mine.find((x) => x.id === id) ?? mine.find((x) => x.id === effectiveDefault(tab)) ?? mine[0];
 		if (!p) return (editing = null);
 		const sizes: Draft['sizes'] = {};
 		for (const t of catalog) {
 			const q = t.qualities[0];
-			const s = (p.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? qualities.find((x) => x.name === q)?.default_size;
+			const s = (p.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? (p.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
 			if (s) sizes[t.name] = { min: s.min, preferred: s.preferred ?? null, max: s.max ?? null };
 		}
 		editing = { id: p.id, etag: p.etag, name: p.name, on: new Set(p.ladder.map((t) => t.name)), cutoff: p.cutoff, upgrades: p.upgrade_allowed ?? true, sizes };
@@ -143,13 +167,17 @@
 		if (profiles.length && (!editing || !mine.some((p) => p.id === editing?.id))) pick(null);
 	});
 
-	const gb = (mbPerMin: number | null) => (mbPerMin == null ? '' : +((mbPerMin * MINUTES) / 1024).toFixed(1));
-	const fromGb = (v: string) => (v.trim() === '' ? null : (parseFloat(v) * 1024) / MINUTES);
-	function setSize(tier: string, key: 'min' | 'preferred' | 'max', v: string) {
+	// MB per minute <-> GB for the type's runtime
+	const toGb = (mbPerMin: number | null) => (mbPerMin == null ? null : (mbPerMin * MINUTES) / PER_UNIT);
+	const fromGb = (gb: number | null) => (gb == null ? null : (gb * PER_UNIT) / MINUTES);
+	const gb = (mbPerMin: number | null) => (mbPerMin == null ? '' : +((mbPerMin * MINUTES) / PER_UNIT).toFixed(2));
+	const shown = (tier: string): Sizes => {
+		const s = editing?.sizes[tier] ?? { min: 0, preferred: null, max: null };
+		return { min: toGb(s.min) ?? 0, preferred: toGb(s.preferred), max: toGb(s.max) };
+	};
+	function setSizes(tier: string, v: Sizes) {
 		if (!editing) return;
-		const cur = editing.sizes[tier] ?? { min: 0, preferred: null, max: null };
-		const val = fromGb(v);
-		editing.sizes = { ...editing.sizes, [tier]: { ...cur, [key]: key === 'min' ? (val ?? 0) : val } };
+		editing.sizes = { ...editing.sizes, [tier]: { min: fromGb(v.min) ?? 0, preferred: fromGb(v.preferred), max: fromGb(v.max) } };
 	}
 
 	const saveProfile = () =>
@@ -164,7 +192,7 @@
 			for (const t of ladder)
 				for (const q of t.qualities) {
 					const s = d.sizes[t.name];
-					const def = qualities.find((x) => x.name === q)?.default_size;
+					const def = (profiles.find((p) => p.id === d.id)?.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
 					if (s && !(def && same(s.min, def.min) && same(s.preferred, def.preferred) && same(s.max, def.max))) sizes[q] = s;
 				}
 			await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, upgrade_allowed: d.upgrades, sizes }, d.etag);
@@ -175,8 +203,8 @@
 	const newProfile = () =>
 		act('new', async () => {
 			const from = profiles.find((p) => p.id === editing?.id)!;
-			const { id, etag, created_at, updated_at, ...spec } = from as Profile & Record<string, unknown>;
-			void id, etag, created_at, updated_at;
+			const { id, etag, created_at, updated_at, default_sizes, ...spec } = from as Profile & Record<string, unknown>;
+			void id, etag, created_at, updated_at, default_sizes;
 			const made = await post<Profile>('/quality-profiles', { ...spec, name: `${from.name} (copy)` });
 			await load();
 			pick(made.id);
@@ -227,14 +255,6 @@
 {#if error}<p class="notice error">{error}</p>{/if}
 {#if message}<p class="notice">{message}</p>{/if}
 
-{#snippet allowance(r: KindRules, def: number, why: string)}
-	<label class="field allowance"
-		><span>File sizes: × </span>
-		<input type="number" inputmode="decimal" min="0.1" max="10" step="0.1" placeholder={String(def)} value={r.size_allowance ?? ''} onchange={(e) => { const v = parseFloat(e.currentTarget.value); r.size_allowance = Number.isFinite(v) && v > 0 ? v : null; }} /></label
-	>
-	<p class="muted small">{why} Empty: the default ({def}).</p>
-{/snippet}
-
 {#if rules && search && kr}
 	{@const kind = tab as Kind}
 	<!-- 1. quality -->
@@ -247,7 +267,6 @@
 			</select></label
 		>
 		{#if others(kind)}<p class="muted small">{others(kind)} {kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist'}{others(kind) === 1 ? ' uses' : 's use'} another quality (chosen on its page).</p>{/if}
-		{@render allowance(kr, kind === 'series' ? 1.5 : 1, kind === 'series' ? 'Episodes run bigger per minute than movies, so TV takes 1.5 × the sizes in the table below by default.' : kind === 'music' ? 'Albums may be this many times the sizes in the table below.' : 'Movies may be this many times the sizes in the table below.')}
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
 
 		{#if editing}
@@ -260,33 +279,29 @@
 					<button class="small" onclick={newProfile} disabled={!!busy}>New (a copy)</button>
 					<button class="small danger" onclick={removeProfile} disabled={!!busy}>Delete</button>
 				</div>
-				{#if media === 'video'}<p class="muted small">Movies and TV share these profiles.</p>{/if}
 				<label class="field"><span>Name</span><input bind:value={editing.name} /></label>
-				<div class="table-wrap">
-					<table class="tiers">
-						<thead><tr><th>Allowed</th><th>Quality</th><th>Stop upgrading here</th><th class="gbh" title="Smaller files are refused">Smallest (GB)</th><th class="gbh" title="Between equally good releases, the one closest to this size">Ideal (GB)</th><th class="gbh" title="Bigger files are refused">Largest (GB)</th></tr></thead>
-						<tbody>
-							{#each catalog as t (t.name)}
-								{@const s = editing.sizes[t.name]}
-								<tr class:off={!editing.on.has(t.name)}>
-									<td><input type="checkbox" checked={editing.on.has(t.name)} onchange={(e) => { const on = new Set(editing!.on); if (e.currentTarget.checked) on.add(t.name); else on.delete(t.name); editing!.on = on; }} /></td>
-									<td>{t.name}</td>
-									<td><input type="radio" name="cutoff" checked={editing.cutoff === t.name} disabled={!editing.on.has(t.name)} onchange={() => (editing!.cutoff = t.name)} /></td>
-									<td><input class="gb" inputmode="decimal" value={gb(s?.min ?? 0)} onchange={(e) => setSize(t.name, 'min', e.currentTarget.value)} /></td>
-									<td><input class="gb" inputmode="decimal" placeholder="any" title="No preference" value={gb(s?.preferred ?? null)} onchange={(e) => setSize(t.name, 'preferred', e.currentTarget.value)} /></td>
-									<td><input class="gb" inputmode="decimal" placeholder="no limit" value={gb(s?.max ?? null)} onchange={(e) => setSize(t.name, 'max', e.currentTarget.value)} /></td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
+				<div class="tiers" role="table" aria-label="Qualities">
+					<div class="tier head" role="row">
+						<span role="columnheader">Allowed</span><span role="columnheader">Quality</span><span role="columnheader" title="Once a copy is this good, no more upgrades">Good enough at</span><span role="columnheader">Sizes, {UNIT} for {per}</span>
+					</div>
+					{#each catalog as t (t.name)}
+						<div class="tier" class:off={!editing.on.has(t.name)} role="row">
+							<span class="allow" role="cell"><input type="checkbox" checked={editing.on.has(t.name)} aria-label="Allow {t.name}" onchange={(e) => { const on = new Set(editing!.on); if (e.currentTarget.checked) on.add(t.name); else on.delete(t.name); editing!.on = on; }} /></span>
+							<span class="qname" role="cell">{t.name}</span>
+							<span class="enough" role="cell"><label><input type="radio" name="cutoff" checked={editing.cutoff === t.name} disabled={!editing.on.has(t.name)} aria-label="Good enough at {t.name}" onchange={() => (editing!.cutoff = t.name)} /><span class="phone-only small">Good enough</span></label></span>
+							<div class="sizes" role="cell">
+								<SizeSlider value={shown(t.name)} lo={AXIS[0]} hi={AXIS[1]} unit={UNIT} label={t.name} typical={typical(t.qualities[0])} disabled={!editing.on.has(t.name)} onchange={(v) => setSizes(t.name, v)} />
+							</div>
+						</div>
+					{/each}
 				</div>
 				<p class="muted small">
-					Sizes are for {per}{media === 'video' ? ', and scale with runtime (a 45-minute episode is about ⅜ of these)' : ''}.
-					<strong>Smallest:</strong> smaller files are refused. <strong>Ideal:</strong> between equally good releases, the one
-					closest to it wins (empty: no preference). <strong>Largest:</strong> bigger files are refused (empty: no limit).
-					{#if media === 'video'}TV takes {rules?.series.size_allowance ?? 1.5} × these (File sizes, on the TV tab).{/if}
+					Sizes are {UNIT} for {per}, and scale with runtime. <strong>Smallest</strong> and <strong>Largest</strong> (the big handles):
+					files outside are refused (far left: no smallest; far right: no limit). <strong>Ideal</strong> (the small dot): between
+					equally good releases, the one closest to it wins. The grey band: what releases usually are. Select a handle for ◀ ▶
+					steps, or type a size. <strong>Good enough at:</strong> once a copy is this good, Fetchbox stops looking for a better one.
 				</p>
-				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> Upgrade to a better copy when one turns up (up to “Stop upgrading here”)</label>
+				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> Upgrade to a better copy when one turns up (up to “Good enough at”)</label>
 				<button class="primary narrow" onclick={saveProfile} disabled={!!busy}>Save profile</button>
 			</div>
 		{/if}
@@ -368,9 +383,20 @@
 			</select></label
 		>
 		<label class="check"><input type="checkbox" bind:checked={pk.search_on_add} /> Search for a new title straight away</label>
-		{#if pluginKind.sized}
-			{@render allowance(pk, 1, `Files may be this many times the sizes the ${pluginKind.name} plugin allows for each format.`)}
-		{/if}
+		<div class="tiers" role="table" aria-label="Sizes">
+			<div class="tier head plugin" role="row"><span role="columnheader">Format</span><span role="columnheader">Sizes, MB per {pluginItem}</span></div>
+			{#each all as q (q)}
+				{@const declared = (pluginKind.sizes as Record<string, (number | null)[]> | undefined)?.[q]}
+				{@const v = pk.sizes?.[q] ?? (declared ? { min: declared[0] ?? 0, preferred: null, max: declared[1] ?? null } : { min: 0, preferred: null, max: null })}
+				<div class="tier plugin" class:off={!on.includes(q)} role="row">
+					<span class="qname" role="cell">{q}{#if pk.sizes?.[q]} <button class="small link" onclick={() => { const { [q]: _gone, ...rest } = pk.sizes ?? {}; void _gone; pk.sizes = rest; }}>{declared ? "the plugin's" : 'any size'}</button>{/if}</span>
+					<div class="sizes" role="cell">
+						<SizeSlider value={v} lo={1} hi={5000} unit="MB" label={q} disabled={!on.includes(q)} onchange={(nv) => (pk.sizes = { ...(pk.sizes ?? {}), [q]: nv })} />
+					</div>
+				</div>
+			{/each}
+		</div>
+		<p class="muted small">Sizes are MB per {pluginItem} (a pack counts per {pluginItem} it holds): smaller or bigger files are passed over; between equally good releases the one closest to the ideal wins. {pluginKind.sized ? `Unset: what the ${pluginKind.name} plugin says.` : 'Unset: any size.'}</p>
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
 	</div>
 	<div class="card stack">
@@ -442,17 +468,69 @@
 		border-top: 1px solid var(--border);
 		padding-top: 0.75rem;
 	}
-	.allowance input {
-		width: 6rem;
+	/* the quality rows: allowed, name, good enough at, the slider; on phones the slider
+	   takes the whole width under the rest */
+	.tiers {
+		display: grid;
+		gap: 0;
 	}
-	.tiers .gb {
-		width: 5.5rem;
+	.tier {
+		display: grid;
+		grid-template-columns: 4.5rem 9rem 6.5rem minmax(0, 1fr);
+		gap: 0.5rem;
+		align-items: center;
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--border);
 	}
-	.tiers .gbh {
-		white-space: nowrap;
+	.tier:last-child {
+		border-bottom: none;
 	}
-	.tiers tr.off td {
-		opacity: 0.5;
+	.tier.plugin {
+		grid-template-columns: 9rem minmax(0, 1fr);
+	}
+	.tier.head {
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--muted);
+		padding-top: 0;
+	}
+	.tier.off .qname {
+		opacity: 0.55;
+	}
+	.allow,
+	.enough {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.phone-only {
+		display: none;
+	}
+	.link {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		padding: 0 0.2rem;
+		font-size: 0.8rem;
+	}
+	@media (max-width: 640px) {
+		.tier,
+		.tier.plugin {
+			grid-template-columns: auto 1fr auto;
+			row-gap: 0.3rem;
+		}
+		.tier.head {
+			display: none;
+		}
+		.tier .sizes {
+			grid-column: 1 / -1;
+		}
+		.tier.plugin .qname {
+			grid-column: 1 / -1;
+		}
+		.phone-only {
+			display: inline;
+		}
 	}
 	.lists {
 		display: grid;

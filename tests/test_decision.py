@@ -276,8 +276,10 @@ def test_season_pack_rule() -> None:
 
 
 def test_pack_size_is_per_episode() -> None:
-    # 9 episodes x 50 min at 4 GB each = 36 GB: fine for a pack, far too big for one episode.
-    assert codes("Severance.S01.1080p.WEB-DL-GRP", show(S1_ALL), size=36 * GB) == []
+    # 9 episodes x 50 min at 4 GB each = 36 GB: fine for a pack (TV's own sizes), far too
+    # big for one episode.
+    tv = ctx(profile=hd(kind="series"))
+    assert codes("Severance.S01.1080p.WEB-DL-GRP", show(S1_ALL), size=36 * GB, cx=tv) == []
     assert codes("Severance.S01E01.1080p.WEB-DL-GRP", show(S1_ALL), size=36 * GB) == [
         "size_too_large"
     ]
