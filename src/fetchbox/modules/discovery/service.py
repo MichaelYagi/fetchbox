@@ -67,11 +67,24 @@ def problem(exc: MetadataError) -> ProblemError:
 class DiscoveryService:
     def __init__(self, config: ConfigService) -> None:
         self.config = config
-        self.transport: httpx.AsyncBaseTransport | None = None  # tests inject a mock
+        self._transport: httpx.AsyncBaseTransport | None = None  # tests inject a mock
         self._provider: MetadataProvider | None = None
         self._tvdb: TvdbClient | None = None
         self._cache = _TTLCache(CACHE_SIZE)
         config.on_change(self._reset)
+
+    @property
+    def transport(self) -> httpx.AsyncBaseTransport | None:
+        return self._transport
+
+    @transport.setter
+    def transport(self, value: httpx.AsyncBaseTransport | None) -> None:
+        """A new transport (tests): the clients made with the old one are dropped, and what
+        they found, so the next request goes through the new one."""
+        self._transport = value
+        self._provider = None
+        self._tvdb = None
+        self._cache.clear()
 
     async def _reset(self, _cfg: SystemConfig) -> None:
         await self.aclose()
