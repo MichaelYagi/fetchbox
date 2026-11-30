@@ -47,6 +47,7 @@ from fetchbox.modules.system.models import ConfigRow
 FORMAT = "fetchbox-config"
 VERSION = 1
 
+
 def _key(table: str, row: Any, natural: str) -> Any:
     """What matches an imported row to one here: its natural key (a profile: with its type)."""
     if table == "quality_profile":
@@ -213,7 +214,8 @@ class Portable:
                         row["settings"] = self._seal(name, row, local, secrets.get, incoming["id"])
                     label = str(row.get(natural))
                     if name == "quality_profile":
-                        label += " (TV)" if row["kind"] == "series" else ""  # Movies, Music: as named
+                        # TV's copies are marked; Movies' and Music's read as named
+                        label += " (TV)" if row["kind"] == "series" else ""
                     if local is None:
                         created.append(label)
                         if apply:
