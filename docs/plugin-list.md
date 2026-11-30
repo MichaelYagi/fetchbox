@@ -25,12 +25,16 @@ movie or show, or the whole library (on its card in Settings > Plugins), files t
 before the plugin included. Subtitles a file already has count and are never overwritten: a
 subtitle file beside it in that language (`Movie.eng.srt`, `Movie.English.sdh.srt` too), or,
 unless turned off, a subtitle track inside it (MKV); forced ones (signs only) don't count.
-Version 0.3.1 needs Fetchbox 0.10.4 or later.
+*Choose subtitles…* on a movie or an episode lists OpenSubtitles' subtitles in your
+languages, with filters (language, timed to this file, by people, hearing impaired): tick
+any, several of a language included (`Movie.en.2.srt`, …: Plex shows each); those already
+downloaded are marked and counted. Version 0.4.0 needs Fetchbox 0.10.4 or later; *Choose
+subtitles…* needs Fetchbox 0.10.31.
 
 - **Needs:** a free OpenSubtitles account's API key (Profile > API consumers > New
   consumer). Your username and password are optional: they raise the daily download limit.
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.3.1-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.4.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles)
 
 ## Comics

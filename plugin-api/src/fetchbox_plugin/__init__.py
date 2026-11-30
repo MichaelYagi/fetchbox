@@ -5,7 +5,17 @@ renamed or changes meaning. Install ``fetchbox-plugin-api`` to write, type-check
 plugin; Fetchbox itself includes it (``fetchbox.plugin`` is the same thing).
 """
 
-from fetchbox_plugin.addon import Addon, Panel, action, every, on, panel
+from fetchbox_plugin.addon import (
+    Addon,
+    Choice,
+    Choices,
+    Panel,
+    action,
+    chooser,
+    every,
+    on,
+    panel,
+)
 from fetchbox_plugin.context import Context
 from fetchbox_plugin.errors import NotFound, Refused
 from fetchbox_plugin.events import PUBLIC_EVENTS, PublicEvent
@@ -33,6 +43,8 @@ __all__ = [
     "PERMISSION_WORDS",
     "PUBLIC_EVENTS",
     "Addon",
+    "Choice",
+    "Choices",
     "Context",
     "Field",
     "File",
@@ -61,6 +73,7 @@ __all__ = [
     "TitleInfo",
     "Url",
     "action",
+    "chooser",
     "every",
     "on",
     "panel",

@@ -94,6 +94,33 @@ def action(label: str, *, on: Level = "item", needs_file: bool = False) -> Calla
     return deco
 
 
+@dataclass(frozen=True)
+class ChooserSpec:
+    label: str
+    level: Level
+    needs_file: bool
+    apply: str  # the method given the chosen ids
+
+
+def chooser(
+    label: str, *, apply: str, on: Level = "item", needs_file: bool = False
+) -> Callable[[F], F]:
+    """A button that opens a list to choose from (API 1.2, Fetchbox 0.10.31): ``async def
+    m(self, ctx, item) -> Choices``. Fetchbox shows the list in a dialog, with filters and
+    a checkbox per row; the ones ticked go to the ``apply`` method, ``async def a(self,
+    ctx, item, ids: list[str])``, run as a job (its message shown, as an action's)."""
+    if on not in LEVELS or on == "library":
+        raise ValueError("on= is title, group or item")
+    if not label.strip() or not apply.strip():
+        raise ValueError("a chooser needs a label and an apply method")
+
+    def deco(fn: F) -> F:
+        fn.__fetchbox_chooser__ = ChooserSpec(label, on, needs_file, apply)  # type: ignore[attr-defined]
+        return fn
+
+    return deco
+
+
 def every(*, days: float = 0, hours: float = 0, minutes: float = 0) -> Callable[[F], F]:
     """A scheduled job, shown in Fetchbox's job list: ``async def m(self, ctx)``."""
     interval = timedelta(days=days, hours=hours, minutes=minutes)
@@ -135,6 +162,30 @@ class Panel:
     done: bool = False
 
 
+@dataclass
+class Choice:
+    """One row of a chooser's list."""
+
+    id: str  # given back to the apply method when ticked
+    cells: dict[str, Any]  # column -> what it shows
+    tags: list[str] = field(default_factory=list)  # filters it matches ("By people")
+    group: str = ""  # its group, a filter of its own ("English")
+    mark: str = ""  # shown beside it ("Downloaded")
+
+
+@dataclass
+class Choices:
+    """What a chooser offers: the columns, the rows, the filters to offer."""
+
+    columns: list[str]
+    items: list[Choice] = field(default_factory=list)
+    filters: list[str] = field(default_factory=list)  # tags offered as filters
+    intro: str = ""  # a line above the list
+    note: str = ""  # a count or summary ("2 downloaded")
+    confirm: str = "Download"  # the button's label
+    empty: str = "Nothing found"  # said when there are no rows
+
+
 class Addon:
     """Something that reacts to Fetchbox: methods decorated with ``@on`` (events),
     ``@action`` (buttons), ``@every`` (schedules) and ``@panel`` (title page panels). List it
@@ -156,7 +207,9 @@ class Addon:
     @classmethod
     def handlers(cls) -> dict[str, list[tuple[str, Any]]]:
         """The add-on's decorated methods by what they are: on, action, every, panel."""
-        out: dict[str, list[tuple[str, Any]]] = {"on": [], "action": [], "every": [], "panel": []}
+        out: dict[str, list[tuple[str, Any]]] = {
+            "on": [], "action": [], "every": [], "panel": [], "chooser": []
+        }  # fmt: skip
         for name in dir(cls):
             fn = getattr(cls, name, None)
             for what in out:

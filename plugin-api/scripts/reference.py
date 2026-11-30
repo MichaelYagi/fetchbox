@@ -17,7 +17,19 @@ OUT = Path(__file__).resolve().parents[2] / "docs" / "plugin-api.md"
 
 GROUPS = {
     "The plugin": ["Plugin", "Permission", "PERMISSION_WORDS", "API_VERSION"],
-    "Add-ons": ["Addon", "on", "action", "every", "panel", "Panel", "PublicEvent", "PUBLIC_EVENTS"],
+    "Add-ons": [
+        "Addon",
+        "on",
+        "action",
+        "chooser",
+        "Choices",
+        "Choice",
+        "every",
+        "panel",
+        "Panel",
+        "PublicEvent",
+        "PUBLIC_EVENTS",
+    ],
     "Media kinds": [
         "MediaKind",
         "Hit",
