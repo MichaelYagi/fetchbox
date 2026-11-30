@@ -146,8 +146,8 @@ async def test_a_key_added_or_removed_refreshes_every_title(
     assert (
         await client.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
     ).status_code == 200
-    assert ("media.refresh_metadata", {"all": True}) in queued
-    await media.refresh_everything()
+    assert ("media.refresh_metadata", {"all": True, "ids": [tid]}) in queued  # the titles now
+    await media.refresh_everything([tid])
     poster = (await client.get(f"/titles/{tid}")).json()["poster_url"]
     assert poster and "image.tmdb.org" in poster
 
@@ -157,8 +157,8 @@ async def test_a_key_added_or_removed_refreshes_every_title(
     assert (
         await client.patch("/system/config", json={"tmdb": {"api_key": None}})
     ).status_code == 200
-    assert ("media.refresh_metadata", {"all": True}) in queued
-    out = await media.refresh_everything()
+    assert ("media.refresh_metadata", {"all": True, "ids": [tid]}) in queued
+    out = await media.refresh_everything([tid])
     assert out["refreshed"] >= 1 and not out["failed"]
     assert (await client.get(f"/titles/{tid}")).json()["poster_url"] == poster
     # the same key again (no change): nothing queued
@@ -212,3 +212,24 @@ async def test_a_new_transport_reaches_a_source_made_before_it(
         x for x in (await client.get("/system/health")).json()["checks"] if x["name"] == "metadata"
     )
     assert meta["status"] == "error" and f.requests
+
+
+async def test_a_key_with_no_titles_yet_refreshes_nothing(
+    client: httpx.AsyncClient, server: Running
+) -> None:
+    """Setting up: a key added before any title queues nothing (a title added later is
+    read with the key anyway)."""
+    queued: list[str] = []
+    jobs = server.app.state.fb.jobs
+    real = jobs.enqueue
+
+    async def spy(type: str, payload: Any = None, **kw: Any) -> Any:
+        queued.append(type)
+        return await real(type, payload, **kw)
+
+    jobs.enqueue = spy
+    server.app.state.discovery.transport = FakeTmdb().transport
+    assert (
+        await client.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
+    ).status_code == 200
+    assert "media.refresh_metadata" not in queued
