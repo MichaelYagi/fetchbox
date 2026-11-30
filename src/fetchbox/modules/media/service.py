@@ -158,8 +158,9 @@ class MediaService:
 
         @jobs.handler(REFRESH_JOB, queue="net", max_attempts=1)
         async def run(ctx: JobContext) -> dict[str, Any]:
-            if (ctx.payload or {}).get("all"):  # the source changed: every title, now
-                return await self.refresh_everything()
+            payload = ctx.payload or {}
+            if payload.get("all"):  # the source changed: the titles there were, now
+                return await self.refresh_everything(payload.get("ids"))
             return await self.refresh_stale()
 
         # A TMDB key added or removed: every title read again from its new source (its
@@ -170,7 +171,12 @@ class MediaService:
             has = self.discovery.tmdb_key
             if has != self._had_key:
                 self._had_key = has
-                await jobs.enqueue(REFRESH_JOB, {"all": True}, dedupe_key="refresh-all")
+                # the titles there are now (one added later is read with the new source
+                # anyway); none: nothing to do
+                ids = await self._refreshable_ids()
+                if ids:
+                    await jobs.enqueue(REFRESH_JOB, {"all": True, "ids": ids},
+                                       dedupe_key="refresh-all")  # fmt: skip
 
         self.discovery.config.on_change(changed)
 
@@ -700,13 +706,17 @@ class MediaService:
                 failed.append(f"{tid}: changed while refreshing")
         return {"refreshed": done, "failed": failed}
 
-    async def refresh_everything(self) -> dict[str, Any]:
-        """Every title, each once (after the metadata source changed). One failing doesn't
-        stop the rest; it's tried again at the scheduled refresh."""
+    async def _refreshable_ids(self) -> list[str]:
         async with self.db.sessionmaker() as s:
-            ids = list(
+            return list(
                 (await s.execute(select(Title.id).where(Title.tmdb_id.is_not(None)))).scalars()
             )
+
+    async def refresh_everything(self, ids: list[str] | None = None) -> dict[str, Any]:
+        """These titles (None: every one), each once, after the metadata source changed.
+        One failing doesn't stop the rest; it's tried again at the scheduled refresh."""
+        if ids is None:
+            ids = await self._refreshable_ids()
         done, failed = 0, []
         for tid in ids:
             try:
