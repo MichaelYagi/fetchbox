@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import pytest
 
 from fetchbox.modules.library.existing import folder_hints
 from tests.conftest import Running
@@ -160,12 +162,22 @@ async def _eps(c: httpx.AsyncClient, tid: str) -> dict[tuple[int, int], dict[str
 
 
 async def test_a_shows_episodes_already_in_its_folder_count(
-    c: httpx.AsyncClient, fakes: Fakes, server: Running
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Added with "Only new episodes" to a folder that already had its episodes (from
     before Fetchbox): they're in the library, not missing, and stay not wanted (nothing
     searched or upgraded). By name, however named; then by Plex; never guessed."""
     from fetchbox.providers.media_servers import MediaLink
+
+    # the library check Fetchbox runs once it starts: on a slow machine it can come late,
+    # beside this test's own looks (counting Plex's answers twice); run by hand below
+    existing = server.app.state.existing
+    scheduled_check = existing.rescan_all
+
+    async def not_now(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {"titles": 0, "adopted": 0, "titles_with_files": 0, "unplaced": 0}
+
+    monkeypatch.setattr(existing, "rescan_all", not_now)
 
     body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "future",
             "profile_id": await standard_hd(c), "search": False}  # fmt: skip
@@ -212,7 +224,7 @@ async def test_a_shows_episodes_already_in_its_folder_count(
     assert (await c.post(f"/titles/{tid}/rescan")).json()["adopted"] == 0
     assert asked == ["Severance"]
     _write(root, f"{rel}/Season 02/Severance.S02E05.1080p.WEB-DL.mkv")
-    out = await server.app.state.existing.rescan_all()  # the scheduled job
+    out = await scheduled_check()  # the scheduled job
     assert out["adopted"] == 1 and out["unplaced"] == 1
     assert (await _eps(c, tid))[(2, 5)]["state"] == "acquired"
     # the activity entry is written in the background: give it a moment (slow runners)
@@ -244,3 +256,27 @@ async def test_a_movie_already_in_its_folder_counts(
     r = await c.post("/titles", json={"tmdb_id": 194, "profile_id": await standard_hd(c),
                                       "search": False})  # fmt: skip
     assert (await c.post(f"/titles/{r.json()['id']}/rescan")).json()["adopted"] == 0
+
+
+async def test_two_looks_in_one_folder_take_turns(server: Running) -> None:
+    """Rescan folder while the scheduled check looks at the same title: one after the
+    other, never both at once (both would count the same files)."""
+    existing = server.app.state.existing
+    inside, most = 0, 0
+
+    async def slow(title: Any) -> dict[str, Any]:
+        nonlocal inside, most
+        inside += 1
+        most = max(most, inside)
+        await asyncio.sleep(0.05)
+        inside -= 1
+        return {"adopted": 0, "by_plex": 0, "unplaced": [], "folder": None}
+
+    existing._rescan_now = slow
+    t = SimpleNamespace(id="T1")
+    await asyncio.gather(existing._rescan(t), existing._rescan(t), existing._rescan(t))
+    assert most == 1
+    other = SimpleNamespace(id="T2")  # another title's folder: no need to wait
+    most = 0
+    await asyncio.gather(existing._rescan(t), existing._rescan(other))
+    assert most == 2
