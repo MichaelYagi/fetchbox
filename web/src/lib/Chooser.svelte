@@ -11,7 +11,7 @@
 	let error = $state('');
 	let busy = $state(false);
 	let picked = $state<Set<string>>(new Set());
-	let group = $state(''); // '' = every group
+	let groups = $state<Set<string>>(new Set()); // none ticked = every group
 	let wanted = $state<Set<string>>(new Set()); // tags a row must have
 	const open = $derived(chooserState.open);
 
@@ -22,7 +22,7 @@
 			data = null;
 			error = '';
 			picked = new Set();
-			group = '';
+			groups = new Set();
 			wanted = new Set();
 			el.showModal();
 			load(o.plugin, o.addon, o.method, o.item);
@@ -41,7 +41,8 @@
 	}
 
 	const rows = $derived(
-		(data?.items ?? []).filter((r) => (!group || r.group === group) && [...wanted].every((t) => (r.tags ?? []).includes(t)))
+		// any of the groups ticked (languages), and every tag ticked
+		(data?.items ?? []).filter((r) => (!groups.size || groups.has(r.group ?? '')) && [...wanted].every((t) => (r.tags ?? []).includes(t)))
 	);
 	const first = $derived(data?.columns[0] ?? '');
 	const rest = $derived((data?.columns ?? []).slice(1).filter((c) => !(data?.groups.length && c === 'Language')));
@@ -110,9 +111,9 @@
 			{#if data && (data.groups.length > 1 || data.filters.length)}
 				<div class="filters" role="group" aria-label="Filters">
 					{#if data.groups.length > 1}
-						<button class="chip" class:on={!group} aria-pressed={!group} onclick={() => (group = '')}>All</button>
+						<button class="chip" class:on={!groups.size} aria-pressed={!groups.size} onclick={() => (groups = new Set())}>All</button>
 						{#each data.groups as g (g)}
-							<button class="chip" class:on={group === g} aria-pressed={group === g} onclick={() => (group = group === g ? '' : g)}>{g}</button>
+							<button class="chip" class:on={groups.has(g)} aria-pressed={groups.has(g)} onclick={() => (groups = toggle(groups, g))}>{g}</button>
 						{/each}
 						<span class="sep" aria-hidden="true"></span>
 					{/if}
