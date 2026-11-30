@@ -415,7 +415,7 @@
 		<section id="computer">
 			<h2>This computer</h2>
 			<div class="card">
-				<table>
+				<table class="about">
 					<tbody>
 						<tr>
 							<td class="w muted">Running on</td>
@@ -462,7 +462,7 @@
 							<td class="w muted">Problems?</td>
 							<td>
 								<a class="button small" href="/api/v1/system/diagnostics" download>Download diagnostics</a>
-								<span class="muted small">a zip for bug reports: versions, health, settings and recent logs, with keys and passwords removed</span>
+								<div class="muted small">A zip for bug reports: versions, health, settings and recent logs, with keys and passwords removed.</div>
 							</td>
 						</tr>
 					</tbody>
@@ -1081,6 +1081,37 @@
 	.w {
 		width: 1%;
 		white-space: nowrap;
+	}
+	/* This computer: long values (a path, the install button's words) wrap in the card; on
+	   phones each label sits above its value */
+	.about td {
+		overflow-wrap: anywhere;
+	}
+	.about button,
+	.about .badge {
+		white-space: normal;
+		max-width: 100%;
+		text-align: left;
+	}
+	@media (max-width: 640px) {
+		.about tr {
+			display: block;
+			padding: 0.6rem 0;
+			border-bottom: 1px solid var(--border);
+		}
+		.about tr:last-child {
+			border-bottom: none;
+		}
+		.about td {
+			display: block;
+			width: auto;
+			padding: 0;
+			border: none;
+		}
+		.about td.w {
+			padding-bottom: 0.25rem;
+			font-size: 0.85rem;
+		}
 	}
 	/* phones: the check's name may wrap, so its message keeps room */
 	@media (max-width: 640px) {
