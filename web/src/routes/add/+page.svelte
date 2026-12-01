@@ -516,6 +516,12 @@
 							{kindOf(pending.kind).label} · nothing is
 							added or downloaded until you confirm
 						</p>
+						<!-- to be sure it's the right one before anything downloads -->
+						{#if pending.kind === 'music'}
+							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
+						{:else}
+							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
+						{/if}
 					</div>
 				</div>
 				{#if shots.length}
@@ -848,6 +854,10 @@
 		box-sizing: border-box;
 	}
 	/* a result and its link elsewhere (beside it: a link can't be inside the result's) */
+	.verify {
+		display: inline-block;
+		margin-top: 0.2rem;
+	}
 	.star {
 		margin-left: 0.5rem;
 		font-weight: 400;

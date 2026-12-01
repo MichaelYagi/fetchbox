@@ -40,9 +40,19 @@
 	const stage = $derived(stageOf(title, progress != null));
 	const c = $derived(counts(title));
 	const CHIP: Record<Stage, string> = { acquired: 'In your library', missing: 'Missing', downloading: 'Downloading', unmonitored: 'Not wanted' };
+	const away = $derived<[string, string] | null>(
+		(title.kind === 'movie' || title.kind === 'series') && title.tmdb_id
+			? [`https://www.themoviedb.org/${title.kind === 'movie' ? 'movie' : 'tv'}/${title.tmdb_id}`, 'TMDB']
+			: title.kind === 'music' && title.mbid
+				? [`https://musicbrainz.org/artist/${title.mbid}`, 'MusicBrainz']
+				: null
+	);
 	const ring = $derived(progress == null ? 0 : Math.max(0.02, Math.min(progress, 1)));
 </script>
 
+<!-- the poster opens the title; its corner, the title on TMDB or MusicBrainz (to be sure
+     it's the right one): a link beside the poster's, not inside it -->
+<div class="poster-box">
 <a class="card-poster" href="/title/{title.id}" title={title.name}>
 	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
 	<div class="art">
@@ -69,8 +79,44 @@
 		</div>
 	</div>
 </a>
+	{#if away}
+		<a class="away" href={away[0]} target="_blank" rel="noreferrer" title="{title.name} on {away[1]}" aria-label="{title.name} on {away[1]}">↗</a>
+	{/if}
+</div>
 
 <style>
+	.poster-box {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.poster-box > .card-poster {
+		flex: 1;
+	}
+	.away {
+		position: absolute;
+		top: 0.4rem;
+		left: 0.4rem;
+		z-index: 2;
+		width: 1.6rem;
+		height: 1.6rem;
+		display: grid;
+		place-items: center;
+		border-radius: 6px;
+		background: rgb(0 0 0 / 0.6);
+		color: #fff;
+		font-size: 0.8rem;
+		text-decoration: none;
+		opacity: 0.85;
+	}
+	.away:hover,
+	.away:focus-visible {
+		opacity: 1;
+		background: var(--accent);
+		color: var(--accent-text);
+		text-decoration: none;
+	}
 	.card-poster {
 		display: flex;
 		flex-direction: column;
