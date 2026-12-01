@@ -218,7 +218,8 @@
 		color: var(--warn);
 		border-color: currentColor;
 	}
-	.owned.downloading {
+	.owned.downloading,
+	.owned.upcoming {
 		color: var(--accent);
 		border-color: currentColor;
 	}

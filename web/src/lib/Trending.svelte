@@ -399,6 +399,7 @@
 		background: var(--warn-bg);
 		color: var(--warn);
 	}
+	.have.upcoming,
 	.have.downloading {
 		background: var(--info-bg, var(--surface-2));
 		color: var(--accent);
