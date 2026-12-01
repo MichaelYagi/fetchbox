@@ -44,6 +44,7 @@
 
 <script lang="ts">
 	import { ApiError } from './api.ts';
+	import Section from './Section.svelte';
 
 	// Plugins on a title page: their panels (drawn by Fetchbox: a status line, a table,
 	// buttons) and their actions. Nothing shows when no plugin has anything for it.
@@ -118,7 +119,8 @@
 </script>
 
 {#if cards.length}
-	<h2>Plugins</h2>
+	<!-- closed: each plugin's own status, in a line (Subtitles: English: in the video…) -->
+	<Section id="plugins" title="Plugins" summary={cards.map((c) => [c.panels[0]?.title ?? c.name, c.panels[0]?.status].filter(Boolean).join(': ')).join(' · ')}>
 	{#each cards as c (c.plugin)}
 		<div class="card stack plugin">
 			{#each c.panels.length ? c.panels : [null] as p, i (i)}
@@ -153,6 +155,7 @@
 			{/each}
 		</div>
 	{/each}
+	</Section>
 {/if}
 
 <style>
