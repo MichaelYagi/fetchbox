@@ -66,6 +66,18 @@ def redact_processor(
     return event_dict
 
 
+def shared_processors() -> list[Any]:
+    """What every log line goes through: level, logger, time, exceptions, redaction."""
+    return [
+        structlog.contextvars.merge_contextvars,
+        structlog.stdlib.add_log_level,
+        structlog.stdlib.add_logger_name,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        structlog.processors.format_exc_info,
+        redact_processor,
+    ]
+
+
 def configure_logging(
     level: str = "info",
     fmt: str = "auto",
@@ -79,14 +91,7 @@ def configure_logging(
     tty = sys.stderr is not None and sys.stderr.isatty()
     console_human = fmt == "console" or (fmt == "auto" and tty)
 
-    shared: list[Any] = [
-        structlog.contextvars.merge_contextvars,
-        structlog.stdlib.add_log_level,
-        structlog.stdlib.add_logger_name,
-        structlog.processors.TimeStamper(fmt="iso", utc=True),
-        structlog.processors.format_exc_info,
-        redact_processor,
-    ]
+    shared = shared_processors()
 
     structlog.configure(
         processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
@@ -122,6 +127,13 @@ def configure_logging(
         )
         fh.setFormatter(formatter(structlog.processors.JSONRenderer()))
         root.addHandler(fh)
+
+    # the live logs page: the recent lines in memory, from the end of the log file at start
+    from fetchbox.core.logbuffer import buffer
+
+    live = buffer()
+    if logs_dir is not None:
+        live.load_tail(logs_dir / "fetchbox.log")
 
     for noisy in ("uvicorn.access", "alembic", "httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(max(lvl, logging.WARNING))

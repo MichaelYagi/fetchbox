@@ -5338,6 +5338,52 @@
     "title": "LiveOut",
     "type": "object"
    },
+   "LogLineOut": {
+    "properties": {
+     "area": {
+      "description": "Where in Fetchbox it's from: Downloads, Search, \u2026",
+      "title": "Area",
+      "type": "string"
+     },
+     "event": {
+      "title": "Event",
+      "type": "string"
+     },
+     "fields": {
+      "additionalProperties": true,
+      "description": "Everything else on it",
+      "title": "Fields",
+      "type": "object"
+     },
+     "level": {
+      "title": "Level",
+      "type": "string"
+     },
+     "logger": {
+      "title": "Logger",
+      "type": "string"
+     },
+     "seq": {
+      "description": "Only goes up: ask for lines after the last one you have",
+      "title": "Seq",
+      "type": "integer"
+     },
+     "time": {
+      "title": "Time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "seq",
+     "time",
+     "level",
+     "area",
+     "logger",
+     "event"
+    ],
+    "title": "LogLineOut",
+    "type": "object"
+   },
    "LoginCodeIn": {
     "properties": {
      "code": {
@@ -5393,6 +5439,45 @@
      "path"
     ],
     "title": "LoginLinkOut",
+    "type": "object"
+   },
+   "LogsOut": {
+    "properties": {
+     "areas": {
+      "description": "Every area there is, for the filters",
+      "items": {
+       "type": "string"
+      },
+      "title": "Areas",
+      "type": "array"
+     },
+     "last": {
+      "description": "The newest line's number (ask after it next time)",
+      "title": "Last",
+      "type": "integer"
+     },
+     "levels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Levels",
+      "type": "array"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/LogLineOut"
+      },
+      "title": "Lines",
+      "type": "array"
+     }
+    },
+    "required": [
+     "lines",
+     "last",
+     "areas",
+     "levels"
+    ],
+    "title": "LogsOut",
     "type": "object"
    },
    "MatchedFormat": {
@@ -23688,6 +23773,154 @@
      }
     ],
     "summary": "Get Health",
+    "tags": [
+     "system"
+    ]
+   }
+  },
+  "/api/v1/system/logs": {
+   "get": {
+    "description": "The recent log lines (the last few thousand), newest last; filtered.",
+    "operationId": "recent_logs_api_v1_system_logs_get",
+    "parameters": [
+     {
+      "description": "Only lines after this number",
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "Only lines after this number",
+       "minimum": 0,
+       "title": "After",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "This level and worse: debug \u2026 critical",
+      "in": "query",
+      "name": "level",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "This level and worse: debug \u2026 critical",
+       "title": "Level"
+      }
+     },
+     {
+      "description": "Comma separated: Downloads,Search",
+      "in": "query",
+      "name": "areas",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Comma separated: Downloads,Search",
+       "title": "Areas"
+      }
+     },
+     {
+      "description": "Text anywhere in the line",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "Text anywhere in the line",
+       "maxLength": 200,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 500,
+       "maximum": 2000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LogsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Recent Logs",
+    "tags": [
+     "system"
+    ]
+   }
+  },
+  "/api/v1/system/logs/download": {
+   "get": {
+    "description": "Every log file (the current one and the older ones it rotated into), in a zip;\ncredentials scrubbed.",
+    "operationId": "download_logs_api_v1_system_logs_download_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/zip": {}
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Download Logs",
     "tags": [
      "system"
     ]
