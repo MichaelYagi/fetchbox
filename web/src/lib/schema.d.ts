@@ -5903,6 +5903,8 @@ export interface components {
             tmdb_id: number;
             /** Trailer Url */
             trailer_url?: string | null;
+            /** Votes */
+            votes?: number | null;
             /** Year */
             year?: number | null;
         };
@@ -7400,6 +7402,8 @@ export interface components {
             trailer_url?: string | null;
             /** Tvdb Id */
             tvdb_id?: number | null;
+            /** Votes */
+            votes?: number | null;
             /** Year */
             year?: number | null;
         };
@@ -7915,6 +7919,11 @@ export interface components {
             poster_url?: string | null;
             /** Profile Id */
             profile_id: string;
+            /**
+             * Rating
+             * @description 0-10, its viewers' (none with too few votes; kept on refresh)
+             */
+            rating?: number | null;
             /** Refreshed At */
             refreshed_at: string | null;
             /**
@@ -8021,8 +8030,12 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
             /** Tmdb Id */
             tmdb_id: number;
+            /** Votes */
+            votes?: number | null;
             /** Year */
             year?: number | null;
         };

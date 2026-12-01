@@ -103,6 +103,9 @@ class TitleOut(_Versioned):
     overview: str = ""
     poster_url: str | None = None
     genres: list[str] = []
+    rating: float | None = Field(
+        None, description="0-10, its viewers' (none with too few votes; kept on refresh)"
+    )
     alt_titles: list[str] = []
     added_at: datetime
     refreshed_at: datetime | None
@@ -173,6 +176,7 @@ def title_out(
         overview=meta.get("overview") or "",
         poster_url=meta.get("poster_url"),
         genres=meta.get("genres") or [],
+        rating=meta.get("rating") if isinstance(meta.get("rating"), int | float) else None,
         alt_titles=meta.get("alt_titles") or [],
         added_at=t.added_at,
         refreshed_at=t.refreshed_at,

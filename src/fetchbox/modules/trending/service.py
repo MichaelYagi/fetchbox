@@ -83,6 +83,12 @@ class Group:
         return self.leechers + self.seeders + self.grabs
 
 
+def _before_ratings(m: TrendingMatch) -> bool:
+    """A movie or show matched before ratings were kept (0.10.36): matched again, once."""
+    summary = (m.found or {}).get("summary")
+    return isinstance(summary, dict) and "rating" not in summary
+
+
 def _when(r: TrendingRelease) -> datetime:
     return r.published_at or r.first_seen
 
@@ -269,6 +275,7 @@ class TrendingService:
             g for g in top
             if g.key not in done
             or (not done[g.key].matched and done[g.key].tried_at < now - RETRY_UNMATCHED)
+            or _before_ratings(done[g.key])
         ]  # fmt: skip
         matched = 0
         for g in todo:

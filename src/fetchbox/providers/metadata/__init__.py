@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel
 
@@ -24,6 +24,18 @@ class MetadataError(Exception):
         self.message = message
 
 
+MIN_VOTES = 50  # fewer votes than this: no rating shown (a "10.0" from three people says little)
+
+
+def score(average: Any, votes: Any = None) -> float | None:
+    """A 0-10 rating to show, to one decimal: None when there's none, or too few votes."""
+    if not isinstance(average, int | float) or not average:
+        return None
+    if isinstance(votes, int) and votes < MIN_VOTES:
+        return None
+    return round(float(average), 1)
+
+
 class TitleSummary(BaseModel):
     kind: MediaKind
     tmdb_id: int
@@ -33,6 +45,8 @@ class TitleSummary(BaseModel):
     year: int | None = None
     overview: str = ""
     poster_url: str | None = None
+    rating: float | None = None  # 0-10 (TMDB's users; TVmaze, Trakt): none under MIN_VOTES
+    votes: int | None = None  # how many rated it, when the source says
 
 
 class CastMember(BaseModel):

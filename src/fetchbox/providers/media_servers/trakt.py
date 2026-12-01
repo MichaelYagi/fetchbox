@@ -74,7 +74,7 @@ class Trakt:
         what = "movies" if kind == "movie" else "shows"
         key = "movie" if kind == "movie" else "show"
         path = f"/{what}/trending" if window == "day" else f"/{what}/watched/weekly"
-        rows = await self._get(f"{path}?limit=40", "Trakt")
+        rows = await self._get(f"{path}?limit=40&extended=full", "Trakt")  # (full: ratings)
         if not isinstance(rows, list):
             raise TraktError("invalid_response", "Trakt's list is not a list")
         out = []
@@ -85,7 +85,8 @@ class Trakt:
                 continue
             people = row.get("watchers") if window == "day" else row.get("watcher_count")
             out.append({"tmdb_id": int(tmdb), "name": m.get("title") or "?",
-                        "year": m.get("year"), "people": int(people or 0)})  # fmt: skip
+                        "year": m.get("year"), "people": int(people or 0),
+                        "rating": m.get("rating"), "votes": m.get("votes")})  # fmt: skip
         return out
 
     async def watchlist(self, username: str) -> list[WatchItem]:

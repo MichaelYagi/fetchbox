@@ -55,6 +55,7 @@ def _movie_meta(m: MovieDetail) -> dict[str, Any]:
         "overview": m.overview,
         "poster_url": m.poster_url,
         "genres": m.genres,
+        "rating": m.rating,  # 0-10, none with too few votes (Library cards show it)
         "alt_titles": m.alt_titles,
         "release_date": m.release_date.isoformat() if m.release_date else None,
         "theatrical_date": m.theatrical_date.isoformat() if m.theatrical_date else None,
@@ -98,6 +99,7 @@ def _series_meta(d: SeriesDetail) -> dict[str, Any]:
         "overview": d.overview,
         "poster_url": d.poster_url,
         "genres": d.genres,
+        "rating": d.rating,  # 0-10, none with too few votes (Library cards show it)
         "alt_titles": d.alt_titles,
         "ended": d.ended,
     }
@@ -699,6 +701,17 @@ class MediaService:
                     )
                 ).scalars()
             )
+            # titles from before ratings were kept (0.10.37): read again soon, not in a week
+            if len(ids) < limit:
+                rows = await s.execute(
+                    select(Title.id, Title.meta).where(
+                        Title.tmdb_id.is_not(None), Title.kind.in_(("movie", "series"))
+                    )
+                )
+                ids += [
+                    i for i, meta in rows
+                    if i not in ids and "rating" not in (meta or {})
+                ][: limit - len(ids)]  # fmt: skip
         done, failed = 0, []
         for tid in ids:
             try:

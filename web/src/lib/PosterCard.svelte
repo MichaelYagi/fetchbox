@@ -65,7 +65,7 @@
 	<div class="meta">
 		<div class="name">{title.name}</div>
 		<div class="muted small sub">
-			{subtitle}{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
+			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title="Viewers' rating">★ {title.rating.toFixed(1)}</span>{/if}</span>{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
 		</div>
 	</div>
 </a>
@@ -181,5 +181,8 @@
 	}
 	.count {
 		font-variant-numeric: tabular-nums;
+	}
+	.star {
+		white-space: nowrap;
 	}
 </style>

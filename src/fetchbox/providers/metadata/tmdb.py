@@ -26,6 +26,7 @@ from fetchbox.providers.metadata import (
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
+    score,
 )
 
 API_URL = "https://api.themoviedb.org/3"
@@ -106,10 +107,11 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
         if hit:
             trailer = f"https://www.youtube.com/watch?v={hit['key']}"
             break
-    rating = r.get("vote_average")
+    votes = r.get("vote_count")
     return {
         "tagline": (r.get("tagline") or "").strip() or None,
-        "rating": round(float(rating), 1) if isinstance(rating, int | float) and rating else None,
+        "rating": score(r.get("vote_average"), votes),
+        "votes": votes if isinstance(votes, int) else None,
         "certification": certification,
         "cast": cast,
         "trailer_url": trailer,
@@ -240,6 +242,8 @@ class TmdbProvider(MetadataProvider):
             year=released.year if released else None,
             overview=r.get("overview") or "",
             poster_url=_poster(r.get("poster_path")),
+            rating=score(r.get("vote_average"), r.get("vote_count")),
+            votes=r.get("vote_count") if isinstance(r.get("vote_count"), int) else None,
         )
 
     async def search(
@@ -276,7 +280,7 @@ class TmdbProvider(MetadataProvider):
         dates = _release_dates(r.get("release_dates"))
         base = self._summary("movie", r)
         return MovieDetail(
-            **base.model_dump(),
+            **base.model_dump(exclude={"rating", "votes"}),  # (the details say theirs)
             imdb_id=r.get("imdb_id") or None,
             runtime=r.get("runtime") or None,
             status=r.get("status"),
@@ -307,7 +311,7 @@ class TmdbProvider(MetadataProvider):
         ]
         seasons = await asyncio.gather(*(self._season(tv_id, n) for n in numbers))
         return SeriesDetail(
-            **base.model_dump(),
+            **base.model_dump(exclude={"rating", "votes"}),  # (the details say theirs)
             imdb_id=ids.get("imdb_id") or None,
             tvdb_id=ids.get("tvdb_id") or None,
             status=r.get("status"),
