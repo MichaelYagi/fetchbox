@@ -187,8 +187,7 @@
 	{#if session.host}
 		<footer>
 			Fetchbox{session.version ? ` ${session.version}` : ''} is running on <strong>{session.host.name}</strong>
-			({session.host.wsl_distro ? `Linux, ${session.host.wsl_distro} in WSL` : session.host.os}): every
-			folder shown here is on that machine.
+			({session.host.wsl_distro ? `Linux, ${session.host.wsl_distro} in WSL` : session.host.os}).
 			<a href="/settings/general#computer">Details</a>
 		</footer>
 	{/if}
