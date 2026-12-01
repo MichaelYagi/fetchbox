@@ -8,6 +8,7 @@
 	import { ownProfiles } from '#lib/kinds.ts';
 	import ReleasesTable from '#lib/ReleasesTable.svelte';
 	import Cover from '#lib/Cover.svelte';
+	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
 	import { ago, ApiError, bytes, del, duration, get, patch, post, put, type S, type Title } from '#lib/api.ts';
 
@@ -620,6 +621,19 @@
 		}
 		return out;
 	});
+	// what a closed section has in it, in a line
+	function filesLine(): string {
+		if (!files.length) return 'No file yet';
+		const size = bytes(files.reduce((n, f) => n + (f.size ?? 0), 0));
+		const subs = files.reduce((n, f) => n + (f.sidecars?.length ?? 0), 0);
+		const what = files.length === 1 ? `${files[0].quality.name} · ${size}` : `${files.length} files · ${size}`;
+		return subs ? `${what} · ${subs} beside ${files.length === 1 ? 'it' : 'them'}` : what;
+	}
+	function historyLine(): string {
+		const h = grouped[0]?.h;
+		if (!h) return 'Nothing yet';
+		return `${EVENTS[h.type] ?? h.type} ${ago(h.created_at)}${grouped.length > 1 ? ` · ${grouped.length} events` : ''}`;
+	}
 	function describe(h: S['HistoryOut']): string {
 		const d = h.data as Record<string, unknown>;
 		if (h.type === 'plugin_action') return `${d.plugin}: ${d.label}: ${d.message}`;
@@ -1180,7 +1194,7 @@
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
-		<h2>Files</h2>
+		<Section id="files" title="Files" summary={filesLine()}>
 		{#if files.length === 0}
 			<p class="muted">No file yet.</p>
 		{:else}
@@ -1213,8 +1227,9 @@
 				</div>
 			{/each}
 		{/if}
+		</Section>
 
-		<h2>History</h2>
+		<Section id="history" title="History" summary={historyLine()}>
 		{#if history.length === 0}
 			<p class="muted">Nothing yet.</p>
 		{:else}
@@ -1234,6 +1249,7 @@
 				{/each}
 			</ol>
 		{/if}
+		</Section>
 	{/if}
 </main>
 
