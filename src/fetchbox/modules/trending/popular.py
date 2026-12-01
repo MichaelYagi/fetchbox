@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import structlog
 
 from fetchbox.providers.media_servers.trakt import Trakt, TraktError
-from fetchbox.providers.metadata import MetadataError, TitleSummary
+from fetchbox.providers.metadata import MetadataError, TitleSummary, score
 from fetchbox.providers.metadata.listenbrainz import ListenBrainz, ListenBrainzError
 from fetchbox.providers.metadata.tmdb import TmdbProvider
 
@@ -91,7 +91,8 @@ class PopularLists:
         verb = "watching now" if window == "day" else "watched this week"
         return Popular("Trakt", items=[
             {"summary": TitleSummary(kind=video, tmdb_id=r["tmdb_id"], name=r["name"],
-                                     year=r["year"]),
+                                     year=r["year"], rating=score(r["rating"], r["votes"]),
+                                     votes=r["votes"] if isinstance(r["votes"], int) else None),
              "stat": f"{_count(r['people'])} {verb}" if r["people"] else None}
             for r in rows
         ])  # fmt: skip

@@ -6288,6 +6288,17 @@
       ],
       "title": "Trailer Url"
      },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
+     },
      "year": {
       "anyOf": [
        {
@@ -9659,6 +9670,17 @@
       ],
       "title": "Tvdb Id"
      },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
+     },
      "year": {
       "anyOf": [
        {
@@ -10885,6 +10907,18 @@
       "title": "Profile Id",
       "type": "string"
      },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "0-10, its viewers' (none with too few votes; kept on refresh)",
+      "title": "Rating"
+     },
      "refreshed_at": {
       "anyOf": [
        {
@@ -11230,9 +11264,31 @@
       ],
       "title": "Poster Url"
      },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
      "tmdb_id": {
       "title": "Tmdb Id",
       "type": "integer"
+     },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
      },
      "year": {
       "anyOf": [

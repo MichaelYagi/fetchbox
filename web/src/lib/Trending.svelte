@@ -36,6 +36,7 @@
 		pick: Pick | null;
 		search: string;
 		link: [string, string] | null;
+		rating?: number | null;
 	};
 	let { kind, plural = 'titles', onpick, onsearch }: { kind: string; plural?: string; onpick: (item: Pick) => void; onsearch: (text: string) => void } = $props();
 
@@ -147,7 +148,8 @@
 				titleId: i.title_id,
 				pick: i.summary || i.artist ? { summary: i.summary, artist: i.artist } : null,
 				search: i.name,
-				link: away(i.summary, i.album)
+				link: away(i.summary, i.album),
+				rating: i.summary?.rating
 			}));
 		}
 		if (!data) return null;
@@ -162,7 +164,8 @@
 			titleId: i.title_id,
 			pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, hit: i.hit } : null,
 			search: i.search,
-			link: away(i.summary, i.album)
+			link: away(i.summary, i.album),
+			rating: i.summary?.rating
 		}));
 	});
 	const shown = $derived((cards ?? []).slice(0, more ? 40 : SHOWN));
@@ -246,7 +249,7 @@
 							<!-- music: the album first, its artist under it; else the title, its year and episode -->
 							<span class="t">{square && c.detail ? c.detail : c.name}</span>
 							<span class="sub muted">
-								{(square && c.detail ? [c.name, c.year] : [c.year, c.detail]).filter(Boolean).join(' · ')}{#if !c.pick && !c.titleId}{c.year || c.detail ? ' · ' : ''}search{/if}
+								{(square && c.detail ? [c.name, c.year] : [c.year, c.rating ? `★ ${c.rating.toFixed(1)}` : null, c.detail]).filter(Boolean).join(' · ')}{#if !c.pick && !c.titleId}{c.year || c.detail ? ' · ' : ''}search{/if}
 							</span>
 							{#if c.line || c.tags.length}
 								<span class="stat">{[c.line, short(c.tags)].filter(Boolean).join(' · ')}</span>

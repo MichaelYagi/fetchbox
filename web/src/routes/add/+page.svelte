@@ -485,7 +485,7 @@
 						<Cover src={r.poster_url} name={r.name} width="72px" radius="6px" />
 						<div class="body">
 							<div class="spread">
-								<strong>{r.name} {r.year ? `(${r.year})` : ''}</strong>
+								<strong>{r.name} {r.year ? `(${r.year})` : ''}{#if r.rating}<span class="star" title="Viewers' rating">★ {r.rating.toFixed(1)}</span>{/if}</strong>
 								{#if mine}<span class="owned small">In library</span>{/if}
 							</div>
 							{#if r.original_name && r.original_name !== r.name}
@@ -848,6 +848,12 @@
 		box-sizing: border-box;
 	}
 	/* a result and its link elsewhere (beside it: a link can't be inside the result's) */
+	.star {
+		margin-left: 0.5rem;
+		font-weight: 400;
+		color: var(--muted);
+		white-space: nowrap;
+	}
 	.hit {
 		position: relative;
 		min-width: 0;

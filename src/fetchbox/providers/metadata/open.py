@@ -37,6 +37,7 @@ from fetchbox.providers.metadata import (
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
+    score,
 )
 
 TVMAZE = "https://api.tvmaze.com"
@@ -351,6 +352,7 @@ class OpenProvider(MetadataProvider):
             original_language=_LANGUAGES.get(s.get("language") or ""),
             year=first.year if first else None, overview=_text(s.get("summary")),
             poster_url=_image(s.get("image")),
+            rating=score((s.get("rating") or {}).get("average")),  # (TVmaze: no vote count)
         )  # fmt: skip
 
     # ---- details ----------------------------------------------------------------------------
@@ -503,7 +505,7 @@ class OpenProvider(MetadataProvider):
         status = full.get("status")
         ext = full.get("externals") or {}
         return SeriesDetail(
-            **base.model_dump(exclude={"kind"}),
+            **base.model_dump(exclude={"kind", "rating", "votes"}),
             imdb_id=ext.get("imdb"), tvdb_id=ext.get("thetvdb"),
             status={"Running": "Returning Series", "To Be Determined": "Returning Series",
                     "In Development": "In Production"}.get(status or "", status),
@@ -511,7 +513,7 @@ class OpenProvider(MetadataProvider):
             genres=list(full.get("genres") or []),
             alt_titles=[a["name"] for a in akas if isinstance(a, dict) and a.get("name")][:20],
             backdrop_urls=[u for u in backdrops if u][:8], seasons=seasons, cast=cast,
-            rating=round(float(rating), 1) if isinstance(rating, int | float) else None,
+            rating=score(rating),
             credits=[Credit(name="TVmaze", url=full.get("url") or f"https://www.tvmaze.com/shows/{sid}",
                             what="show, episodes, pictures, CC BY-SA")],
         )  # fmt: skip

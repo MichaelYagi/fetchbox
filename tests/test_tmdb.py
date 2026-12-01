@@ -140,8 +140,11 @@ def test_title_page_extras_from_tmdb() -> None:
     )
     assert out["cast"][1]["character"] is None
     # nothing given: nothing shown
-    assert _extras({}, None) == {"tagline": None, "rating": None, "certification": None,
-                                 "cast": [], "trailer_url": None}  # fmt: skip
+    assert _extras({}, None) == {"tagline": None, "rating": None, "votes": None,
+                                 "certification": None, "cast": [],
+                                 "trailer_url": None}  # fmt: skip
+    # too few votes: no rating shown (a handful of 10s says little)
+    assert _extras({"vote_average": 10, "vote_count": 3}, None)["rating"] is None
     # the US certification first, else any
     rd = {"results": [{"iso_3166_1": "GB", "release_dates": [{"certification": "15"}]},
                       {"iso_3166_1": "US", "release_dates": [{"certification": ""},
