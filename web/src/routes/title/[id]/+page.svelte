@@ -95,9 +95,12 @@
 		measure();
 		const watch = new ResizeObserver(measure);
 		watch.observe(root);
+		// it reaches a few pixels past each edge (no rounding gap): clipped, never scrolled to
+		root.style.overflowX = 'clip';
 		return () => {
 			watch.disconnect();
 			root.style.removeProperty('--page-width');
+			root.style.overflowX = '';
 		};
 	});
 	// where the poster goes: Plex when you have it there, else TMDB
@@ -1311,8 +1314,11 @@
 	   stays readable in every theme; the poster sits on top of it */
 	/* The hero: the scene runs the page's full width, taller, and fades into the page */
 	.head.backdrop {
-		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
-		margin: -1rem calc((100% - var(--page-width, 100%)) / 2) 0;
+		/* the page's full width, from right under the top bar: past each edge by a few
+		   pixels (rounding never leaves a gap; the page clips what's past, see above) */
+		--bleed: 4px;
+		padding: 3.5rem calc(max(1.25rem, (var(--page-width, 100%) - 100%) / 2) + var(--bleed)) 1.5rem;
+		margin: calc(-1 * var(--main-top, 1.5rem)) calc((100% - var(--page-width, 100%)) / 2 - var(--bleed)) 0;
 		min-height: 22rem;
 		/* the text stays readable on any picture (an all-white one in a dark theme, an
 		   all-black one in the light): the theme's own colour, strong behind the text on the
