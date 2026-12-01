@@ -45,7 +45,8 @@
 		onpick,
 		onsearch,
 		serverApp = '',
-		inServer = () => false
+		inServer = () => false,
+		statusOf = () => null
 	}: {
 		kind: string;
 		plural?: string;
@@ -53,6 +54,8 @@
 		onsearch: (text: string) => void;
 		serverApp?: string; // Plex, Jellyfin, Emby: what has them
 		inServer?: (tmdbId: number) => boolean; // a movie or show it has: "In Plex"
+		// one already added: what it is now (In library, Missing, Downloading, Not wanted)
+		statusOf?: (titleId: string) => { label: string; tone: string } | null;
 	} = $props();
 
 	const SHOWN = 12;
@@ -254,14 +257,14 @@
 							role={c.titleId ? undefined : 'button'}
 							tabindex="0"
 							class="pick"
-							aria-label={c.titleId ? `${c.name}: in your library` : c.pick ? `Add ${c.name}` : `Search for ${c.name}`}
+							aria-label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `Add ${c.name}` : `Search for ${c.name}`}
 							onclick={c.titleId ? undefined : () => open(c)}
 							onkeydown={c.titleId ? undefined : (e: KeyboardEvent) => key(e, c)}
 						>
 							<span class="art">
 								<Cover src={c.poster} name={c.name} ratio={square ? '1' : '2 / 3'} radius="8px" />
 								<span class="rank" aria-hidden="true">{n + 1}</span>
-								{#if c.titleId}<span class="have">✓ In library</span>{:else if c.tmdb && inServer(c.tmdb)}<span class="have inserver">In {serverApp}</span>{/if}
+								{#if c.titleId}{@const st = statusOf(c.titleId) ?? { label: '✓ In library', tone: 'acquired' }}<span class="have {st.tone}">{st.label}</span>{:else if c.tmdb && inServer(c.tmdb)}<span class="have inserver">In {serverApp}</span>{/if}
 							</span>
 							<!-- music: the album first, its artist under it; else the title, its year and episode -->
 							<span class="t">{square && c.detail ? c.detail : c.name}</span>
@@ -391,6 +394,18 @@
 		color: var(--ok);
 		font-size: 0.72rem;
 		font-weight: 600;
+	}
+	.have.missing {
+		background: var(--warn-bg);
+		color: var(--warn);
+	}
+	.have.downloading {
+		background: var(--info-bg, var(--surface-2));
+		color: var(--accent);
+	}
+	.have.unmonitored {
+		background: var(--surface-2);
+		color: var(--muted);
 	}
 	.have.inserver {
 		background: var(--info-bg, var(--surface-2));

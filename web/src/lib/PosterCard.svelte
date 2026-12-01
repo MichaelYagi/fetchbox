@@ -23,6 +23,23 @@
 		return null;
 	}
 
+	/** What a card says about a title already added (search results, Trending): as its
+	 *  poster's chip and its page say, not just "added". */
+	export function statusOf(t: Title): { label: string; tone: Stage } {
+		const stage = stageOf(t, false);
+		const c = counts(t);
+		const label =
+			stage === 'acquired'
+				? '✓ In library'
+				: stage === 'downloading'
+					? 'Downloading'
+					: stage === 'unmonitored'
+						? 'Not wanted'
+						: c && c.acquired > 0
+							? `Missing ${c.noun}`
+							: 'Missing';
+		return { label, tone: stage };
+	}
 	// (the generated poster lives in Cover.svelte; re-exported for older imports)
 	export { generated } from './Cover.svelte';
 </script>
