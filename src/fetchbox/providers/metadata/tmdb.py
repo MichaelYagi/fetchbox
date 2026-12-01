@@ -261,6 +261,12 @@ class TmdbProvider(MetadataProvider):
             )
         return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
 
+    async def trending(self, kind: MediaKind, window: str = "week") -> list[TitleSummary]:
+        """TMDB's trending movies or shows, today or this week (its own popularity)."""
+        what = "movie" if kind == "movie" else "tv"
+        data = await self._get(f"/trending/{what}/{'day' if window == 'day' else 'week'}")
+        return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
+
     async def get_movie(self, ext_id: str) -> MovieDetail:
         r = await self._get(
             f"/movie/{int(ext_id)}",

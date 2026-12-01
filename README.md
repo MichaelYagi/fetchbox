@@ -29,6 +29,10 @@ What it does:
   the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,
   show, season or episode in Plex, Jellyfin or Emby, and a file whose name doesn't say which
   episode it is gets placed by the server's own matching.
+- **Trending on the Add page:** what's **popular** (TMDB's or Trakt's trending movies and
+  shows, ListenBrainz's most-listened albums) and what's **most downloaded** on your own
+  indexers right now (movies, TV, music and plugin types like comics), today or this
+  week. A tap opens the usual Add dialog; anything you have already says so.
 - **Your Plex watchlist:** press *+ Watchlist* in any Plex app (TV, phone, plex.tv) and
   it's added and downloaded. Fetchbox uses the token your Plex server was added with, or
   Plex's own sign-in for anyone else in the household; optionally it asks you first.

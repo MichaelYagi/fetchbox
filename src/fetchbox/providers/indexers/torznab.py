@@ -456,6 +456,11 @@ class TorznabProvider(IndexerProvider):
         )
         return await self._items(t="search", cat=",".join(map(str, cats)), limit=self._limit(caps))
 
+    async def feed(self, kind: str, categories: tuple[int, ...] = ()) -> list[ReleaseCandidate]:
+        caps = await self.caps()
+        cat = ",".join(map(str, categories)) if categories else self._cats(kind)
+        return await self._items(t="search", cat=cat, limit=self._limit(caps))
+
     async def resolve(self, c: ReleaseCandidate) -> TorrentSource:
         if c.protocol == "usenet":
             return await self._nzb(c)

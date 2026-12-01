@@ -68,6 +68,26 @@ class Trakt:
         except ValueError:
             raise TraktError("invalid_response", "Trakt sent something unexpected") from None
 
+    async def popular(self, kind: str, window: str = "week") -> list[dict[str, Any]]:
+        """What Trakt's users are watching: right now (``day``: watchers) or the most
+        watched this week. Each: {tmdb_id, name, year, people}."""
+        what = "movies" if kind == "movie" else "shows"
+        key = "movie" if kind == "movie" else "show"
+        path = f"/{what}/trending" if window == "day" else f"/{what}/watched/weekly"
+        rows = await self._get(f"{path}?limit=40", "Trakt")
+        if not isinstance(rows, list):
+            raise TraktError("invalid_response", "Trakt's list is not a list")
+        out = []
+        for row in rows:
+            m = row.get(key) if isinstance(row, dict) else None
+            tmdb = ((m or {}).get("ids") or {}).get("tmdb")
+            if not m or not tmdb:
+                continue
+            people = row.get("watchers") if window == "day" else row.get("watcher_count")
+            out.append({"tmdb_id": int(tmdb), "name": m.get("title") or "?",
+                        "year": m.get("year"), "people": int(people or 0)})  # fmt: skip
+        return out
+
     async def watchlist(self, username: str) -> list[WatchItem]:
         """The user's watchlisted movies and shows, newest first."""
         user = quote(username.strip(), safe="")

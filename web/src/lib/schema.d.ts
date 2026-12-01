@@ -3041,6 +3041,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Most Downloaded
+         * @description Most downloaded: the titles whose releases had the most people on them over the
+         *     last day or week, busiest first. The first look starts the first read.
+         */
+        get: operations["most_downloaded_api_v1_trending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trending Kinds
+         * @description The media types Most downloaded reads: movies, TV, music and each running plugin's
+         *     media kind with indexer categories.
+         */
+        get: operations["trending_kinds_api_v1_trending_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/popular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Popular
+         * @description What the world is watching or listening to: TMDB's or Trakt's trending movies and
+         *     shows, ListenBrainz's most-listened albums (this week). None for plugins' kinds.
+         */
+        get: operations["popular_api_v1_trending_popular_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Now
+         * @description Read the feeds now, rather than at the next hour.
+         */
+        post: operations["read_now_api_v1_trending_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wanted": {
         parameters: {
             query?: never;
@@ -6418,6 +6501,57 @@ export interface components {
              */
             stall_minutes: number;
         };
+        /** PopularItem */
+        PopularItem: {
+            album?: components["schemas"]["TrendingAlbum"] | null;
+            /** @description Music: the artist to add */
+            artist?: components["schemas"]["TrendingArtist"] | null;
+            /**
+             * Detail
+             * @description Music: the album
+             */
+            detail?: string | null;
+            /** Name */
+            name: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /**
+             * Stat
+             * @description "1.2k watching now", "45k listens this week"
+             */
+            stat?: string | null;
+            /** @description Movies and TV: Add's search result */
+            summary?: components["schemas"]["TitleSummary"] | null;
+            /**
+             * Title Id
+             * @description Already in the library: its title
+             */
+            title_id?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** PopularOut */
+        PopularOut: {
+            /** Items */
+            items: components["schemas"]["PopularItem"][];
+            /** Kind */
+            kind: string;
+            /**
+             * Note
+             * @description What to set up for a list, or why it's empty
+             */
+            note: string;
+            /**
+             * Source
+             * @description TMDB, Trakt or ListenBrainz; empty: none set up
+             */
+            source: string;
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "day" | "week";
+        };
         /** PresetOut */
         PresetOut: {
             /** Description */
@@ -6684,6 +6818,14 @@ export interface components {
             name: string;
             /** Resolution */
             resolution: number | null;
+        };
+        /** ReadOut */
+        ReadOut: {
+            /**
+             * Job Id
+             * @description The read's job (none: one is already running)
+             */
+            job_id: string | null;
         };
         /** RedownloadIn */
         RedownloadIn: {
@@ -7927,6 +8069,147 @@ export interface components {
              * @description A version to install now
              */
             install: string | null;
+        };
+        /** TrendingAlbum */
+        TrendingAlbum: {
+            /** Mbid */
+            mbid: string;
+            /** Name */
+            name: string;
+            /** Year */
+            year?: number | null;
+        };
+        /**
+         * TrendingArtist
+         * @description As the music search gives it (Add's artist dialog takes it as is).
+         */
+        TrendingArtist: {
+            /** Begin Year */
+            begin_year: number | null;
+            /** Country */
+            country: string | null;
+            /** Disambiguation */
+            disambiguation: string;
+            /** In Library */
+            in_library: string | null;
+            /** Mbid */
+            mbid: string;
+            /** Name */
+            name: string;
+            /** Sort Name */
+            sort_name: string;
+            /** Type */
+            type: string | null;
+        };
+        /**
+         * TrendingHit
+         * @description A plugin kind's title, as its search gives it (Add for that kind takes it).
+         */
+        TrendingHit: {
+            /** Name */
+            name: string;
+            /** Overview */
+            overview: string;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Ref */
+            ref: string;
+            /**
+             * Title Id
+             * @description Already in the library: its title
+             */
+            title_id?: string | null;
+            /** Year */
+            year: number | null;
+        };
+        /** TrendingItem */
+        TrendingItem: {
+            album?: components["schemas"]["TrendingAlbum"] | null;
+            /** @description Music: the artist to add */
+            artist?: components["schemas"]["TrendingArtist"] | null;
+            /**
+             * Detail
+             * @description The busiest episode, or the album
+             */
+            detail?: string | null;
+            /**
+             * Downloading
+             * @description People seen downloading its releases (leechers)
+             */
+            downloading: number;
+            /**
+             * Grabs
+             * @description Usenet: times its releases were fetched
+             */
+            grabs: number;
+            /** @description A plugin's kind: its search result */
+            hit?: components["schemas"]["TrendingHit"] | null;
+            /**
+             * Key
+             * @description The title's key (stable between reads)
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /** Newest At */
+            newest_at?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+            /**
+             * Qualities
+             * @description Its commonest qualities, most first
+             */
+            qualities: string[];
+            /** Releases */
+            releases: number;
+            /**
+             * Search
+             * @description Not matched: what to search for on Add
+             */
+            search: string;
+            /**
+             * Sharing
+             * @description People seen sharing them (seeders)
+             */
+            sharing: number;
+            /** @description Movies and TV: Add's search result */
+            summary?: components["schemas"]["TitleSummary"] | null;
+            /**
+             * Title Id
+             * @description Already in the library: its title
+             */
+            title_id?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** TrendingKind */
+        TrendingKind: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TrendingOut */
+        TrendingOut: {
+            /** Items */
+            items: components["schemas"]["TrendingItem"][];
+            /** Kind */
+            kind: string;
+            /**
+             * Reading
+             * @description The feeds are being read now
+             */
+            reading: boolean;
+            /**
+             * Updated At
+             * @description When the feeds were last read
+             */
+            updated_at: string | null;
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "day" | "week";
         };
         /** UnlockIn */
         UnlockIn: {
@@ -16401,6 +16684,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    most_downloaded_api_v1_trending_get: {
+        parameters: {
+            query?: {
+                kind?: string;
+                window?: "day" | "week";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trending_kinds_api_v1_trending_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendingKind"][];
+                };
+            };
+        };
+    };
+    popular_api_v1_trending_popular_get: {
+        parameters: {
+            query?: {
+                kind?: string;
+                window?: "day" | "week";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopularOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_now_api_v1_trending_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadOut"];
                 };
             };
         };

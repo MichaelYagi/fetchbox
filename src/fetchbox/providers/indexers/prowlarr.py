@@ -240,6 +240,14 @@ class ProwlarrProvider(IndexerProvider):
     async def rss(self) -> list[ReleaseCandidate]:
         return await self._all(lambda p: p.rss())
 
+    async def feed(self, kind: str, categories: tuple[int, ...] = ()) -> list[ReleaseCandidate]:
+        cats = categories or tuple(
+            {"movie": self.cfg.movie_categories, "music": self.cfg.music_categories}.get(
+                kind, self.cfg.tv_categories
+            )
+        )
+        return await self._all(lambda p: p.feed(kind, cats))
+
     async def resolve(self, c: ReleaseCandidate) -> TorrentSource:
         """Prowlarr's download links (``/<id>/download?...``) work through any of its
         feeds: they redirect to a magnet, or serve the .torrent or the NZB."""

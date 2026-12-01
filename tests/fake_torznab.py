@@ -42,6 +42,7 @@ class Item:
     category: int = 2040
     extra: dict[str, str] = field(default_factory=dict)
     nzb: bool = False  # a Usenet post: its enclosure is an NZB
+    published: str = "Wed, 18 Nov 2026 10:00:00 +0000"  # its pubDate (RFC 822)
 
     def xml(self, n: int) -> str:
         attrs = {"category": str(self.category), **self.extra}
@@ -63,7 +64,7 @@ class Item:
         return (
             f"<item><title>{escape(self.title)}</title><guid>http://fake/details/{n}</guid>"
             f"<link>{escape(link)}</link><comments>http://fake/details/{n}</comments>"
-            f"<pubDate>Wed, 18 Nov 2026 10:00:00 +0000</pubDate>{size}"
+            f"<pubDate>{self.published}</pubDate>{size}"
             f'<enclosure url="{escape(link)}" length="{self.size or 0}" '
             f'type="{"application/x-nzb" if self.nzb else "application/x-bittorrent"}"/>'
             f"{a}</item>"
