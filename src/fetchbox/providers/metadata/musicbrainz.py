@@ -197,6 +197,46 @@ class MusicBrainzClient:
 
     # ---- albums -------------------------------------------------------------------------------
 
+    async def find_album(
+        self, artist: str, album: str, *, min_score: int = 90
+    ) -> tuple[ArtistResult, AlbumResult] | None:
+        """The album (release group) called ``album`` by an artist called ``artist``, and
+        that artist: the best match MusicBrainz is sure of, else None."""
+
+        def q(text: str) -> str:
+            return '"' + text.replace("\\", " ").replace('"', " ").strip() + '"'
+
+        d = await self._get(
+            "/release-group", query=f"releasegroup:{q(album)} AND artist:{q(artist)}", limit=5
+        )
+        for g in d.get("release-groups") or []:
+            if int(g.get("score") or 0) < min_score:
+                continue
+            credit = [c.get("artist") for c in g.get("artist-credit") or [] if c.get("artist")]
+            if not credit:
+                continue
+            a = credit[0]
+            return (
+                ArtistResult(
+                    id=a["id"],
+                    name=a.get("name") or "?",
+                    sort_name=a.get("sort-name") or a.get("name") or "?",
+                    type=a.get("type"),
+                    country=a.get("country"),
+                    disambiguation=a.get("disambiguation") or "",
+                    begin_year=None,
+                ),
+                AlbumResult(
+                    id=g["id"],
+                    title=g.get("title") or "?",
+                    primary_type=g.get("primary-type"),
+                    secondary_types=list(g.get("secondary-types") or []),
+                    release_date=_date(g.get("first-release-date")),
+                    disambiguation=g.get("disambiguation") or "",
+                ),
+            )
+        return None
+
     async def albums(self, artist_id: str) -> list[AlbumResult]:
         """Every release group of the artist (paged: 100 a request)."""
         out: list[AlbumResult] = []

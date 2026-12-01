@@ -4,6 +4,7 @@
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
+	import Trending from '#lib/Trending.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
 	let q = $state('');
@@ -271,6 +272,17 @@
 		}
 	}
 
+	// the box emptied: back to Trending (a search still on its way is dropped)
+	$effect(() => {
+		if (q.trim()) return;
+		seq++;
+		results = null;
+		artists = null;
+		searched = '';
+		busy = false;
+		error = null;
+	});
+
 	$effect(() => {
 		const query = q.trim();
 		const k = kind;
@@ -399,6 +411,7 @@
 			<div class="results">
 				{#each artists as a (a.mbid)}
 					{@const open = () => ask({ kind: 'music', a })}
+					<div class="hit">
 					<svelte:element
 						this={a.in_library ? 'a' : 'div'}
 						href={a.in_library ? `/title/${a.in_library}` : undefined}
@@ -425,9 +438,27 @@
 							{#if a.disambiguation}<p class="muted small overview">{a.disambiguation}</p>{/if}
 						</div>
 					</svelte:element>
+					<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title="{a.name} on MusicBrainz">MusicBrainz ↗</a>
+					</div>
 				{/each}
 			</div>
 		{/if}
+	{/if}
+
+	{#if results === null && artists === null}
+		<!-- before a search: what's popular, what's downloaded most; a card opens the same dialog -->
+		<Trending
+			{kind}
+			plural={info.plural}
+			onpick={(i) => {
+				if (i.artist) ask({ kind: 'music', a: i.artist });
+				else if (i.summary) ask({ kind: kind as 'movie' | 'series', r: i.summary });
+			}}
+			onsearch={(text) => {
+				q = text;
+				run(text, kind);
+			}}
+		/>
 	{/if}
 
 	{#if results !== null}
@@ -438,6 +469,7 @@
 				{#each results as r (r.tmdb_id)}
 					{@const mine = owned.get(r.tmdb_id)}
 					{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
+					<div class="hit">
 					<svelte:element
 						this={mine ? 'a' : 'div'}
 						href={mine ? `/title/${mine}` : undefined}
@@ -462,6 +494,9 @@
 							<p class="muted small overview">{r.overview}</p>
 						</div>
 					</svelte:element>
+					<!-- its TMDB page (which links on to IMDb), to read about it first -->
+					<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer" title="{r.name} on TMDB">TMDB ↗</a>
+					</div>
 				{/each}
 			</div>
 		{/if}
@@ -808,6 +843,26 @@
 		display: flex;
 		gap: 1rem;
 		padding: 0.75rem;
+		padding-bottom: 1.9rem; /* room for its link, in the corner */
+		height: 100%;
+		box-sizing: border-box;
+	}
+	/* a result and its link elsewhere (beside it: a link can't be inside the result's) */
+	.hit {
+		position: relative;
+		min-width: 0;
+	}
+	.hit .away {
+		position: absolute;
+		right: 0.75rem;
+		bottom: 0.55rem;
+		color: var(--muted);
+		text-decoration: none;
+	}
+	.hit .away:hover,
+	.hit .away:focus-visible {
+		color: var(--accent);
+		text-decoration: underline;
 	}
 	/* Each result is the way in: the whole box opens the Add dialog (or, in the library,
 	   its page). Highlighted in the theme's own accent. */

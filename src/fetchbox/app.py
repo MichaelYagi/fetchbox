@@ -76,6 +76,7 @@ from fetchbox.modules.system.portable import Portable
 from fetchbox.modules.system.reset import DataReset
 from fetchbox.modules.system.service import register_core_checks
 from fetchbox.modules.system.updates import UpdateChecker
+from fetchbox.modules.trending import router as trending_router
 from fetchbox.modules.watchlist import router as watchlist_router
 from fetchbox.plugin import router as plugins_router
 from fetchbox.providers import builtin as _builtin_providers  # noqa: F401 (registers them)
@@ -111,6 +112,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     library_router.router,
     integrations_router.router,
     watchlist_router.router,
+    trending_router.router,
     notifications_router.router,
     plugins_router.router,
     backups_router.router,
@@ -225,6 +227,13 @@ def create_app(
         )
         autosearch.register_jobs(state.scheduler)
         app.state.autosearch = autosearch
+        from fetchbox.modules.trending.popular import PopularLists
+        from fetchbox.modules.trending.service import TrendingService
+
+        app.state.popular = PopularLists(config, discovery, media)
+        trending = TrendingService(db, jobs, sources, discovery, media, music)
+        trending.register_jobs(state.scheduler)
+        app.state.trending = trending
         downloads = DownloadsService(
             db,
             bus,
@@ -348,6 +357,9 @@ def create_app(
         pipeline.rules = lambda: config.current.rules
         library.plugin_import = pipeline.import_download
         autosearch.plugin_rss = pipeline.rss
+        from fetchbox.plugin.trending import PluginTrending
+
+        trending.plugins = PluginTrending(app.state.plugin_titles)
 
         @state.jobs.handler(SEARCH_MISSING)
         async def _search_missing(ctx: Any) -> dict[str, Any]:

@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S } from './api.ts';
 	import Cover from './Cover.svelte';
+	import Trending from './Trending.svelte';
 
 	// Adding a title of a plugin's media kind (a comic series): the kind's own search, the
 	// same clickable results and an Add dialog asking which of its items to want.
@@ -28,6 +29,14 @@
 	});
 	$effect(() => {
 		if (pending && dialog && !dialog.open) dialog.showModal();
+	});
+	// the box emptied: back to Trending (a search still on its way is dropped)
+	$effect(() => {
+		if (q.trim()) return;
+		seq++;
+		hits = null;
+		searched = '';
+		busy = false;
 	});
 
 	async function search(e?: SubmitEvent) {
@@ -87,6 +96,22 @@
 	</div>
 	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
 </form>
+
+{#if hits === null}
+	<!-- before a search: what's downloaded most of this kind (its plugin's indexer
+	     categories); a card opens the same dialog -->
+	<Trending
+		kind={kind.id}
+		plural="{kind.name.toLowerCase()} titles"
+		onpick={(i) => {
+			if (i.hit) pending = i.hit;
+		}}
+		onsearch={(text) => {
+			q = text;
+			search();
+		}}
+	/>
+{/if}
 
 {#if hits !== null}
 	{#if hits.length === 0}

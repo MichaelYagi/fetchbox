@@ -85,6 +85,17 @@ class TorrentSource:
     size: int | None = None  # direct downloads: expected bytes, if known
 
 
+# Newznab's top-level categories for the built-in kinds
+DEFAULT_CATEGORIES: dict[str, tuple[int, ...]] = {
+    "movie": (2000,), "series": (5000,), "music": (3000,),
+}  # fmt: skip
+
+
+def in_categories(got: tuple[int, ...], wanted: set[int]) -> bool:
+    """A release in one of ``wanted``: exactly, or within a top-level one (2000: 2000-2999)."""
+    return any(c in wanted or (c // 1000 * 1000) in wanted for c in got)
+
+
 class IndexerProvider(Provider):
     category: ClassVar[ProviderCategory] = "indexer"
 
@@ -93,6 +104,18 @@ class IndexerProvider(Provider):
 
     async def rss(self) -> list[ReleaseCandidate]:
         raise NotImplementedError
+
+    async def feed(self, kind: str, categories: tuple[int, ...] = ()) -> list[ReleaseCandidate]:
+        """The newest releases of one kind (movie, series, music; a plugin's kind with its
+        ``categories``), for Trending. By default: the RSS feed, kept to those categories
+        (a whole range: 2000 takes 2040 too); an indexer that can ask by category does."""
+        cats = set(categories) or set(DEFAULT_CATEGORIES.get(kind, ()))
+        # no categories at all: movies and TV still (their names tell one from the other)
+        video = kind in ("movie", "series")
+        return [
+            c for c in await self.rss()
+            if in_categories(c.categories, cats) or (video and not c.categories)
+        ]  # fmt: skip
 
     async def resolve(self, c: ReleaseCandidate) -> TorrentSource:
         raise NotImplementedError

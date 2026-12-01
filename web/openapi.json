@@ -7610,6 +7610,151 @@
     "title": "Policy",
     "type": "object"
    },
+   "PopularItem": {
+    "properties": {
+     "album": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingAlbum"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "artist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingArtist"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the artist to add"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the album",
+      "title": "Detail"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "stat": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "\"1.2k watching now\", \"45k listens this week\"",
+      "title": "Stat"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleSummary"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies and TV: Add's search result"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title",
+      "title": "Title Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "PopularItem",
+    "type": "object"
+   },
+   "PopularOut": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PopularItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "note": {
+      "description": "What to set up for a list, or why it's empty",
+      "title": "Note",
+      "type": "string"
+     },
+     "source": {
+      "description": "TMDB, Trakt or ListenBrainz; empty: none set up",
+      "title": "Source",
+      "type": "string"
+     },
+     "window": {
+      "enum": [
+       "day",
+       "week"
+      ],
+      "title": "Window",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "window",
+     "source",
+     "note",
+     "items"
+    ],
+    "title": "PopularOut",
+    "type": "object"
+   },
    "PresetOut": {
     "properties": {
      "description": {
@@ -8186,6 +8331,27 @@
      "default_size"
     ],
     "title": "QualityOut",
+    "type": "object"
+   },
+   "ReadOut": {
+    "properties": {
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The read's job (none: one is already running)",
+      "title": "Job Id"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "ReadOut",
     "type": "object"
    },
    "RedownloadIn": {
@@ -11222,6 +11388,398 @@
      "install"
     ],
     "title": "TrayRequestsOut",
+    "type": "object"
+   },
+   "TrendingAlbum": {
+    "properties": {
+     "mbid": {
+      "title": "Mbid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "mbid",
+     "name"
+    ],
+    "title": "TrendingAlbum",
+    "type": "object"
+   },
+   "TrendingArtist": {
+    "description": "As the music search gives it (Add's artist dialog takes it as is).",
+    "properties": {
+     "begin_year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Begin Year"
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "disambiguation": {
+      "title": "Disambiguation",
+      "type": "string"
+     },
+     "in_library": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "In Library"
+     },
+     "mbid": {
+      "title": "Mbid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "sort_name": {
+      "title": "Sort Name",
+      "type": "string"
+     },
+     "type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Type"
+     }
+    },
+    "required": [
+     "mbid",
+     "name",
+     "sort_name",
+     "type",
+     "country",
+     "disambiguation",
+     "begin_year",
+     "in_library"
+    ],
+    "title": "TrendingArtist",
+    "type": "object"
+   },
+   "TrendingHit": {
+    "description": "A plugin kind's title, as its search gives it (Add for that kind takes it).",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "overview": {
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title",
+      "title": "Title Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "ref",
+     "name",
+     "year",
+     "overview",
+     "poster_url"
+    ],
+    "title": "TrendingHit",
+    "type": "object"
+   },
+   "TrendingItem": {
+    "properties": {
+     "album": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingAlbum"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "artist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingArtist"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the artist to add"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The busiest episode, or the album",
+      "title": "Detail"
+     },
+     "downloading": {
+      "description": "People seen downloading its releases (leechers)",
+      "title": "Downloading",
+      "type": "integer"
+     },
+     "grabs": {
+      "description": "Usenet: times its releases were fetched",
+      "title": "Grabs",
+      "type": "integer"
+     },
+     "hit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingHit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin's kind: its search result"
+     },
+     "key": {
+      "description": "The title's key (stable between reads)",
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "newest_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newest At"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "qualities": {
+      "description": "Its commonest qualities, most first",
+      "items": {
+       "type": "string"
+      },
+      "title": "Qualities",
+      "type": "array"
+     },
+     "releases": {
+      "title": "Releases",
+      "type": "integer"
+     },
+     "search": {
+      "description": "Not matched: what to search for on Add",
+      "title": "Search",
+      "type": "string"
+     },
+     "sharing": {
+      "description": "People seen sharing them (seeders)",
+      "title": "Sharing",
+      "type": "integer"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleSummary"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies and TV: Add's search result"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title",
+      "title": "Title Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "downloading",
+     "sharing",
+     "grabs",
+     "releases",
+     "qualities",
+     "search"
+    ],
+    "title": "TrendingItem",
+    "type": "object"
+   },
+   "TrendingKind": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "TrendingKind",
+    "type": "object"
+   },
+   "TrendingOut": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "reading": {
+      "description": "The feeds are being read now",
+      "title": "Reading",
+      "type": "boolean"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the feeds were last read",
+      "title": "Updated At"
+     },
+     "window": {
+      "enum": [
+       "day",
+       "week"
+      ],
+      "title": "Window",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "window",
+     "updated_at",
+     "reading",
+     "items"
+    ],
+    "title": "TrendingOut",
     "type": "object"
    },
    "UnlockIn": {
@@ -25823,6 +26381,228 @@
     "summary": "Search Season",
     "tags": [
      "releases"
+    ]
+   }
+  },
+  "/api/v1/trending": {
+   "get": {
+    "description": "Most downloaded: the titles whose releases had the most people on them over the\nlast day or week, busiest first. The first look starts the first read.",
+    "operationId": "most_downloaded_api_v1_trending_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "maxLength": 40,
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "week",
+       "enum": [
+        "day",
+        "week"
+       ],
+       "title": "Window",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 40,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TrendingOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Most Downloaded",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/kinds": {
+   "get": {
+    "description": "The media types Most downloaded reads: movies, TV, music and each running plugin's\nmedia kind with indexer categories.",
+    "operationId": "trending_kinds_api_v1_trending_kinds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TrendingKind"
+         },
+         "title": "Response Trending Kinds Api V1 Trending Kinds Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Trending Kinds",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/popular": {
+   "get": {
+    "description": "What the world is watching or listening to: TMDB's or Trakt's trending movies and\nshows, ListenBrainz's most-listened albums (this week). None for plugins' kinds.",
+    "operationId": "popular_api_v1_trending_popular_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "maxLength": 40,
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "week",
+       "enum": [
+        "day",
+        "week"
+       ],
+       "title": "Window",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PopularOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Popular",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/read": {
+   "post": {
+    "description": "Read the feeds now, rather than at the next hour.",
+    "operationId": "read_now_api_v1_trending_read_post",
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Read Now",
+    "tags": [
+     "trending"
     ]
    }
   },

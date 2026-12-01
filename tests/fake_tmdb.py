@@ -106,6 +106,9 @@ class FakeTmdb:
         q = req.url.params
         if path == "/configuration":
             return httpx.Response(200, json={"images": {}})
+        if path.startswith("/trending/"):  # TMDB's trending: the fake's titles, in order
+            rows = list(self.movies.values()) if "/movie/" in path else list(self.series.values())
+            return httpx.Response(200, json={"results": rows})
         if path == "/search/movie":
             term = q["query"].lower()
             hits = [m for m in self.movies.values() if term in m["title"].lower()]
