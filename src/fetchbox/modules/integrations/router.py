@@ -144,6 +144,22 @@ async def media_link(
     )
 
 
+class HaveOut(BaseModel):
+    app: str = Field(description="Plex, Jellyfin or Emby (the first that has any); empty: none")
+    tmdb_ids: list[int] = Field(description="Its movies' or shows' TMDB ids")
+    imdb_ids: list[str] = Field(description="And IMDb ids (a title with only those)")
+
+
+@router.get("/have", response_model=HaveOut, dependencies=_read)
+async def media_have(request: Request, kind: Literal["movie", "series"] = "movie") -> HaveOut:
+    """Every movie or show the media servers have (Plex, Jellyfin, Emby), by id: what the
+    Add page marks "In Plex", so nothing they have is downloaded again. Kept 10 minutes."""
+    app, ids = await _svc(request).have(kind)
+    tmdb = sorted({int(i[7:]) for i in ids if i.startswith("tmdb://") and i[7:].isdigit()})
+    imdb = sorted({i[7:] for i in ids if i.startswith("imdb://")})
+    return HaveOut(app=app if ids else "", tmdb_ids=tmdb, imdb_ids=imdb)
+
+
 @router.get("/kinds", response_model=list[str], dependencies=_read)
 async def server_kinds(request: Request) -> list[str]:
     return _svc(request).kinds()

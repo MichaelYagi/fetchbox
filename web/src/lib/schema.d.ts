@@ -1680,6 +1680,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media-servers/have": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Have
+         * @description Every movie or show the media servers have (Plex, Jellyfin, Emby), by id: what the
+         *     Add page marks "In Plex", so nothing they have is downloaded again. Kept 10 minutes.
+         */
+        get: operations["media_have_api_v1_media_servers_have_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media-servers/kinds": {
         parameters: {
             query?: never;
@@ -4892,6 +4913,24 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HaveOut */
+        HaveOut: {
+            /**
+             * App
+             * @description Plex, Jellyfin or Emby (the first that has any); empty: none
+             */
+            app: string;
+            /**
+             * Imdb Ids
+             * @description And IMDb ids (a title with only those)
+             */
+            imdb_ids: string[];
+            /**
+             * Tmdb Ids
+             * @description Its movies' or shows' TMDB ids
+             */
+            tmdb_ids: number[];
+        };
         /** HealthReport */
         HealthReport: {
             /**
@@ -7807,6 +7846,12 @@ export interface components {
              * @description Its own library folder. Empty, or the default folder for its kind: the one set in Settings (and it follows that). An existing folder is reused; another path becomes a new library folder
              */
             folder?: string | null;
+            /**
+             * Hold
+             * @description With search false: never search for it automatically, only when asked (Add does this for what a media server already has)
+             * @default false
+             */
+            hold: boolean;
             /**
              * Kind
              * @default movie
@@ -13126,6 +13171,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    media_have_api_v1_media_servers_have_get: {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HaveOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

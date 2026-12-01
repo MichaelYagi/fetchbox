@@ -788,7 +788,7 @@
 							</span>
 						{/if}
 						<span class="muted small">
-							{wanted.last_search_at ? `Searched ${ago(wanted.last_search_at)}` : 'Never searched'}{wanted.next_search_at && wanted.state !== 'acquired' ? `, next ${ago(wanted.next_search_at)}` : ''}
+							{wanted.last_search_at ? `Searched ${ago(wanted.last_search_at)}` : 'Never searched'}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? ' · held (a media server has it): press Search to look for it' : wanted.next_search_at && wanted.state !== 'acquired' ? `, next ${ago(wanted.next_search_at)}` : ''}
 						</span>
 					</div>
 					<div class="row">

@@ -9,7 +9,7 @@ now so the schema matches the spec.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -155,6 +155,15 @@ class PluginItem(IdMixin, Base):
     group_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     __table_args__ = (UniqueConstraint("title_id", "ref", name="uq_plugin_item_title_id_ref"),)
+
+
+# "Held": never searched for automatically (the sweep, new releases in the feeds), only
+# when you press Search: what's added while a media server already has it (Add's "In Plex")
+HELD_UNTIL = datetime(9999, 1, 1, tzinfo=UTC)
+
+
+def is_held(when: datetime | None) -> bool:
+    return when is not None and when.year >= HELD_UNTIL.year
 
 
 class WantedItem(IdMixin, VersionMixin, Base):

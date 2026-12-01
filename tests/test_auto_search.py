@@ -20,7 +20,7 @@ from fetchbox.modules.library.models import MediaFile, MediaFileItem
 from fetchbox.modules.media.models import WantedItem
 from tests.conftest import Running
 from tests.fake_torznab import GB, Item
-from tests.pipeline import Fakes, _indexer, _movie
+from tests.pipeline import Fakes, _indexer, _movie, standard_hd
 from tests.torrents import make_torrent, until
 
 MB = 1024 * 1024
@@ -401,3 +401,38 @@ async def test_unmonitoring_during_a_search_stops_its_grab(
         return bool(await _grabs(c, wid))
 
     await until(grabbed, within=20)
+
+
+async def test_held_is_only_searched_when_asked(
+    c: httpx.AsyncClient, fakes: Fakes, items: list[Item], server: Running
+) -> None:
+    """Added while a media server already has it (Add's "In Plex", Search now off): held.
+    Neither the scheduled sweep nor a new release in the feeds grabs it, ever; pressing
+    Search does."""
+    from fetchbox.modules.automation.rss import rss_sync
+
+    await _indexer(c, fakes, "one", items)
+    r = await c.post("/titles", json={"tmdb_id": 438631, "profile_id": await standard_hd(c),
+                                      "search": False, "hold": True})  # fmt: skip
+    assert r.status_code == 201, r.text
+    w = r.json()["wanted"][0]
+    assert _at(w["next_search_at"]).year == 9999  # held
+    async with server.app.state.fb.db.sessionmaker() as s:  # even "due now" by the clock
+        from sqlalchemy import update
+
+        from fetchbox.modules.media.models import WantedItem
+
+        await s.execute(update(WantedItem).values(last_search_at=None))
+        await s.commit()
+    assert await server.app.state.autosearch.sweep() == 0
+    await rss_sync(server.app.state.autosearch)  # its releases are in the feed
+    assert await _grabs(c, w["id"]) == []
+    # held until asked: Search on its page grabs it
+    r = await c.post(f"/wanted/{w['id']}/search")
+    assert r.status_code == 202, r.text
+    await _job(c, r.json()["id"])
+    assert [g["release_title"] for g in await _grabs(c, w["id"])] == [BEST]
+    # without hold (or with Search on), nothing changes: the regular interval
+    plain = await c.post("/titles", json={"tmdb_id": 194, "profile_id": await standard_hd(c),
+                                          "search": True, "hold": True})  # fmt: skip
+    assert plain.json()["wanted"][0]["next_search_at"] is None

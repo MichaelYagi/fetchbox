@@ -136,5 +136,10 @@ class MediaServerProvider(Provider):
         ``imdb://tt0133093``), or None: not there, or it can't say (never raises)."""
         return None
 
+    async def catalog(self, kind: str) -> set[str]:
+        """Every title of a kind (movie, series) the server has, as ids ("tmdb://603",
+        "imdb://tt0133093", "tvdb://..."): what Add marks "In Plex". One pass, no search."""
+        raise NotImplementedError
+
     async def aclose(self) -> None:
         return None

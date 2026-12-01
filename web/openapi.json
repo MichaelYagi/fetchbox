@@ -3916,6 +3916,38 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HaveOut": {
+    "properties": {
+     "app": {
+      "description": "Plex, Jellyfin or Emby (the first that has any); empty: none",
+      "title": "App",
+      "type": "string"
+     },
+     "imdb_ids": {
+      "description": "And IMDb ids (a title with only those)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Imdb Ids",
+      "type": "array"
+     },
+     "tmdb_ids": {
+      "description": "Its movies' or shows' TMDB ids",
+      "items": {
+       "type": "integer"
+      },
+      "title": "Tmdb Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "app",
+     "tmdb_ids",
+     "imdb_ids"
+    ],
+    "title": "HaveOut",
+    "type": "object"
+   },
    "HealthReport": {
     "properties": {
      "checked_at": {
@@ -10605,6 +10637,12 @@
       ],
       "description": "Its own library folder. Empty, or the default folder for its kind: the one set in Settings (and it follows that). An existing folder is reused; another path becomes a new library folder",
       "title": "Folder"
+     },
+     "hold": {
+      "default": false,
+      "description": "With search false: never search for it automatically, only when asked (Add does this for what a media server already has)",
+      "title": "Hold",
+      "type": "boolean"
      },
      "kind": {
       "default": "movie",
@@ -20353,6 +20391,65 @@
      }
     ],
     "summary": "Add Server",
+    "tags": [
+     "integrations"
+    ]
+   }
+  },
+  "/api/v1/media-servers/have": {
+   "get": {
+    "description": "Every movie or show the media servers have (Plex, Jellyfin, Emby), by id: what the\nAdd page marks \"In Plex\", so nothing they have is downloaded again. Kept 10 minutes.",
+    "operationId": "media_have_api_v1_media_servers_have_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HaveOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Media Have",
     "tags": [
      "integrations"
     ]

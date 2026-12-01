@@ -60,7 +60,36 @@
 	let error = $state<ApiError | null>(null);
 	let busy = $state(false);
 	let adding = $state<number | null>(null);
-	let owned = $state(new Map<number, string>());
+	// what's in the library already, by "movie:438631" / "series:95396" (TMDB numbers movies
+	// and shows separately: the same number can be both)
+	let owned = $state(new Map<string, string>());
+	// what Plex (or Jellyfin, Emby) has, by "movie:438631": marked "In Plex", and adding one
+	// leaves "Search now" off (nothing downloads that the server already has)
+	let server = $state<{ app: string; ids: Set<string> }>({ app: '', ids: new Set() });
+	$effect(() => {
+		Promise.all(
+			(['movie', 'series'] as const).map((k) =>
+				get<S['HaveOut']>('/media-servers/have', { kind: k }).then((h) => ({ k, h })).catch(() => null)
+			)
+		).then((all) => {
+			const ids = new Set<string>();
+			let app = '';
+			for (const got of all) {
+				if (!got) continue;
+				app ||= got.h.app;
+				for (const id of got.h.tmdb_ids) ids.add(`${got.k}:${id}`);
+			}
+			server = { app, ids };
+		});
+	});
+	const inServer = (k: string, tmdbId: number | null | undefined) => !!tmdbId && server.ids.has(`${k}:${tmdbId}`);
+	// the second check, when the media server doesn't say: the folder chosen for it is already
+	// in the library folder with video files in it
+	const onDisk = $derived.by(() => {
+		const p = pending;
+		if (!p || p.kind === 'music' || inServer(p.kind, p.r.tmdb_id) || !own) return null;
+		return own.choices.find((c) => c.files > 0 && ownPick === `use:${c.name}`) ?? null;
+	});
 	// What "Add" was clicked on: the dialog asks how before anything is added or downloaded.
 	let pending = $state<
 		{ kind: 'movie' | 'series'; r: S['TitleSummary'] } | { kind: 'music'; a: S['ArtistHit'] } | null
@@ -143,6 +172,9 @@
 				if (pending !== p) return;
 				own = r;
 				ownPick = r.choices.length ? `use:${r.choices[0].name}` : 'new';
+				// the second check (the media server didn't say it has it): its folder is already
+				// there with files in it: not searched for now either
+				if (p.kind !== 'music' && !inServer(p.kind, p.r.tmdb_id) && r.choices.some((c) => c.files > 0)) searchNow = false;
 			} catch {
 				if (pending === p) own = null;
 			}
@@ -183,6 +215,7 @@
 		availability = r?.minimum_availability ?? 'released';
 		albumKinds = r?.album_kinds ? [...r.album_kinds] : ['album'];
 		searchNow = r?.search_on_add ?? p.kind !== 'music';
+		if (p.kind !== 'music' && inServer(p.kind, p.r.tmdb_id)) searchNow = false; // in Plex already
 		profile = defaultProfileId(p.kind, profiles, rules);
 		folder = defaultFolder(p.kind)?.path ?? '';
 		own = null;
@@ -237,9 +270,18 @@
 		get<S['DestinationOut'][]>('/destinations').then((d) => (folders = d));
 	});
 	$effect(() => {
-		get<S['TitlePage']>('/titles', { limit: 500 }).then((page) => {
-			owned = new Map(page.items.filter((t) => t.tmdb_id).map((t) => [t.tmdb_id as number, t.id]));
-		});
+		// every title, page by page (a library can have more than one page of them)
+		(async () => {
+			const all = new Map<string, string>();
+			let cursor: string | null = null;
+			for (let n = 0; n < 200; n++) {
+				const page: S['TitlePage'] = await get<S['TitlePage']>('/titles', { limit: 500, ...(cursor ? { cursor } : {}) });
+				for (const t of page.items) if (t.tmdb_id) all.set(`${t.kind}:${t.tmdb_id}`, t.id);
+				cursor = page.next_cursor;
+				if (!cursor) break;
+			}
+			owned = all;
+		})().catch(() => {});
 	});
 
 	// Movies and TV search as you type (TMDB is quick, and the server caches); music only on
@@ -333,10 +375,15 @@
 				tmdb_id: r.tmdb_id,
 				profile_id: profile,
 				search: searchNow,
+				// in Plex already and not searched now: never searched for by itself either
+				hold: !searchNow && (inServer(kind, r.tmdb_id) || !!onDisk),
 				...folderChoice(kind),
 				...ownChoice(),
 				...(kind === 'series' ? { monitor_mode: monitorMode } : { minimum_availability: availability })
 			});
+			// in Plex already: count the file in its folder now (if it's in one of Fetchbox's
+			// library folders), rather than at the next library check
+			if (inServer(kind, r.tmdb_id) || onDisk) await post(`/titles/${t.id}/rescan`, {}).catch(() => {});
 			await goto(`/title/${t.id}`);
 		} catch (err) {
 			error = err instanceof ApiError ? err : new ApiError(0, String(err));
@@ -450,6 +497,8 @@
 		<Trending
 			{kind}
 			plural={info.plural}
+			serverApp={server.app}
+			inServer={(id) => inServer(kind, id)}
 			onpick={(i) => {
 				if (i.artist) ask({ kind: 'music', a: i.artist });
 				else if (i.summary) ask({ kind: kind as 'movie' | 'series', r: i.summary });
@@ -467,7 +516,7 @@
 		{:else}
 			<div class="results">
 				{#each results as r (r.tmdb_id)}
-					{@const mine = owned.get(r.tmdb_id)}
+					{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
 					{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
 					<div class="hit">
 					<svelte:element
@@ -486,7 +535,7 @@
 						<div class="body">
 							<div class="spread">
 								<strong>{r.name} {r.year ? `(${r.year})` : ''}{#if r.rating}<span class="star" title="Viewers' rating">★ {r.rating.toFixed(1)}</span>{/if}</strong>
-								{#if mine}<span class="owned small">In library</span>{/if}
+								{#if mine}<span class="owned small">In library</span>{:else if inServer(r.kind, r.tmdb_id)}<span class="inplex small">In {server.app}</span>{/if}
 							</div>
 							{#if r.original_name && r.original_name !== r.name}
 								<div class="muted small">{r.original_name}</div>
@@ -521,6 +570,15 @@
 							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
 						{:else}
 							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
+							{#if inServer(pending.kind, pending.r.tmdb_id)}
+								<p class="notice small inserver">
+									Already in {server.app}: it's added to Fetchbox but not searched for, now or later, until you press Search on its page (or tick "Search for it right away"){pending.kind === 'series' ? '. New episodes still come as they air' : ''}.
+								</p>
+							{:else if onDisk}
+								<p class="notice small inserver">
+									Already in your library folder: <strong>{onDisk.name}</strong> ({onDisk.files} file{onDisk.files === 1 ? '' : 's'}{onDisk.seasons ? `, ${onDisk.seasons} season${onDisk.seasons === 1 ? '' : 's'}` : ''}). Fetchbox counts what's there once it's added, and doesn't search for it until you press Search (or tick "Search for it right away"){pending.kind === 'series' ? '. New episodes still come as they air' : ''}.
+								</p>
+							{/if}
 						{/if}
 					</div>
 				</div>
@@ -854,6 +912,14 @@
 		box-sizing: border-box;
 	}
 	/* a result and its link elsewhere (beside it: a link can't be inside the result's) */
+	.inplex {
+		margin-left: 0.4rem;
+		color: var(--accent);
+		white-space: nowrap;
+	}
+	.inserver {
+		margin: 0.4rem 0 0;
+	}
 	.verify {
 		display: inline-block;
 		margin-top: 0.2rem;

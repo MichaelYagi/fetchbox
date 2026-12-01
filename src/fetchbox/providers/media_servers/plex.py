@@ -201,6 +201,25 @@ class PlexProvider(MediaServerProvider):
                                 out.files[name] = (s, n, size if isinstance(size, int) else None)
         return out
 
+    async def catalog(self, kind: str) -> set[str]:
+        want = {"movie": "movie", "series": "show"}.get(kind)
+        if want is None:
+            return set()
+        out: set[str] = set()
+        for lib in [x for x in await self.libraries() if x.kind == kind]:
+            r = await self._get(f"/library/sections/{lib.id}/all",
+                                type={"movie": 1, "show": 2}[want], includeGuids=1)  # fmt: skip
+            try:
+                items = r.json()["MediaContainer"].get("Metadata") or []
+            except (ValueError, KeyError, TypeError):
+                continue
+            for m in items:
+                if m.get("type") == want:
+                    out |= {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+                    out |= legacy_ids(m.get("guid"))
+        out.discard("")
+        return out
+
     async def libraries(self) -> list[Library]:
         r = await self._get("/library/sections")
         try:
