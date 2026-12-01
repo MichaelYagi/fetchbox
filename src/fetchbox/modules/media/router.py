@@ -659,6 +659,9 @@ async def title_history(
                                limit=limit, cursor=cursor)  # fmt: skip
 
 
+Day = date  # (inside CalendarEntry, "date" is a field)
+
+
 class CalendarEntry(BaseModel):
     date: date
     kind: Literal["episode", "movie", "album", "item"]  # item: a plugin media kind's
@@ -676,6 +679,10 @@ class CalendarEntry(BaseModel):
     album: str | None = Field(default=None, description="Music: the album (name is the artist)")
     media_kind: str | None = Field(
         default=None, description="An item's media kind (a plugin's, such as comics)"
+    )
+    available_from: Day | None = Field(
+        default=None,
+        description="Movies: when it counts as out (by its minimum availability); null: now",
     )
 
 

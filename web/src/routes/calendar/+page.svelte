@@ -60,10 +60,14 @@
 		if (e.kind === 'item') return [e.episode !== null ? `#${e.episode}` : '', e.episode_name ?? ''].filter(Boolean).join(' ');
 		return e.kind === 'episode' ? `S${pad(e.season)}E${pad(e.episode)}` : RELEASE[e.release ?? ''] ?? '';
 	}
+	// as everywhere: a file there is In library (ticked or not); then Not monitored; a movie
+	// is out once its "start searching" day comes (a passed cinema date when you wait for
+	// digital is still Not out yet)
 	function tone(e: Entry): string {
-		if (!e.monitored) return 'off';
 		if (e.state === 'acquired') return 'ok';
+		if (!e.monitored) return 'off';
 		if (['grabbed', 'downloading', 'importing', 'searching'].includes(e.state)) return 'busy';
+		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
 		return e.date <= today ? 'missing' : 'upcoming';
 	}
 	const TONES: [string, string][] = [

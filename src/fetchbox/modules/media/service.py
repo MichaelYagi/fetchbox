@@ -1041,6 +1041,9 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "release": label,
                     "state": w.state,
                     "monitored": w.monitored,
+                    # when it counts as out (its minimum availability): before that, a date
+                    # passed (in cinemas, when you wait for digital) is still Not out yet
+                    "available_from": available_from(title),
                 }
             )
     out.sort(key=lambda e: (e["date"], e["name"].lower(), e["season"] or 0, e["episode"] or 0))
