@@ -280,3 +280,34 @@ async def test_two_looks_in_one_folder_take_turns(server: Running) -> None:
     most = 0
     await asyncio.gather(existing._rescan(t), existing._rescan(other))
     assert most == 2
+
+
+async def test_a_servers_wrong_guess_places_nothing(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A media server may place a file whose name doesn't say wrongly (a real Jellyfin put
+    "In Perpetuity.mkv" at season 6, episode 26 of a one-season show): an episode the show
+    doesn't have places nothing; the file is listed, not counted."""
+    from fetchbox.providers.media_servers import MediaLink
+
+    existing = server.app.state.existing
+
+    async def not_now(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {"titles": 0, "adopted": 0, "titles_with_files": 0, "unplaced": 0}
+
+    monkeypatch.setattr(existing, "rescan_all", not_now)
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "future",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    tid = (await c.post("/titles", json=body)).json()["id"]
+    folder = Path((await c.get(f"/titles/{tid}/folder")).json()["path"])
+    root = Path((await _dest(c, "series"))["path"])
+    rel = folder.relative_to(root).as_posix()
+    _write(root, f"{rel}/Season 01/In Perpetuity.mkv", size=77 * KB)
+
+    async def jellyfin(kind: str, guids: list[str], name: str, year: int | None) -> Any:
+        return "Den", MediaLink(url="x", app="Jellyfin",
+                                files={"In Perpetuity.mkv": (6, 26, 77 * KB)})  # fmt: skip
+
+    existing.link_lookup = jellyfin
+    out = (await c.post(f"/titles/{tid}/rescan")).json()
+    assert out["adopted"] == 0 and out["unplaced"] == [f"{rel}/Season 01/In Perpetuity.mkv"]

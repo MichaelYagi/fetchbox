@@ -41,6 +41,8 @@ class FakeServers:
         self.plex_titles: list[dict[str, Any]] = []  # what /hubs/search finds
         self.plex_leaves: dict[str, list[dict[str, Any]]] = {}  # show ratingKey -> episodes
         self.plex_library: list[dict[str, Any]] = []  # what a section's /all?title= finds
+        self.jf_items: list[dict[str, Any]] = []  # Jellyfin's titles (as /Items answers)
+        self.jf_episodes: dict[str, list[dict[str, Any]]] = {}  # series id -> its episodes
         self.down = False
 
     def handle(self, req: httpx.Request) -> httpx.Response:
@@ -58,6 +60,16 @@ class FakeServers:
                     {"Name": "Shows", "CollectionType": "tvshows", "Locations": ["/media/tv"],
                      "ItemId": "t1"},
                 ])  # fmt: skip
+            if req.url.path == "/Items":  # (as the real Jellyfin 12.4 answers)
+                kinds = req.url.params.get("IncludeItemTypes", "").split(",")
+                term = req.url.params.get("searchTerm", "").lower()
+                hits = [
+                    i for i in self.jf_items if i["Type"] in kinds and term in i["Name"].lower()
+                ]
+                return httpx.Response(200, json={"Items": hits, "TotalRecordCount": len(hits)})
+            if req.url.path.startswith("/Shows/") and req.url.path.endswith("/Episodes"):
+                show = req.url.path.split("/")[2]
+                return httpx.Response(200, json={"Items": self.jf_episodes.get(show, [])})
             if req.url.path == "/Library/Media/Updated" and req.method == "POST":
                 self.updated.append([u["Path"] for u in json.loads(req.content)["Updates"]])
                 return httpx.Response(204)
@@ -426,7 +438,7 @@ async def test_open_in_plex(c: httpx.AsyncClient, servers: FakeServers) -> None:
         "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
     # by its TMDB id, not the other Matrix
     r = r0 = (await c.get("/media-servers/link", params=q)).json()
-    assert r == {"server": "Plex", "url": "https://app.plex.tv/desktop/#!/server/abc123/details"
+    assert r == {"server": "Plex", "app": "Plex", "url": "https://app.plex.tv/desktop/#!/server/abc123/details"
                  "?key=%2Flibrary%2Fmetadata%2F12", "seasons": {}, "episodes": {}}  # fmt: skip
     # no ids in Plex: the name and year. A show: its seasons and the episodes Plex has
     # (shaped as real Plex's /allLeaves: an episode's season is its parent)
@@ -519,3 +531,83 @@ async def test_open_in_plex_never_guesses(c: httpx.AsyncClient, servers: FakeSer
     assert r["url"].endswith("%2F2")
     unknown = {"kind": "movie", "name": "Twin", "year": 2020, "tmdb_id": 333}
     assert (await c.get("/media-servers/link", params=unknown)).json() is None
+
+
+SEVERANCE_JF = {"Type": "Series", "Name": "Severance", "ProductionYear": 2022, "Id": "s1",
+                "ServerId": "srv", "ProviderIds": {"Tmdb": "95396", "Tvdb": "371980",
+                                                   "Imdb": "tt11280740"}}  # fmt: skip
+
+
+def _ep(season: int, n: int, file: str, eid: str) -> dict[str, Any]:
+    return {"Type": "Episode", "Id": eid, "SeasonId": f"season{season}", "ServerId": "srv",
+            "ParentIndexNumber": season, "IndexNumber": n, "Name": file,
+            "Path": f"/media/tv/Severance (2022)/Season 0{season}/{file}",
+            "MediaSources": [{"Size": 300000}]}  # fmt: skip
+
+
+async def test_open_in_jellyfin_and_its_episodes(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    """Jellyfin (and Emby) say where a title is, as Plex does: its page, its seasons' and
+    episodes', and which episode each file is."""
+    await _add(c, {"kind": "jellyfin", "name": "Den", "settings": {
+        "url": "http://jellyfin:8096", "api_key": JF_KEY}})  # fmt: skip
+    servers.jf_items = [
+        {"Type": "Movie", "Name": "Dune", "ProductionYear": 2021, "Id": "d1", "ServerId": "srv",
+         "ProviderIds": {"Tmdb": "438631", "Imdb": "tt1160419"}},
+        {"Type": "Movie", "Name": "Dune", "ProductionYear": 2021, "Id": "d2", "ServerId": "srv",
+         "ProviderIds": {"Tmdb": "438631", "Imdb": "tt1160419"}},  # in two libraries
+        SEVERANCE_JF,
+    ]  # fmt: skip
+    servers.jf_episodes = {"s1": [_ep(1, 1, "Severance - S01E01.mkv", "e1"),
+                                  _ep(1, 3, "In Perpetuity.mkv", "e3")]}  # fmt: skip
+    r = await c.get("/media-servers/link", params={"kind": "movie", "name": "Dune", "year": 2021,
+                                                   "tmdb_id": 438631})  # fmt: skip
+    got = r.json()
+    assert got["app"] == "Jellyfin" and got["server"] == "Den"
+    assert got["url"] == "http://jellyfin:8096/web/#/details?id=d1&serverId=srv"
+    # known by another name: found by its id
+    r = await c.get("/media-servers/link", params={"kind": "movie", "name": "Dune: Part One",
+                                                   "tmdb_id": 438631})  # fmt: skip
+    assert r.json()["url"].endswith("id=d1&serverId=srv")
+    r = await c.get("/media-servers/link", params={"kind": "series", "name": "Severance",
+                                                   "year": 2022, "tmdb_id": 95396})  # fmt: skip
+    show = r.json()
+    assert show["seasons"] == {"1": "http://jellyfin:8096/web/#/details?id=season1&serverId=srv"}
+    assert show["episodes"]["1:3"].endswith("id=e3&serverId=srv")
+    found = await server_files(c, servers)
+    assert found["In Perpetuity.mkv"] == (1, 3, 300000)
+    nothing = await c.get("/media-servers/link", params={"kind": "movie", "name": "Nope"})
+    assert nothing.json() is None
+
+
+async def server_files(c: httpx.AsyncClient, servers: FakeServers) -> dict[str, Any]:
+    from fetchbox.providers.media_servers.jellyfin import JellyfinProvider, JellyfinSettings
+
+    p = JellyfinProvider(JellyfinSettings(url="http://jellyfin:8096", api_key=JF_KEY),
+                         transport=httpx.MockTransport(servers.handle))  # fmt: skip
+    try:
+        got = await p.link("series", ["tmdb://95396"], "Severance", 2022)
+    finally:
+        await p.aclose()
+    assert got is not None
+    return dict(got.files)
+
+
+async def test_emby_links_its_own_way(c: httpx.AsyncClient, servers: FakeServers) -> None:
+    from fetchbox.providers.media_servers.jellyfin import EmbyProvider, JellyfinSettings
+
+    servers.jf_items = [SEVERANCE_JF]
+
+    def emby(req: httpx.Request) -> httpx.Response:  # Emby: its own header, Jellyfin's API
+        req.headers["authorization"] = f'MediaBrowser Token="{JF_KEY}"'
+        return servers.handle(req)
+
+    p = EmbyProvider(JellyfinSettings(url="http://jellyfin:8096", api_key=JF_KEY),
+                     transport=httpx.MockTransport(emby))  # fmt: skip
+    try:
+        got = await p.link("series", ["tmdb://95396"], "Severance", 2022)
+    finally:
+        await p.aclose()
+    assert got and got.app == "Emby"
+    assert got.url == "http://jellyfin:8096/web/index.html#!/item?id=s1&serverId=srv"

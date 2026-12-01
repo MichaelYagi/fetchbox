@@ -26,7 +26,9 @@ What it does:
   are picked up as they're announced, and the Calendar shows what's coming.
 - **Straight into Plex:** downloads go into the library folder itself and are filed in
   place, named the way Plex, Jellyfin and Emby match best, and the media server rescans just
-  the folder that changed: no waiting for its next scheduled scan.
+  the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,
+  show, season or episode in Plex, Jellyfin or Emby, and a file whose name doesn't say which
+  episode it is gets placed by the server's own matching.
 - **Your Plex watchlist:** press *+ Watchlist* in any Plex app (TV, phone, plex.tv) and
   it's added and downloaded. Fetchbox uses the token your Plex server was added with, or
   Plex's own sign-in for anyone else in the household; optionally it asks you first.

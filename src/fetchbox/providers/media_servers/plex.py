@@ -175,7 +175,7 @@ class PlexProvider(MediaServerProvider):
             key = quote(f"/library/metadata/{rating_key}", safe="")
             return f"https://app.plex.tv/desktop/#!/server/{ident}/details?key={key}"
 
-        out = MediaLink(url=page(hit["ratingKey"]))
+        out = MediaLink(url=page(hit["ratingKey"]), app="Plex")
         if want == "show":
             # every episode it has, each with its season: one request
             try:

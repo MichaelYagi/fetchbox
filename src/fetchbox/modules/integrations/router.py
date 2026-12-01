@@ -105,6 +105,7 @@ async def list_servers(request: Request) -> list[MediaServerOut]:
 
 class MediaLinkOut(BaseModel):
     server: str
+    app: str = Field("", description="The server's app: Plex, Jellyfin or Emby")
     url: str = Field(description="Opens the title in the server's web app")
     seasons: dict[str, str] = Field(
         default_factory=dict, description="A show's: season number -> its page"
@@ -125,7 +126,8 @@ async def media_link(
     tvdb_id: int | None = None,
     mbid: str | None = None,
 ) -> MediaLinkOut | None:
-    """Where to watch a title: the first media server that has it (Plex), or null."""
+    """Where to watch a title: the first media server that has it (Plex, Jellyfin, Emby),
+    or null."""
     guids = [g for g in (
         tmdb_id and f"tmdb://{tmdb_id}", imdb_id and f"imdb://{imdb_id}",
         tvdb_id and f"tvdb://{tvdb_id}", mbid and f"mbid://{mbid}") if g]  # fmt: skip
@@ -135,6 +137,7 @@ async def media_link(
     server, found = hit
     return MediaLinkOut(
         server=server,
+        app=found.app,
         url=found.url,
         seasons={str(n): u for n, u in found.seasons.items()},
         episodes=found.episodes,

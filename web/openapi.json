@@ -5573,6 +5573,12 @@
    },
    "MediaLinkOut": {
     "properties": {
+     "app": {
+      "default": "",
+      "description": "The server's app: Plex, Jellyfin or Emby",
+      "title": "App",
+      "type": "string"
+     },
      "episodes": {
       "additionalProperties": {
        "type": "string"
@@ -19691,7 +19697,7 @@
   },
   "/api/v1/media-servers/link": {
    "get": {
-    "description": "Where to watch a title: the first media server that has it (Plex), or null.",
+    "description": "Where to watch a title: the first media server that has it (Plex, Jellyfin, Emby),\nor null.",
     "operationId": "media_link_api_v1_media_servers_link_get",
     "parameters": [
      {

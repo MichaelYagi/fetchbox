@@ -62,8 +62,9 @@
 			})
 			.catch(() => {});
 	});
-	// Open in Plex: only when a media server has it (asked once per title)
+	// Open in Plex (Jellyfin, Emby): only when a media server has it (asked once per title)
 	let watchAt = $state<S['MediaLinkOut'] | null>(null);
+	const serverApp = $derived(watchAt?.app || 'Plex'); // Plex, Jellyfin or Emby
 	let linkFor = '';
 	$effect(() => {
 		const t = title;
@@ -683,7 +684,7 @@
 {/snippet}
 
 {#snippet plex()}
-	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title="Open it in {watchAt?.server}">▶ Open in Plex</a>
+	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title="Open it in {watchAt?.server}">▶ Open in {watchAt?.app || 'Plex'}</a>
 {/snippet}
 {#snippet trailer()}
 	{#if extra.trailer_url}<a class="button" href={extra.trailer_url} target="_blank" rel="noreferrer">Trailer</a>{/if}
@@ -874,7 +875,7 @@
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
 								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
@@ -912,7 +913,7 @@
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in Plex</a>{/if}
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
@@ -1106,7 +1107,7 @@
 											{#if seasonPosters[x.number]}
 												{@const plexSeason = watchAt?.seasons?.[String(x.number)]}
 												{#if plexSeason}
-													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in Plex"><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt="{seasonName(x.number)} in Plex" fill radius="4px" /></span></a>
+													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in {serverApp}"><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt="{seasonName(x.number)} in {serverApp}" fill radius="4px" /></span></a>
 												{:else}<span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											{:else if Object.keys(seasonPosters).length}<span class="season-poster"><Cover name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
@@ -1156,10 +1157,10 @@
 											<td>
 												<span class="ep-name">
 													{#if stills[`${x.number}:${e.number}`]}
-														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in Plex"><img class="still" src={stills[`${x.number}:${e.number}`]} alt="Watch in Plex" loading="lazy" /></a>
+														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in {serverApp}"><img class="still" src={stills[`${x.number}:${e.number}`]} alt="Watch in {serverApp}" loading="lazy" /></a>
 														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
 													{/if}
-													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in Plex">{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
+													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in {serverApp}">{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>
