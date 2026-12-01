@@ -5,12 +5,14 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 import httpx
+import structlog
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.core.secrets import strip_key
 from fetchbox.providers.media_servers import (
     Library,
+    MediaLink,
     MediaServerError,
     MediaServerProvider,
     check_url,
@@ -19,9 +21,15 @@ from fetchbox.providers.media_servers import (
     same_path,
 )
 
+log = structlog.get_logger(__name__)
+
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 KINDS = {"movies": "movie", "tvshows": "series", "music": "music"}
 ITEM_TYPES = {"movie": "Movie", "series": "Episode", "music": "Audio"}
+TITLE_TYPES = {"movie": "Movie", "series": "Series", "music": "MusicArtist"}
+# Fetchbox's ids (tmdb://603) -> the server's ProviderIds keys
+PROVIDER_KEYS = {"tmdb": ("Tmdb",), "imdb": ("Imdb",), "tvdb": ("Tvdb",),
+                 "mbid": ("MusicBrainzArtist",)}  # fmt: skip
 
 
 class JellyfinSettings(BaseModel):
@@ -154,10 +162,88 @@ class JellyfinProvider(MediaServerProvider):
             )
         return problems
 
+    # ---- where a title is: Open in Jellyfin, and which episode a file is ---------------
+
+    def _page(self, item_id: str, server_id: str) -> str:
+        return f"{self.cfg.url.rstrip('/')}/web/#/details?id={item_id}&serverId={server_id}"
+
+    async def link(
+        self, kind: str, guids: list[str], name: str, year: int | None
+    ) -> MediaLink | None:
+        """Search by name, match by TMDB/IMDb/TVDB/MusicBrainz id (else one item of that
+        name and year), and link to it in the web app. A show: each season's and
+        episode's page, and which episode each of its files is (by the server's matching:
+        a file whose name doesn't say)."""
+        kind_type = TITLE_TYPES.get(kind)
+        if kind_type is None:
+            return None
+        wanted: set[tuple[str, str]] = set()
+        for g in guids:
+            scheme, _, value = g.partition("://")
+            for key in PROVIDER_KEYS.get(scheme.lower(), ()):
+                wanted.add((key.lower(), value.lower()))
+
+        def ids(item: dict[str, Any]) -> set[tuple[str, str]]:
+            prov = item.get("ProviderIds") or {}
+            return {(str(k).lower(), str(v).lower()) for k, v in prov.items() if v}
+
+        def pick(items: list[dict[str, Any]]) -> dict[str, Any] | None:
+            items = [i for i in items if i.get("Type") == kind_type and i.get("Id")]
+            if hit := next((i for i in items if ids(i) & wanted), None):
+                return hit
+            same = [i for i in items if str(i.get("Name", "")).casefold() == name.casefold()
+                    and (year is None or i.get("ProductionYear") == year)]  # fmt: skip
+            # (one item in two libraries is still one title: the same ids)
+            return same[0] if len({frozenset(ids(i)) for i in same}) == 1 else None
+
+        base = {"IncludeItemTypes": kind_type, "Recursive": "true",
+                "Fields": "ProviderIds,ProductionYear"}  # fmt: skip
+        hit = None
+        try:
+            r = await self._call("GET", "/Items", params={**base, "searchTerm": name, "Limit": 30})
+            hit = pick(r.json().get("Items") or [])
+            if hit is None and wanted:  # known by another name: every one of the kind, by id
+                r = await self._call("GET", "/Items", params=base)
+                hit = next((i for i in r.json().get("Items") or []
+                            if i.get("Type") == kind_type and ids(i) & wanted), None)  # fmt: skip
+        except (MediaServerError, ValueError, AttributeError, TypeError) as exc:
+            log.info("jellyfin.link", server=self.product, name=name, error=str(exc))
+            return None
+        if hit is None:
+            return None
+        server_id = str(hit.get("ServerId") or "")
+        out = MediaLink(url=self._page(str(hit["Id"]), server_id), app=self.product)
+        if kind == "series":
+            try:
+                r = await self._call("GET", f"/Shows/{hit['Id']}/Episodes",
+                                     params={"Fields": "Path,MediaSources"})  # fmt: skip
+                episodes = r.json().get("Items") or []
+            except (MediaServerError, ValueError, AttributeError, TypeError):
+                episodes = []
+            for e in episodes:
+                s, n = e.get("ParentIndexNumber"), e.get("IndexNumber")
+                if not isinstance(s, int):
+                    continue
+                if e.get("SeasonId"):
+                    out.seasons.setdefault(s, self._page(str(e["SeasonId"]), server_id))
+                if not isinstance(n, int):
+                    continue
+                if e.get("Id"):
+                    out.episodes[f"{s}:{n}"] = self._page(str(e["Id"]), server_id)
+                if path := str(e.get("Path") or ""):
+                    sources = e.get("MediaSources") or [{}]
+                    size = sources[0].get("Size") if isinstance(sources[0], dict) else None
+                    file = path.replace("\\", "/").rsplit("/", 1)[-1]
+                    out.files[file] = (s, n, size if isinstance(size, int) else None)
+        return out
+
 
 class EmbyProvider(JellyfinProvider):
     kind: ClassVar[str] = "emby"
     product = "Emby"
+
+    def _page(self, item_id: str, server_id: str) -> str:
+        return f"{self.cfg.url.rstrip('/')}/web/index.html#!/item?id={item_id}&serverId={server_id}"
 
     def _auth(self, key: str) -> dict[str, str]:
         return {"X-Emby-Token": key}

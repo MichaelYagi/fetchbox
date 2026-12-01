@@ -1706,7 +1706,8 @@ export interface paths {
         };
         /**
          * Media Link
-         * @description Where to watch a title: the first media server that has it (Plex), or null.
+         * @description Where to watch a title: the first media server that has it (Plex, Jellyfin, Emby),
+         *     or null.
          */
         get: operations["media_link_api_v1_media_servers_link_get"];
         put?: never;
@@ -5467,6 +5468,12 @@ export interface components {
         };
         /** MediaLinkOut */
         MediaLinkOut: {
+            /**
+             * App
+             * @description The server's app: Plex, Jellyfin or Emby
+             * @default
+             */
+            app: string;
             /**
              * Episodes
              * @description "season:episode" -> its page, for episodes it has

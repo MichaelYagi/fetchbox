@@ -101,6 +101,7 @@ class MediaLink(BaseModel):
     """Where a title is on a media server, in its web app."""
 
     url: str
+    app: str = ""  # the server's app (Plex, Jellyfin, Emby): "Open in …"
     seasons: dict[int, str] = {}  # a show's: season number -> its page
     episodes: dict[str, str] = {}  # "season:episode" -> its page (episodes it has)
     # a show's files: file name -> (season, episode, size), which episode Plex says it is
