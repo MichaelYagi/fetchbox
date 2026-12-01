@@ -237,8 +237,16 @@ async def test_a_shows_episodes_already_in_its_folder_count(
 
 
 async def test_a_movie_already_in_its_folder_counts(
-    c: httpx.AsyncClient, fakes: Fakes, server: Running
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # the library check Fetchbox runs once it starts can come late on a slow machine and
+    # count the file before this test's own Rescan folder does: not here
+    existing = server.app.state.existing
+
+    async def not_now(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {"titles": 0, "adopted": 0, "titles_with_files": 0, "unplaced": 0}
+
+    monkeypatch.setattr(existing, "rescan_all", not_now)
     r = await c.post("/titles", json={"tmdb_id": 438631, "profile_id": await standard_hd(c),
                                       "search": False})  # fmt: skip
     tid = r.json()["id"]
@@ -311,3 +319,32 @@ async def test_a_servers_wrong_guess_places_nothing(
     existing.link_lookup = jellyfin
     out = (await c.post(f"/titles/{tid}/rescan")).json()
     assert out["adopted"] == 0 and out["unplaced"] == [f"{rel}/Season 01/In Perpetuity.mkv"]
+
+
+async def test_an_import_beside_the_scheduled_look_in_its_folder(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Import existing files while the scheduled look in folders gets to the new title
+    first (a real race on a slow machine): it isn't recorded twice (it failed, unique
+    file), and the import still says the file is in."""
+    existing = server.app.state.existing
+    adopt = existing._adopt_files
+
+    async def check_first(title: Any, dest: Any, paths: list[str]) -> int:
+        out = await existing._rescan_now(title)  # the scheduled look, just before
+        assert out["adopted"] == 1
+        return int(await adopt(title, dest, paths))
+
+    monkeypatch.setattr(existing, "_adopt_files", check_first)
+    dest = await _dest(c, "movie")
+    root = Path(dest["path"])
+    rel = "Dune (2021) {tmdb-438631}/Dune (2021) Bluray-1080p.mkv"
+    _write(root, rel, 300 * KB)
+    body = {"destination_id": dest["id"], "items": [{"folder": "Dune (2021) {tmdb-438631}",
+            "files": [rel], "tmdb_id": 438631, "profile_id": await standard_hd(c)}]}  # fmt: skip
+    res = (await _job(c, (await c.post("/library/import", json=body)).json()["id"]))["result"]
+    assert res["skipped"] == [] and res["files"] == 1
+    [added] = res["added"]
+    assert added["name"] == "Dune" and added["files"] == 1
+    [f] = (await c.get(f"/titles/{added['title_id']}/files")).json()
+    assert f["relative_path"] == rel

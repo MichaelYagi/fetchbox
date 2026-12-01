@@ -24,21 +24,21 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, NotFoundError, ProblemError
 from fetchbox.core.events import Actor, Subject
 from fetchbox.core.jobs import Job, JobContext, JobRunner
 from fetchbox.modules.discovery.service import DiscoveryService
-from fetchbox.modules.library.models import MediaFile
+from fetchbox.modules.library.models import MediaFile, MediaFileItem
 from fetchbox.modules.library.service import (
     _SAMPLE,
     VIDEO_EXTS,
     LibraryService,
     file_episodes,
 )
-from fetchbox.modules.media.models import Title
+from fetchbox.modules.media.models import Title, WantedItem
 from fetchbox.modules.media.service import MediaService
 from fetchbox.modules.releases.decision import title_key
 from fetchbox.modules.releases.parser import parse_release
@@ -350,7 +350,14 @@ class ExistingLibrary:
                     found = parts[0] if len(parts) > 1 else None
                 else:
                     title, new = await self._title(kind, item, actor, later)
-                    count = await self._adopt_files(title, dest, item["files"])
+                    # the scheduled look in this title's folder may come at the same time:
+                    # one after the other. A title this import just added: files the look
+                    # got to first are still this import's (one already in Fetchbox's
+                    # library: those were there before, nothing new)
+                    async with self._looking.setdefault(title.id, asyncio.Lock()):
+                        count = await self._adopt_files(title, dest, item["files"])
+                        if not count and new:
+                            count = await self._recorded(title, dest, item["files"])
                     # a folder (not a loose movie file in the library folder itself)
                     files = [f if isinstance(f, str) else f["path"] for f in item["files"]]
                     found = item["folder"] if any("/" in f for f in files) else None
@@ -400,6 +407,22 @@ class ExistingLibrary:
                 monitor_mode=item.get("monitor_mode") or "all", actor=actor, search_after=later,
             )  # fmt: skip
         return t, True
+
+    async def _recorded(self, title: Title, dest: Any, paths: list[Any]) -> int:
+        """How many of these files are already recorded for this title (by the scheduled
+        look in its folder, when it got there first)."""
+        rels = [p if isinstance(p, str) else p["path"] for p in paths]
+        if not rels:
+            return 0
+        async with self.db.sessionmaker() as s:
+            n = await s.scalar(
+                select(func.count(func.distinct(MediaFile.id)))
+                .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                .join(WantedItem, WantedItem.id == MediaFileItem.wanted_item_id)
+                .where(MediaFile.destination_id == dest.id, MediaFile.relative_path.in_(rels),
+                       WantedItem.title_id == title.id)
+            )  # fmt: skip
+        return int(n or 0)
 
     async def _adopt_files(self, title: Title, dest: Any, paths: list[str]) -> int:
         """Record files already in the library folder for this title's wanted items."""

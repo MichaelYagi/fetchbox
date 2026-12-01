@@ -498,8 +498,10 @@ async def test_redownload_keeps_the_file_until_the_new_import(
     # verified again and imported again (the file is already in place).
 
     async def reimported() -> bool:
-        hist = (await c.get(f"/titles/{movie['id']}/history")).json()["items"]
-        return [h["type"] for h in hist][:3] == ["imported", "grabbed", "unlocked"]
+        # imported a second time (the first was _acquire's), after the grab; by count, not
+        # by order: two lines written in the same instant may come back either way round
+        types = [h["type"] for h in (await c.get(f"/titles/{movie['id']}/history")).json()["items"]]
+        return types.count("imported") >= 2 and types.count("grabbed") >= 2 and "unlocked" in types
 
     await until(reimported, within=90)  # verified again: slow on Windows runners
     [f] = (await c.get(f"/titles/{movie['id']}/files")).json()

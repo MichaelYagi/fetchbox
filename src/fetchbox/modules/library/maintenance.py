@@ -125,6 +125,9 @@ class LibraryCheck:
 
     async def check(self, *, progress: Progress | None = None) -> dict[str, Any]:
         dests = {d.id: d for d in await self.storage.destinations()}
+        for unseen in [x for x in dests.values() if x.status == "unknown"]:
+            # not looked at yet (just added, or just started): look now, rather than skip
+            dests[unseen.id] = await self.storage.check(unseen.id)
         online = {i for i, d in dests.items() if d.status in ("online", "degraded", "low_space")}
         async with self.db.sessionmaker() as s:
             files = list((await s.execute(select(MediaFile))).scalars())
