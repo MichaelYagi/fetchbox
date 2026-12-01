@@ -318,9 +318,13 @@ async def test_child_jobs_link_to_parent(make_runner: Callable[..., JobRunner]) 
 async def test_lease_renewed_while_running(make_runner: Callable[..., JobRunner]) -> None:
     r = make_runner(lease=timedelta(seconds=0.15))
 
+    seen = asyncio.Event()
+
     @r.handler("medium")
     async def medium(ctx: JobContext) -> None:
-        await asyncio.sleep(0.6)  # 4x the lease
+        # runs until the test has seen the lease renewed (on a slow machine a renewal can
+        # take longer than a fixed wait: it waits for one, rather than for a set time)
+        await asyncio.wait_for(seen.wait(), 10)
 
     await r.start()
     try:
@@ -328,11 +332,18 @@ async def test_lease_renewed_while_running(make_runner: Callable[..., JobRunner]
         assert job is not None
         running = await wait_status(r, job.id, "running")
         first_lease = running.locked_until
-        await asyncio.sleep(0.3)
-        renewed = await r.get(job.id)
-        assert renewed is not None and renewed.status == "running"
-        assert renewed.locked_until is not None and first_lease is not None
-        assert renewed.locked_until > first_lease
+        assert first_lease is not None
+
+        async def renewed() -> Job:
+            while True:
+                j = await r.get(job.id)
+                if j is not None and j.locked_until is not None and j.locked_until > first_lease:
+                    return j
+                await asyncio.sleep(0.02)
+
+        later = await asyncio.wait_for(renewed(), 5)
+        assert later.status == "running"  # renewed while it runs, past the first lease
+        seen.set()
         await wait_status(r, job.id, "succeeded")
     finally:
         await r.stop()

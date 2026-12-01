@@ -173,3 +173,27 @@ async def test_search_again_leaves_a_title_another_file_still_covers(
     assert movie["wanted"][0]["state"] == "acquired"  # the other copy still covers it
     [left] = (await c.get(f"/titles/{title_id}/files")).json()
     assert left["relative_path"] == rels[1]
+
+
+async def test_a_folder_not_looked_at_yet_is_checked(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """A library folder Fetchbox hasn't looked at yet (just added, or just started) is
+    looked at by the check, not skipped: its missing files are found."""
+    dest = await _dest(c, "movie")
+    root = Path(dest["path"])
+    rel = "Dune (2021) {tmdb-438631}/Dune (2021) WEBRip-1080p.mkv"
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_bytes(b"x" * 300_000)
+    items = [{"folder": "Dune (2021) {tmdb-438631}", "tmdb_id": 438631,
+              "profile_id": await standard_hd(c), "files": [rel]}]  # fmt: skip
+    await _job(c, (await c.post("/library/import", json={
+        "destination_id": dest["id"], "items": items})).json()["id"])  # fmt: skip
+    (root / rel).unlink()
+    async with server.app.state.fb.db.sessionmaker() as s:
+        d = await s.get(Destination, dest["id"])
+        assert d is not None
+        d.status = "unknown"  # as right after it's added or Fetchbox starts
+        await s.commit()
+    report = (await _job(c, (await c.post("/library/check")).json()["id"]))["result"]
+    assert [m["path"].replace("\\", "/").endswith(rel) for m in report["missing"]] == [True], report
