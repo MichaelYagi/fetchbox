@@ -97,12 +97,9 @@
 		measure();
 		const watch = new ResizeObserver(measure);
 		watch.observe(root);
-		// it reaches a few pixels past each edge (no rounding gap): clipped, never scrolled to
-		root.style.overflowX = 'clip';
 		return () => {
 			watch.disconnect();
 			root.style.removeProperty('--page-width');
-			root.style.overflowX = '';
 		};
 	});
 	// where the poster goes: Plex when you have it there, else TMDB
@@ -814,6 +811,8 @@
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<!-- only while open: a closed one still widens the page in Safari -->
+							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search now</button>{/if}
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? 'Searching…' : 'Choose a release'}</button>
@@ -825,6 +824,7 @@
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
+							{/if}
 						</details>
 					</div>
 					<div class="row small muted">
@@ -874,12 +874,15 @@
 						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every wanted, released album still to get">Search all missing</button>{/if}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<!-- only while open: a closed one still widens the page in Safari -->
+							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
 								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
+							{/if}
 						</details>
 					</div>
 				{:else if series}
@@ -912,12 +915,15 @@
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<!-- only while open: a closed one still widens the page in Safari -->
+							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
+							{/if}
 						</details>
 					</div>
 				{:else if pluginTitle}
@@ -945,11 +951,14 @@
 						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every wanted, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<!-- only while open: a closed one still widens the page in Safari -->
+							{#if menuOpen}
 							<div class="menu" role="menu">
 								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title="Ask the plugin again for its items">Refresh</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
 							</div>
+							{/if}
 						</details>
 					</div>
 					{#if busy === 'search'}<p class="muted small">Searching your indexers for each {itemWord}: this can take a minute.</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
@@ -1331,11 +1340,10 @@
 	   stays readable in every theme; the poster sits on top of it */
 	/* The hero: the scene runs the page's full width, taller, and fades into the page */
 	.head.backdrop {
-		/* the page's full width, from right under the top bar: past each edge by a few
-		   pixels (rounding never leaves a gap; the page clips what's past, see above) */
-		--bleed: 4px;
-		padding: 3.5rem calc(max(1.25rem, (var(--page-width, 100%) - 100%) / 2) + var(--bleed)) 1.5rem;
-		margin: calc(-1 * var(--main-top, 1.5rem)) calc((100% - var(--page-width, 100%)) / 2 - var(--bleed)) 0;
+		/* the page's full width (edge to edge, never past it: Safari on phones would let the
+		   page pan sideways), from right under the top bar */
+		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
+		margin: calc(-1 * var(--main-top, 1.5rem)) calc((100% - var(--page-width, 100%)) / 2) 0;
 		min-height: 22rem;
 		/* the text stays readable on any picture (an all-white one in a dark theme, an
 		   all-black one in the light): the theme's own colour, strong behind the text on the
