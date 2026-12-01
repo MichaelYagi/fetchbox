@@ -111,6 +111,11 @@
 * {
 	box-sizing: border-box;
 }
+/* the page's scrollbar in the theme's colours (Chrome and Edge on Windows draw a white
+   track otherwise: a strip beside a title's picture, in every theme) */
+html {
+	scrollbar-color: color-mix(in srgb, var(--muted) 55%, var(--bg)) var(--bg);
+}
 html,
 body {
 	margin: 0;

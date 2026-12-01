@@ -1352,7 +1352,10 @@
 				color-mix(in srgb, var(--bg) 93%, transparent) 0%,
 				color-mix(in srgb, var(--bg) 90%, transparent) 50%,
 				color-mix(in srgb, var(--bg) 70%, transparent) 75%,
-				transparent 95%
+				transparent 92%,
+				/* and into the page's colour at the right edge, beside the scrollbar (which
+				   is in it too): no seam where the picture ends */
+				var(--bg) 100%
 			),
 			var(--backdrop);
 		background-size: cover;
