@@ -571,8 +571,8 @@
 		const c = title.episodes ?? title.albums ?? title.items ?? null;
 		if (c && c.monitored) {
 			if (!c.acquired) return out;
-			out.push(['check', c.missing ? `${c.acquired} of ${c.monitored} ${title.episodes ? 'episodes' : title.albums ? 'albums' : 'items'}` : 'In your library']);
-		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In your library']);
+			out.push(['check', c.missing ? `${c.acquired} of ${c.monitored} ${title.episodes ? 'episodes' : title.albums ? 'albums' : 'items'}` : 'In library']);
+		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In library']);
 		else return out;
 		const f = files[0];
 		if (f && files.length === 1) {
@@ -729,7 +729,7 @@
 					{/if}
 				</div>
 				{#if strip.length}
-					<div class="strip" aria-label="In your library">
+					<div class="strip" aria-label="In library">
 						{#each strip as [icon, text], i (i)}
 							<span class="strip-item" class:ok={icon === 'check'}>
 								<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -999,7 +999,7 @@
 								</button>
 								<span class="a-meta small">
 									<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>
-									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not wanted</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">Not out</span>{:else}<Badge state={a.wanted.state} />{/if}
+									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not wanted</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">Not out yet</span>{:else}<Badge state={a.wanted.state} />{/if}
 									<input type="checkbox" title="Wanted" aria-label="{a.name} wanted" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 								</span>
 							</div>

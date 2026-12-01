@@ -67,11 +67,11 @@
 		return e.date <= today ? 'missing' : 'upcoming';
 	}
 	const TONES: [string, string][] = [
-		['ok', 'Downloaded'],
+		['ok', 'In library'],
 		['busy', 'Downloading'],
-		['missing', 'Out, not downloaded yet'],
-		['upcoming', 'Coming up'],
-		['off', 'Not monitored']
+		['missing', 'Missing'],
+		['upcoming', 'Not out yet'],
+		['off', 'Not wanted']
 	];
 </script>
 

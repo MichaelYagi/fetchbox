@@ -56,7 +56,6 @@
 
 	const stage = $derived(stageOf(title, progress != null));
 	const c = $derived(counts(title));
-	const CHIP: Record<Stage, string> = { acquired: 'In your library', missing: 'Missing', downloading: 'Downloading', unmonitored: 'Not wanted' };
 	const away = $derived<[string, string] | null>(
 		(title.kind === 'movie' || title.kind === 'series') && title.tmdb_id
 			? [`https://www.themoviedb.org/${title.kind === 'movie' ? 'movie' : 'tv'}/${title.tmdb_id}`, 'TMDB']
@@ -64,6 +63,8 @@
 				? [`https://musicbrainz.org/artist/${title.mbid}`, 'MusicBrainz']
 				: null
 	);
+	// as search results and Trending say it (Missing episodes when some are there)
+	const chipLabel = $derived(statusOf(title).label.replace('✓ ', ''));
 	const ring = $derived(progress == null ? 0 : Math.max(0.02, Math.min(progress, 1)));
 </script>
 
@@ -74,7 +75,7 @@
 	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
 	<div class="art">
 		<Cover src={title.poster_url} name={title.name} fill radius="0" />
-		<span class="chip {stage}" title={CHIP[stage]} aria-label={CHIP[stage]}>
+		<span class="chip {stage}" title={chipLabel} aria-label={chipLabel}>
 			{#if stage === 'downloading'}
 				<svg viewBox="0 0 20 20" aria-hidden="true">
 					<circle cx="10" cy="10" r="7.5" class="track" />

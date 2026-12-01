@@ -5,6 +5,7 @@
 	import Cover from '#lib/Cover.svelte';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
 	import { statusOf } from '#lib/PosterCard.svelte';
+	import { loadTitles } from '#lib/libraryIndex.ts';
 	import Trending from '#lib/Trending.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
@@ -277,23 +278,15 @@
 		get<S['DestinationOut'][]>('/destinations').then((d) => (folders = d));
 	});
 	$effect(() => {
-		// every title, page by page (a library can have more than one page of them)
-		(async () => {
-			const all = new Map<string, string>();
-			const byId = new Map<string, Title>();
-			let cursor: string | null = null;
-			for (let n = 0; n < 200; n++) {
-				const page: S['TitlePage'] = await get<S['TitlePage']>('/titles', { limit: 500, ...(cursor ? { cursor } : {}) });
-				for (const t of page.items) {
-					byId.set(t.id, t);
-					if (t.tmdb_id) all.set(`${t.kind}:${t.tmdb_id}`, t.id);
-				}
-				cursor = page.next_cursor;
-				if (!cursor) break;
-			}
-			owned = all;
-			titles = byId;
-		})().catch(() => {});
+		// every title (all its pages), by id and by "movie:438631"
+		loadTitles()
+			.then((byId) => {
+				const all = new Map<string, string>();
+				for (const t of byId.values()) if (t.tmdb_id) all.set(`${t.kind}:${t.tmdb_id}`, t.id);
+				owned = all;
+				titles = byId;
+			})
+			.catch(() => {});
 	});
 
 	// Movies and TV search as you type (TMDB is quick, and the server caches); music only on
@@ -479,7 +472,7 @@
 						class="card result pick"
 						class:busy={!a.in_library && (addingArtist !== null || !profile)}
 						class:chosen={pending?.kind === 'music' && pending.a.mbid === a.mbid}
-						aria-label={a.in_library ? `${a.name}: in your library` : `Add ${a.name}`}
+						aria-label={a.in_library ? `${a.name}: ${status(a.in_library).label.replace('✓ ', '')}` : `Add ${a.name}`}
 						onclick={a.in_library ? undefined : () => pickIf(addingArtist === null && !!profile, open)}
 						onkeydown={a.in_library ? undefined : (e: KeyboardEvent) => pickKey(e, addingArtist === null && !!profile, open)}
 					>
@@ -487,7 +480,7 @@
 						<div class="body">
 							<div class="spread">
 								<strong>{a.name}</strong>
-								{#if a.in_library}<span class="owned small">In library</span>{/if}
+								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small {st.tone}">{st.label}</span>{/if}
 							</div>
 							<div class="muted small">
 								{[a.type, a.country, a.begin_year ? `since ${a.begin_year}` : null]
@@ -540,7 +533,7 @@
 						class="card result pick"
 						class:busy={!mine && (adding !== null || !profile)}
 						class:chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
-						aria-label={mine ? `${r.name}: in your library` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
+						aria-label={mine ? `${r.name}: ${status(mine).label.replace('✓ ', '')}` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
 						onclick={mine ? undefined : () => pickIf(adding === null && !!profile, open)}
 						onkeydown={mine ? undefined : (e: KeyboardEvent) => pickKey(e, adding === null && !!profile, open)}
 					>
