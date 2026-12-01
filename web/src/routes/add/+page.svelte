@@ -518,9 +518,9 @@
 						</p>
 						<!-- to be sure it's the right one before anything downloads -->
 						{#if pending.kind === 'music'}
-							<a class="small check" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
+							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
 						{:else}
-							<a class="small check" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
+							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
 						{/if}
 					</div>
 				</div>
@@ -854,7 +854,7 @@
 		box-sizing: border-box;
 	}
 	/* a result and its link elsewhere (beside it: a link can't be inside the result's) */
-	.check {
+	.verify {
 		display: inline-block;
 		margin-top: 0.2rem;
 	}
