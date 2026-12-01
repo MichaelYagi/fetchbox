@@ -34,7 +34,7 @@
 				: stage === 'downloading'
 					? 'Downloading'
 					: stage === 'unmonitored'
-						? 'Not wanted'
+						? 'Not monitored'
 						: c && c.acquired > 0
 							? `Missing ${c.noun}`
 							: 'Missing';

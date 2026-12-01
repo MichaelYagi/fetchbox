@@ -17,7 +17,7 @@
 	let busy = $state(false);
 	let error = $state('');
 	let pending = $state<Hit | null>(null);
-	// each added title's state, for its card (In library, Missing, Downloading, Not wanted)
+	// each added title's state, for its card (In library, Missing, Downloading, Not monitored)
 	let titles = $state(new Map<string, S['TitleOut']>());
 	$effect(() => {
 		loadTitles().then((t) => (titles = t)).catch(() => {});

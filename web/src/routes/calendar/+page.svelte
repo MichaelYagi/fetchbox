@@ -71,7 +71,7 @@
 		['busy', 'Downloading'],
 		['missing', 'Missing'],
 		['upcoming', 'Not out yet'],
-		['off', 'Not wanted']
+		['off', 'Not monitored']
 	];
 </script>
 

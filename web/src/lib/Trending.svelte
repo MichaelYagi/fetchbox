@@ -54,7 +54,7 @@
 		onsearch: (text: string) => void;
 		serverApp?: string; // Plex, Jellyfin, Emby: what has them
 		inServer?: (tmdbId: number) => boolean; // a movie or show it has: "In Plex"
-		// one already added: what it is now (In library, Missing, Downloading, Not wanted)
+		// one already added: what it is now (In library, Missing, Downloading, Not monitored)
 		statusOf?: (titleId: string) => { label: string; tone: string } | null;
 	} = $props();
 

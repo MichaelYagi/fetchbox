@@ -1,5 +1,5 @@
 // Every title in the library, page by page (there can be more than one page of them), by
-// id: what a card about an added title says (In library, Missing, Downloading, Not wanted;
+// id: what a card about an added title says (In library, Missing, Downloading, Not monitored;
 // see statusOf in PosterCard). Asked once per page that needs it.
 import { get, type S, type Title } from "./api.ts";
 

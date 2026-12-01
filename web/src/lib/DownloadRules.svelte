@@ -434,7 +434,7 @@
 			<select bind:value={rules.prefer_protocol}><option value="either">Either</option><option value="torrent">Torrents</option><option value="usenet">Usenet</option></select></label
 		>
 		<label class="field"><span>Fewest seeders a torrent may have</span><input type="number" min="0" bind:value={search.min_seeders} /></label>
-		<label class="field"><span>A season pack, when this share of its episodes is wanted</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
+		<label class="field"><span>A season pack, when this share of its episodes is monitored</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
 		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> Search automatically</label>
 		<label class="field"><span>Search again for what's missing every (hours)</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
 		<label class="field"><span>Look for upgrades every (hours)</span><input type="number" min="1" bind:value={search.upgrade_every_hours} /></label>

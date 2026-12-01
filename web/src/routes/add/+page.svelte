@@ -65,7 +65,7 @@
 	// what's in the library already, by "movie:438631" / "series:95396" (TMDB numbers movies
 	// and shows separately: the same number can be both)
 	let owned = $state(new Map<string, string>());
-	// each one's state, for its card (In library, Missing, Downloading, Not wanted)
+	// each one's state, for its card (In library, Missing, Downloading, Not monitored)
 	let titles = $state(new Map<string, Title>());
 	const status = (id: string) => {
 		const t = titles.get(id);

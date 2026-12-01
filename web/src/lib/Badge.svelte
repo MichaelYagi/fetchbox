@@ -15,4 +15,4 @@
 	const unwanted = $derived(state === 'missing' && monitored === false);
 </script>
 
-{#if unwanted}<span class="muted small not-wanted">Not wanted</span>{:else}<span class="badge {tone[state] ?? ''}">{STATE_LABELS[state] ?? state}</span>{/if}
+{#if unwanted}<span class="muted small not-wanted">Not monitored</span>{:else}<span class="badge {tone[state] ?? ''}">{STATE_LABELS[state] ?? state}</span>{/if}
