@@ -60,7 +60,13 @@ from fetchbox.modules.sources import router as sources_router
 from fetchbox.modules.sources.service import SourcesService
 from fetchbox.modules.storage import router as storage_router
 from fetchbox.modules.storage.service import StorageService
-from fetchbox.modules.system import activity_router, backups_router, config_router, jobs_router
+from fetchbox.modules.system import (
+    activity_router,
+    backups_router,
+    config_router,
+    jobs_router,
+    logs_router,
+)
 from fetchbox.modules.system import jobs as system_jobs
 from fetchbox.modules.system import router as system_router
 from fetchbox.modules.system.activity import ActivityWriter
@@ -88,6 +94,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     jobs_router.router,
     events_router.router,
     activity_router.router,
+    logs_router.router,
     automation_router.router,
     automation_router.search_router,
     profiles_router.router,
@@ -141,6 +148,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
+        from fetchbox.core.logbuffer import buffer
+
+        buffer()  # the live logs page's recent lines (also when logging wasn't set up by serve)
         backups = Backups(settings.data_dir, settings.database_url)
         if sqlite_path(settings.database_url) is not None:
             # A restore staged by POST /backups/{id}/restore is applied now, before

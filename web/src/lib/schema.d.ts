@@ -2528,6 +2528,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Logs
+         * @description The recent log lines (the last few thousand), newest last; filtered.
+         */
+        get: operations["recent_logs_api_v1_system_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Logs
+         * @description Every log file (the current one and the older ones it rotated into), in a zip;
+         *     credentials scrubbed.
+         */
+        get: operations["download_logs_api_v1_system_logs_download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/network-interfaces": {
         parameters: {
             query?: never;
@@ -5366,6 +5407,34 @@ export interface components {
             /** Uploaded */
             uploaded: number;
         };
+        /** LogLineOut */
+        LogLineOut: {
+            /**
+             * Area
+             * @description Where in Fetchbox it's from: Downloads, Search, …
+             */
+            area: string;
+            /** Event */
+            event: string;
+            /**
+             * Fields
+             * @description Everything else on it
+             */
+            fields?: {
+                [key: string]: unknown;
+            };
+            /** Level */
+            level: string;
+            /** Logger */
+            logger: string;
+            /**
+             * Seq
+             * @description Only goes up: ask for lines after the last one you have
+             */
+            seq: number;
+            /** Time */
+            time: string;
+        };
         /** LoginCodeIn */
         LoginCodeIn: {
             /** Code */
@@ -5391,6 +5460,23 @@ export interface components {
              * @description Open it within 60 s: /login?code=…, signs the admin in once
              */
             path: string;
+        };
+        /** LogsOut */
+        LogsOut: {
+            /**
+             * Areas
+             * @description Every area there is, for the filters
+             */
+            areas: string[];
+            /**
+             * Last
+             * @description The newest line's number (ask after it next time)
+             */
+            last: number;
+            /** Levels */
+            levels: string[];
+            /** Lines */
+            lines: components["schemas"]["LogLineOut"][];
         };
         /** MatchedFormat */
         MatchedFormat: {
@@ -15121,6 +15207,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthReport"];
+                };
+            };
+        };
+    };
+    recent_logs_api_v1_system_logs_get: {
+        parameters: {
+            query?: {
+                /** @description Only lines after this number */
+                after?: number;
+                /** @description This level and worse: debug … critical */
+                level?: string | null;
+                /** @description Comma separated: Downloads,Search */
+                areas?: string | null;
+                /** @description Text anywhere in the line */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_logs_api_v1_system_logs_download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
                 };
             };
         };

@@ -960,6 +960,20 @@
 		<ConfigTransferCard />
 	</section>
 
+	<section id="logs">
+		<h2>Logs</h2>
+		<div class="card stack">
+			<p class="muted small">
+				What Fetchbox is doing and what went wrong, as it happens. The live page filters by level (errors, warnings…), by area
+				(downloads, search, plugins…) and by text; the download has every log file, with keys and passwords removed.
+			</p>
+			<div class="row">
+				<a class="button primary" href="/logs">Open live logs</a>
+				<a class="button" href="/api/v1/system/logs/download" download>Download logs</a>
+			</div>
+		</div>
+	</section>
+
 	<section id="delete-all-data">
 		<h2 class="danger-title">Delete all data</h2>
 		<ResetDataCard ondone={() => (resets++, load())} />
