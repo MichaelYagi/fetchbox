@@ -611,3 +611,47 @@ async def test_emby_links_its_own_way(c: httpx.AsyncClient, servers: FakeServers
         await p.aclose()
     assert got and got.app == "Emby"
     assert got.url == "http://jellyfin:8096/web/index.html#!/item?id=s1&serverId=srv"
+
+
+async def test_what_the_media_servers_have(c: httpx.AsyncClient, servers: FakeServers) -> None:
+    """Add marks what Plex (or Jellyfin, Emby) already has "In Plex": every movie or show
+    it has, by id, read in one pass and kept a few minutes. A server that doesn't answer
+    adds nothing; none: nothing."""
+    assert (await c.get("/media-servers/have", params={"kind": "movie"})).json() == {
+        "app": "", "tmdb_ids": [], "imdb_ids": []}  # fmt: skip
+    servers.plex_libs.append({"key": "2", "title": "TV", "type": "show",
+                              "Location": [{"id": 2, "path": "/data/tv"}]})  # fmt: skip
+    servers.plex_library = [
+        {"type": "movie", "title": "Dune", "ratingKey": "1",
+         "Guid": [{"id": "tmdb://438631"}, {"id": "imdb://tt1160419"}]},
+        {"type": "movie", "title": "Old Agent", "ratingKey": "2",
+         "guid": "com.plexapp.agents.themoviedb://603?lang=en"},  # an older agent's id
+        {"type": "movie", "title": "No Ids", "ratingKey": "3"},
+    ]  # fmt: skip
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    got = (await c.get("/media-servers/have", params={"kind": "movie"})).json()
+    assert got == {"app": "Plex", "tmdb_ids": [603, 438631], "imdb_ids": ["tt1160419"]}
+    # kept: a change on the server shows after a few minutes, not on every look
+    kept = list(servers.plex_library)
+    servers.plex_library = []
+    again = (await c.get("/media-servers/have", params={"kind": "movie"})).json()
+    assert again["tmdb_ids"] == [603, 438631]
+    servers.plex_library = kept
+
+    # Jellyfin beside it: its shows too (Plex answers by section kind; Jellyfin by type)
+    await _add(c, {"kind": "jellyfin", "name": "Den", "settings": {
+        "url": "http://jellyfin:8096", "api_key": JF_KEY}})  # fmt: skip
+    servers.jf_items = [SEVERANCE_JF]
+    shows = (await c.get("/media-servers/have", params={"kind": "series"})).json()
+    assert 95396 in shows["tmdb_ids"] and shows["app"] in ("Plex", "Jellyfin")
+
+
+async def test_a_server_that_is_down_adds_nothing(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    servers.down = True
+    r = await c.get("/media-servers/have", params={"kind": "movie"})
+    assert r.status_code == 200 and r.json()["tmdb_ids"] == []

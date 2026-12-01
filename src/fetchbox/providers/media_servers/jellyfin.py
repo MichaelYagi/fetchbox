@@ -167,6 +167,24 @@ class JellyfinProvider(MediaServerProvider):
     def _page(self, item_id: str, server_id: str) -> str:
         return f"{self.cfg.url.rstrip('/')}/web/#/details?id={item_id}&serverId={server_id}"
 
+    async def catalog(self, kind: str) -> set[str]:
+        kind_type = {"movie": "Movie", "series": "Series"}.get(kind)
+        if kind_type is None:
+            return set()
+        params = {"IncludeItemTypes": kind_type, "Recursive": "true", "Fields": "ProviderIds"}
+        r = await self._call("GET", "/Items", params=params)
+        back = {k.lower(): scheme for scheme, keys in PROVIDER_KEYS.items() for k in keys}
+        out: set[str] = set()
+        try:
+            items = r.json().get("Items") or []
+        except ValueError:
+            return out
+        for i in items:
+            for k, v in (i.get("ProviderIds") or {}).items():
+                if v and (scheme := back.get(str(k).lower())):
+                    out.add(f"{scheme}://{str(v).lower()}")
+        return out
+
     async def link(
         self, kind: str, guids: list[str], name: str, year: int | None
     ) -> MediaLink | None:

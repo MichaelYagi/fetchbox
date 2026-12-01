@@ -37,8 +37,23 @@
 		search: string;
 		link: [string, string] | null;
 		rating?: number | null;
+		tmdb?: number | null;
 	};
-	let { kind, plural = 'titles', onpick, onsearch }: { kind: string; plural?: string; onpick: (item: Pick) => void; onsearch: (text: string) => void } = $props();
+	let {
+		kind,
+		plural = 'titles',
+		onpick,
+		onsearch,
+		serverApp = '',
+		inServer = () => false
+	}: {
+		kind: string;
+		plural?: string;
+		onpick: (item: Pick) => void;
+		onsearch: (text: string) => void;
+		serverApp?: string; // Plex, Jellyfin, Emby: what has them
+		inServer?: (tmdbId: number) => boolean; // a movie or show it has: "In Plex"
+	} = $props();
 
 	const SHOWN = 12;
 	const LIST_KEY = 'fetchbox-trending-list';
@@ -149,7 +164,8 @@
 				pick: i.summary || i.artist ? { summary: i.summary, artist: i.artist } : null,
 				search: i.name,
 				link: away(i.summary, i.album),
-				rating: i.summary?.rating
+				rating: i.summary?.rating,
+				tmdb: i.summary?.tmdb_id
 			}));
 		}
 		if (!data) return null;
@@ -165,7 +181,8 @@
 			pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, hit: i.hit } : null,
 			search: i.search,
 			link: away(i.summary, i.album),
-			rating: i.summary?.rating
+			rating: i.summary?.rating,
+				tmdb: i.summary?.tmdb_id
 		}));
 	});
 	const shown = $derived((cards ?? []).slice(0, more ? 40 : SHOWN));
@@ -244,7 +261,7 @@
 							<span class="art">
 								<Cover src={c.poster} name={c.name} ratio={square ? '1' : '2 / 3'} radius="8px" />
 								<span class="rank" aria-hidden="true">{n + 1}</span>
-								{#if c.titleId}<span class="have">✓ In library</span>{/if}
+								{#if c.titleId}<span class="have">✓ In library</span>{:else if c.tmdb && inServer(c.tmdb)}<span class="have inserver">In {serverApp}</span>{/if}
 							</span>
 							<!-- music: the album first, its artist under it; else the title, its year and episode -->
 							<span class="t">{square && c.detail ? c.detail : c.name}</span>
@@ -374,6 +391,10 @@
 		color: var(--ok);
 		font-size: 0.72rem;
 		font-weight: 600;
+	}
+	.have.inserver {
+		background: var(--info-bg, var(--surface-2));
+		color: var(--accent);
 	}
 	.away {
 		position: absolute;

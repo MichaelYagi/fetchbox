@@ -14,7 +14,13 @@ from fetchbox.core.errors import problem_responses as pr
 from fetchbox.core.pagination import Page, Sort, paginate
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.library.naming import safe_component
-from fetchbox.modules.media.models import HISTORY_TYPES, HistoryEvent, Title, WantedItem
+from fetchbox.modules.media.models import (
+    HELD_UNTIL,
+    HISTORY_TYPES,
+    HistoryEvent,
+    Title,
+    WantedItem,
+)
 from fetchbox.modules.media.series import SeriesMode
 from fetchbox.modules.media.service import (
     CALENDAR_MAX_DAYS,
@@ -250,6 +256,11 @@ class TitleIn(BaseModel):
         description="Search for it now; otherwise at the regular missing-search interval. "
         "Empty: the Download rules' default",
     )
+    hold: bool = Field(
+        default=False,
+        description="With search false: never search for it automatically, only when asked "
+        "(Add does this for what a media server already has)",
+    )
     folder: str | None = Field(
         default=None,
         max_length=4000,
@@ -342,6 +353,8 @@ async def add_title(
         raise ProblemError(422, "Validation Failed", "no quality profile for movies and shows")
     search = rules.search_on_add if body.search is None else body.search
     later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
+    if body.hold and not search:
+        later = HELD_UNTIL  # a media server has it: searched for only when asked
     folder = _folder(request, body.kind, body.folder, p)
     if body.kind == "series":
         t = await svc.add_series(

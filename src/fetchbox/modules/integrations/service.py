@@ -55,6 +55,7 @@ LOCAL_FILES = 20000
 # Open in Plex: how long an answer is remembered (a miss shorter: Plex may be scanning it in)
 LINK_TTL = 600.0
 LINK_MISS_TTL = 120.0
+HAVE_TTL = 600.0  # what the media servers have (Add's "In Plex"): read again after this
 PRODUCTS = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}
 EVENTS = (
     "import.completed",
@@ -183,6 +184,7 @@ class IntegrationsService:
         self._lock = asyncio.Lock()
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
+        self._have: dict[str, tuple[float, str, set[str]]] = {}
 
         @bus.on(*EVENTS)
         async def changed(ev: Event) -> None:
@@ -306,6 +308,36 @@ class IntegrationsService:
             self._links.pop(next(iter(self._links)))
         return found
 
+    async def have(self, kind: str) -> tuple[str, set[str]]:
+        """(the app's name, every id) of the movies or shows the enabled media servers have:
+        Plex, Jellyfin, Emby together. Kept 10 minutes; a server that doesn't answer adds
+        nothing (Add then just doesn't say "In Plex")."""
+        now = time.monotonic()
+        if (got := self._have.get(kind)) and now - got[0] < HAVE_TTL:
+            return got[1], got[2]
+        app, ids = "", set()
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                found = await p.catalog(kind)
+            except NotImplementedError:
+                continue
+            except Exception as exc:  # unreachable, refused: say nothing rather than fail
+                log.info("media_servers.catalog_failed", server=row.name, error=str(exc))
+                continue
+            finally:
+                await p.aclose()
+            if found:
+                ids |= found
+                app = app or {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(
+                    row.kind, row.name
+                )
+        if ids:  # nothing (no server yet, one down): asked again next time, not kept
+            self._have[kind] = (now, app, ids)
+        return app, ids
+
     async def _link(
         self, kind: str, guids: list[str], name: str, year: int | None
     ) -> tuple[str, MediaLink] | None:
@@ -338,6 +370,7 @@ class IntegrationsService:
 
     async def create(self, data: dict[str, Any], *, actor: Actor) -> MediaServer:
         self._links.clear()
+        self._have.clear()
         try:
             cls = self.providers.get("media_server", data["kind"])
         except LookupError:
@@ -381,6 +414,7 @@ class IntegrationsService:
     ) -> MediaServer:
         self._learned.pop(server_id, None)
         self._links.clear()
+        self._have.clear()
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaServer, server_id)
             if row is None:
@@ -425,6 +459,7 @@ class IntegrationsService:
     async def delete(self, server_id: str, *, if_match: str | None, actor: Actor) -> None:
         self._learned.pop(server_id, None)
         self._links.clear()
+        self._have.clear()
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaServer, server_id)
             if row is None:

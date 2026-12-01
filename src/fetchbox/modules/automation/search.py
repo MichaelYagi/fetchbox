@@ -43,6 +43,7 @@ from fetchbox.modules.media.models import (
     Season,
     Title,
     WantedItem,
+    is_held,
 )
 from fetchbox.modules.media.series import aired
 from fetchbox.modules.media.service import MediaService, available_from
@@ -390,6 +391,11 @@ class AutoSearch:
         def mode(w: WantedItem) -> str:
             return "upgrade" if w.state == "acquired" else "missing"
 
+        if reason == "automatic":
+            # held (added while a media server had it): only searched when asked to
+            candidates = [w for w in candidates if not is_held(w.next_search_at)]
+            if not candidates:
+                return {"skipped": "held: a media server has it; press Search to look for it"}
         if reason == "automatic" and candidates:
             title = await self.media.get_title(candidates[0].title_id)
             start = available_from(title)
