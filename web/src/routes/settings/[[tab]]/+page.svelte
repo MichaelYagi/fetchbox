@@ -15,6 +15,7 @@
 	import NotificationsCard from '#lib/NotificationsCard.svelte';
 	import PlexWatchlistCard from '#lib/PlexWatchlistCard.svelte';
 	import UsersCard from '#lib/UsersCard.svelte';
+	import KeysCard from '#lib/KeysCard.svelte';
 	import DownloadRules from '#lib/DownloadRules.svelte';
 	import Path from '#lib/Path.svelte';
 	import { session } from '#lib/session.svelte.ts';
@@ -38,6 +39,7 @@
 	const SECTION_TAB: Record<string, Tab> = {
 		computer: 'general',
 		health: 'general',
+		'api-keys': 'general',
 		tmdb: 'sources',
 		indexers: 'sources',
 		'download-clients': 'sources',
@@ -492,6 +494,11 @@
 				</table>
 			</div>
 		{/if}
+	</section>
+
+	<section id="api-keys">
+		<h2>API keys</h2>
+		{#if tab === 'general'}<KeysCard />{/if}
 	</section>
 	</div>
 
