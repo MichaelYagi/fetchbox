@@ -14,6 +14,7 @@
 	import NetworkCard from '#lib/NetworkCard.svelte';
 	import NotificationsCard from '#lib/NotificationsCard.svelte';
 	import PlexWatchlistCard from '#lib/PlexWatchlistCard.svelte';
+	import UsersCard from '#lib/UsersCard.svelte';
 	import DownloadRules from '#lib/DownloadRules.svelte';
 	import Path from '#lib/Path.svelte';
 	import { session } from '#lib/session.svelte.ts';
@@ -28,6 +29,7 @@
 		['library', 'Library'],
 		['rules', 'Download rules'],
 		['connections', 'Connections'],
+		['users', 'Users'],
 		['network', 'Network'],
 		['plugins', 'Plugins'],
 		['data', 'Data']
@@ -42,6 +44,7 @@
 		library: 'library',
 		'media-servers': 'connections',
 		notifications: 'connections',
+		users: 'users',
 		network: 'network',
 		plugins: 'plugins',
 		backups: 'data',
@@ -956,6 +959,13 @@
 	<section id="notifications">
 		<h2>Notifications</h2>
 		<NotificationsCard />
+	</section>
+	</div>
+
+	<div hidden={tab !== 'users'}>
+	<section id="users">
+		<h2>Users</h2>
+		{#if tab === 'users'}<UsersCard />{/if}
 	</section>
 	</div>
 

@@ -14,6 +14,7 @@ import contextlib
 import os
 import time
 from collections import Counter
+from datetime import datetime
 from pathlib import PurePath
 from typing import Any, Literal
 
@@ -337,6 +338,67 @@ class IntegrationsService:
         if ids:  # nothing (no server yet, one down): asked again next time, not kept
             self._have[kind] = (now, app, ids)
         return app, ids
+
+    async def watched(
+        self, kind: str, guids: list[str], name: str, year: int | None,
+        *, media_kind: str, user_id: str, user_name: str,
+    ) -> datetime | None:  # fmt: skip
+        """When this person finished the title, on their own media server (Plex for a
+        Plex user, Jellyfin or Emby for theirs), or None: not yet, or it can't say."""
+        for row in await self.all():
+            if not row.enabled or row.kind != media_kind:
+                continue
+            p = self._provider(row)
+            try:
+                found = await p.link(kind, guids, name, year)
+                if found and (when := await p.watched(found, user_id, user_name)):
+                    return when
+            except Exception as exc:  # unreachable: it can't say
+                log.info("media_servers.watched_failed", server=row.name, error=str(exc))
+            finally:
+                await p.aclose()
+        return None
+
+    async def last_watched(
+        self, kind: str, guids: list[str], name: str, year: int | None
+    ) -> datetime | None:
+        """When anyone last watched any of it, on any media server (None: never, or they
+        can't say)."""
+        latest: datetime | None = None
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                found = await p.link(kind, guids, name, year)
+                when = await p.last_watched(found) if found else None
+            except Exception as exc:
+                log.info("media_servers.watched_failed", server=row.name, error=str(exc))
+                when = None
+            finally:
+                await p.aclose()
+            if when and (latest is None or when > latest):
+                latest = when
+        return latest
+
+    async def sign_in(self, username: str, password: str) -> tuple[str, str, str] | None:
+        """A person signing in with their Jellyfin or Emby account: (kind, their id, their
+        name) on the first server that accepts it."""
+        for row in await self.all():
+            if not row.enabled or row.kind not in ("jellyfin", "emby"):
+                continue
+            p = self._provider(row)
+            try:
+                got = await p.sign_in(username, password)
+            finally:
+                await p.aclose()
+            if got:
+                return row.kind, got[0], got[1]
+        return None
+
+    async def sign_in_kinds(self) -> list[str]:
+        """Which media servers people can sign in with (Plex: on plex.tv)."""
+        return sorted({r.kind for r in await self.all() if r.enabled})
 
     async def _link(
         self, kind: str, guids: list[str], name: str, year: int | None

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 from urllib.parse import quote
 
@@ -200,6 +201,65 @@ class PlexProvider(MediaServerProvider):
                                 name = f.replace("\\", "/").rsplit("/", 1)[-1]
                                 out.files[name] = (s, n, size if isinstance(size, int) else None)
         return out
+
+    # ---- who watched what (requests kept "until watched") -----------------------------
+
+    @staticmethod
+    def _key(link: MediaLink) -> str | None:
+        m = re.search(r"%2Flibrary%2Fmetadata%2F(\d+)", link.url)
+        return m.group(1) if m else None
+
+    async def _history(self, **params: Any) -> list[dict[str, Any]]:
+        try:
+            r = await self._get("/status/sessions/history/all", sort="viewedAt:desc",
+                                **{"X-Plex-Container-Size": 1000, **params})  # fmt: skip
+            return list(r.json()["MediaContainer"].get("Metadata") or [])
+        except (MediaServerError, ValueError, KeyError, TypeError) as exc:
+            log.info("plex.history", error=str(exc))
+            return []
+
+    async def _account(self, user_name: str) -> str | None:
+        """The server's own number for a Plex user (its history is kept by it)."""
+        try:
+            r = await self._get("/accounts")
+            accounts = r.json()["MediaContainer"].get("Account") or []
+        except (MediaServerError, ValueError, KeyError, TypeError):
+            return None
+        for a in accounts:
+            if str(a.get("name", "")).casefold() == user_name.casefold():
+                return str(a.get("id"))
+        return None
+
+    @staticmethod
+    def _when(rows: list[dict[str, Any]]) -> datetime | None:
+        times = [int(r["viewedAt"]) for r in rows if isinstance(r.get("viewedAt"), int)]
+        return datetime.fromtimestamp(max(times), UTC) if times else None
+
+    def _its(self, rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+        return [r for r in rows if str(r.get("ratingKey")) == key
+                or str(r.get("grandparentRatingKey")) == key]  # fmt: skip
+
+    async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
+        key = self._key(link)
+        account = await self._account(user_name) if key else None
+        if key is None or account is None:
+            return None
+        rows = self._its(await self._history(accountID=account), key)
+        if not rows:
+            return None
+        if link.episodes:  # a show: every episode it has, watched
+            seen = {str(r.get("ratingKey")) for r in rows}
+            if len(seen) < len(link.episodes):
+                return None
+        return self._when(rows)
+
+    async def last_watched(self, link: MediaLink) -> datetime | None:
+        key = self._key(link)
+        if key is None:
+            return None
+        if not link.episodes:
+            return self._when(await self._history(metadataItemID=key))
+        return self._when(self._its(await self._history(), key))
 
     async def catalog(self, kind: str) -> set[str]:
         want = {"movie": "movie", "series": "show"}.get(kind)

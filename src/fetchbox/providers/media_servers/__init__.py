@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar, Literal
 from urllib.parse import urlsplit
 
@@ -140,6 +141,21 @@ class MediaServerProvider(Provider):
         """Every title of a kind (movie, series) the server has, as ids ("tmdb://603",
         "imdb://tt0133093", "tvdb://..."): what Add marks "In Plex". One pass, no search."""
         raise NotImplementedError
+
+    async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
+        """When this user finished the title ``link`` points at (a movie: watched; a show:
+        every episode the server has), or None: not yet, or the server can't say. Never
+        raises."""
+        return None
+
+    async def last_watched(self, link: MediaLink) -> datetime | None:
+        """When anyone last watched any of it, or None (never raises)."""
+        return None
+
+    async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
+        """A person's own account on the server: (their id, their name), or None when it
+        refuses (Jellyfin, Emby; Plex signs in on plex.tv instead)."""
+        return None
 
     async def aclose(self) -> None:
         return None

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 import httpx
@@ -184,6 +186,69 @@ class JellyfinProvider(MediaServerProvider):
                 if v and (scheme := back.get(str(k).lower())):
                     out.add(f"{scheme}://{str(v).lower()}")
         return out
+
+    # ---- who watched what; signing in as yourself -------------------------------------
+
+    @staticmethod
+    def _item(link: MediaLink) -> str | None:
+        m = re.search(r"[?&]id=([0-9a-fA-F-]+)", link.url)
+        return m.group(1) if m else None
+
+    async def _user_data(self, user_id: str, item: str) -> dict[str, Any]:
+        try:
+            r = await self._call("GET", f"/Users/{user_id}/Items/{item}")
+            return dict(r.json().get("UserData") or {})
+        except (MediaServerError, ValueError, AttributeError, TypeError):
+            return {}
+
+    @staticmethod
+    def _date(v: object) -> datetime | None:
+        """Jellyfin's "2024-05-01T20:15:30.1234567Z" (7 decimals, Z)."""
+        if not v:
+            return None
+        text = re.sub(r"(\.\d{6})\d+", r"\1", str(v)).replace("Z", "+00:00")
+        try:
+            when = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+    async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
+        item = self._item(link)
+        if item is None:
+            return None
+        data = await self._user_data(user_id, item)
+        if not data.get("Played"):
+            return None
+        return self._date(data.get("LastPlayedDate")) or datetime.now(UTC)
+
+    async def last_watched(self, link: MediaLink) -> datetime | None:
+        item = self._item(link)
+        if item is None:
+            return None
+        try:
+            users = (await self._call("GET", "/Users")).json() or []
+        except (MediaServerError, ValueError, AttributeError, TypeError):
+            return None
+        when = [d for u in users if u.get("Id") and (d := self._date(
+            (await self._user_data(str(u["Id"]), item)).get("LastPlayedDate")))]  # fmt: skip
+        return max(when) if when else None
+
+    async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
+        device = ('MediaBrowser Client="Fetchbox", Device="Fetchbox", '
+                  'DeviceId="fetchbox-sign-in", Version="1"')  # fmt: skip
+        try:
+            r = await self._http.post("/Users/AuthenticateByName",
+                                      json={"Username": username, "Pw": password},
+                                      headers={"Authorization": device})  # fmt: skip
+        except httpx.HTTPError:
+            return None
+        if r.status_code != 200:
+            return None
+        user = (r.json() or {}).get("User") or {}
+        if not user.get("Id"):
+            return None
+        return str(user["Id"]), str(user.get("Name") or username)
 
     async def link(
         self, kind: str, guids: list[str], name: str, year: int | None

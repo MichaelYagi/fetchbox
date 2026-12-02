@@ -675,6 +675,43 @@
     "title": "ApiKeyPatch",
     "type": "object"
    },
+   "ApproveIn": {
+    "properties": {
+     "keep": {
+      "anyOf": [
+       {
+        "enum": [
+         "watched",
+         "days",
+         "forever"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep"
+     },
+     "keep_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Days"
+     },
+     "options": {
+      "$ref": "#/components/schemas/RequestOptions",
+      "default": {}
+     }
+    },
+    "title": "ApproveIn",
+    "type": "object"
+   },
    "ArtistHit": {
     "properties": {
      "begin_year": {
@@ -2012,6 +2049,24 @@
     "title": "Credit",
     "type": "object"
    },
+   "DeclineIn": {
+    "properties": {
+     "reason": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "title": "DeclineIn",
+    "type": "object"
+   },
    "DefinitionIn": {
     "properties": {
      "yaml": {
@@ -2426,6 +2481,82 @@
      }
     },
     "title": "DestinationPatch",
+    "type": "object"
+   },
+   "DiscoverOptions": {
+    "properties": {
+     "auto_approve": {
+      "title": "Auto Approve",
+      "type": "boolean"
+     },
+     "default_profiles": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "description": "By kind: the default quality",
+      "title": "Default Profiles",
+      "type": "object"
+     },
+     "keep_days": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Keep Days",
+      "type": "array"
+     },
+     "keep_forever": {
+      "description": "You may choose Keep forever",
+      "title": "Keep Forever",
+      "type": "boolean"
+     },
+     "kinds": {
+      "description": "What you may request",
+      "items": {
+       "type": "string"
+      },
+      "title": "Kinds",
+      "type": "array"
+     },
+     "minimum_availability": {
+      "title": "Minimum Availability",
+      "type": "string"
+     },
+     "profiles": {
+      "items": {
+       "$ref": "#/components/schemas/ProfileChoice"
+      },
+      "title": "Profiles",
+      "type": "array"
+     },
+     "series_mode": {
+      "title": "Series Mode",
+      "type": "string"
+     },
+     "server_app": {
+      "description": "Plex, Jellyfin, Emby: where you watch (or empty)",
+      "title": "Server App",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kinds",
+     "keep_forever",
+     "keep_days",
+     "profiles",
+     "default_profiles",
+     "series_mode",
+     "minimum_availability",
+     "server_app",
+     "auto_approve"
+    ],
+    "title": "DiscoverOptions",
     "type": "object"
    },
    "DownloadAgainOut": {
@@ -4686,6 +4817,53 @@
     "title": "InteractiveOut",
     "type": "object"
    },
+   "InviteInfo": {
+    "properties": {
+     "emby": {
+      "title": "Emby",
+      "type": "boolean"
+     },
+     "jellyfin": {
+      "title": "Jellyfin",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "plex": {
+      "description": "Sign in with Plex",
+      "title": "Plex",
+      "type": "boolean"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "plex",
+     "jellyfin",
+     "emby",
+     "name",
+     "username"
+    ],
+    "title": "InviteInfo",
+    "type": "object"
+   },
+   "InviteOut": {
+    "properties": {
+     "invite": {
+      "title": "Invite",
+      "type": "string"
+     }
+    },
+    "required": [
+     "invite"
+    ],
+    "title": "InviteOut",
+    "type": "object"
+   },
    "IpCheckOut": {
     "properties": {
      "interface": {
@@ -5090,6 +5268,38 @@
     "title": "JobPage",
     "type": "object"
    },
+   "KeepIn": {
+    "properties": {
+     "action": {
+      "enum": [
+       "forever",
+       "extend",
+       "shorten",
+       "remove"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "days": {
+      "anyOf": [
+       {
+        "maximum": 3650.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Days"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "KeepIn",
+    "type": "object"
+   },
    "KindOut": {
     "properties": {
      "capabilities": {
@@ -5294,6 +5504,52 @@
      "paths"
     ],
     "title": "Library",
+    "type": "object"
+   },
+   "LibraryFact": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mbid"
+     },
+     "state": {
+      "$ref": "#/components/schemas/TitleState"
+     },
+     "title_id": {
+      "title": "Title Id",
+      "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     }
+    },
+    "required": [
+     "title_id",
+     "kind",
+     "tmdb_id",
+     "mbid",
+     "state"
+    ],
+    "title": "LibraryFact",
     "type": "object"
    },
    "LimitsIO": {
@@ -5948,6 +6204,27 @@
     "title": "MediaServerTestOut",
     "type": "object"
    },
+   "MediaSignIn": {
+    "properties": {
+     "password": {
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     },
+     "username": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "password"
+    ],
+    "title": "MediaSignIn",
+    "type": "object"
+   },
    "MigrateApplyIn": {
     "properties": {
      "api_key": {
@@ -6544,6 +6821,97 @@
     "title": "NodeOut",
     "type": "object"
    },
+   "NoticeOut": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "read": {
+      "title": "Read",
+      "type": "boolean"
+     },
+     "request_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Request Id"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Id"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "text",
+     "request_id",
+     "title_id",
+     "poster_url",
+     "created_at",
+     "read"
+    ],
+    "title": "NoticeOut",
+    "type": "object"
+   },
+   "Notices": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/NoticeOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "unread": {
+      "title": "Unread",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "unread",
+     "items"
+    ],
+    "title": "Notices",
+    "type": "object"
+   },
    "OwnFolderOut": {
     "properties": {
      "files": {
@@ -6996,6 +7364,33 @@
     "title": "ParsedRelease",
     "type": "object"
    },
+   "PasswordIn": {
+    "properties": {
+     "password": {
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "PasswordIn",
+    "type": "object"
+   },
    "PathMapIn": {
     "properties": {
      "from": {
@@ -7142,6 +7537,38 @@
      "words"
     ],
     "title": "PermissionOut",
+    "type": "object"
+   },
+   "PinIn": {
+    "properties": {
+     "pin_id": {
+      "title": "Pin Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pin_id"
+    ],
+    "title": "PinIn",
+    "type": "object"
+   },
+   "PinOut": {
+    "properties": {
+     "pin_id": {
+      "title": "Pin Id",
+      "type": "integer"
+     },
+     "url": {
+      "description": "plex.tv's page where they approve Fetchbox",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pin_id",
+     "url"
+    ],
+    "title": "PinOut",
     "type": "object"
    },
    "Ping": {
@@ -7969,6 +8396,29 @@
      "status"
     ],
     "title": "Problem",
+    "type": "object"
+   },
+   "ProfileChoice": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "media": {
+      "title": "Media",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "media"
+    ],
+    "title": "ProfileChoice",
     "type": "object"
    },
    "ProfileOut": {
@@ -8929,6 +9379,471 @@
     "title": "RenameStepOut",
     "type": "object"
    },
+   "RequestIn": {
+    "properties": {
+     "keep": {
+      "default": "watched",
+      "enum": [
+       "watched",
+       "days",
+       "forever"
+      ],
+      "title": "Keep",
+      "type": "string"
+     },
+     "keep_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Days"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series",
+       "music"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "mbid": {
+      "anyOf": [
+       {
+        "maxLength": 36,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mbid"
+     },
+     "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "options": {
+      "$ref": "#/components/schemas/RequestOptions",
+      "default": {}
+     },
+     "overview": {
+      "anyOf": [
+       {
+        "maxLength": 5000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overview"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ],
+    "title": "RequestIn",
+    "type": "object"
+   },
+   "RequestOptions": {
+    "properties": {
+     "album_kinds": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Album Kinds"
+     },
+     "artist_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: which albums",
+      "title": "Artist Mode"
+     },
+     "minimum_availability": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies: when",
+      "title": "Minimum Availability"
+     },
+     "monitor_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Shows: which episodes",
+      "title": "Monitor Mode"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Id"
+     }
+    },
+    "title": "RequestOptions",
+    "type": "object"
+   },
+   "RequestOut": {
+    "properties": {
+     "available_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Available At"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "decided_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided By"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it's removed (null: not set)",
+      "title": "Expires At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "keep": {
+      "enum": [
+       "watched",
+       "days",
+       "forever"
+      ],
+      "title": "Keep",
+      "type": "string"
+     },
+     "keep_asked": {
+      "title": "Keep Asked",
+      "type": "boolean"
+     },
+     "keep_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Days"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mbid"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "options": {
+      "additionalProperties": true,
+      "title": "Options",
+      "type": "object"
+     },
+     "overview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overview"
+     },
+     "owned_before": {
+      "description": "Was in the library before: never removed for it",
+      "title": "Owned Before",
+      "type": "boolean"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Declined: why",
+      "title": "Reason"
+     },
+     "source": {
+      "description": "discover, or watchlist (their Plex watchlist)",
+      "title": "Source",
+      "type": "string"
+     },
+     "state": {
+      "description": "pending, approved, declined, cancelled, removed, done",
+      "title": "State",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where its title is now"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Id"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     },
+     "user": {
+      "description": "Whose (their name)",
+      "title": "User",
+      "type": "string"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     },
+     "watched_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Watched At"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "id",
+     "user_id",
+     "user",
+     "kind",
+     "tmdb_id",
+     "mbid",
+     "name",
+     "year",
+     "poster_url",
+     "overview",
+     "options",
+     "note",
+     "source",
+     "keep",
+     "keep_days",
+     "state",
+     "reason",
+     "title_id",
+     "owned_before",
+     "created_at",
+     "decided_at",
+     "decided_by",
+     "available_at",
+     "watched_at",
+     "expires_at",
+     "keep_asked",
+     "ended_at"
+    ],
+    "title": "RequestOut",
+    "type": "object"
+   },
    "RescanOut": {
     "properties": {
      "adopted": {
@@ -9808,6 +10723,27 @@
     "title": "SeriesStats",
     "type": "object"
    },
+   "ServerHasOut": {
+    "properties": {
+     "app": {
+      "title": "App",
+      "type": "string"
+     },
+     "tmdb_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Tmdb Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "app",
+     "tmdb_ids"
+    ],
+    "title": "ServerHasOut",
+    "type": "object"
+   },
    "SessionOut": {
     "properties": {
      "csrf_token": {
@@ -10054,6 +10990,30 @@
     "title": "SidecarOut",
     "type": "object"
    },
+   "SignInOptions": {
+    "properties": {
+     "emby": {
+      "title": "Emby",
+      "type": "boolean"
+     },
+     "jellyfin": {
+      "title": "Jellyfin",
+      "type": "boolean"
+     },
+     "plex": {
+      "description": "Sign in with Plex",
+      "title": "Plex",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "plex",
+     "jellyfin",
+     "emby"
+    ],
+    "title": "SignInOptions",
+    "type": "object"
+   },
    "SignInOut": {
     "properties": {
      "expires_in": {
@@ -10107,6 +11067,44 @@
      "done"
     ],
     "title": "SignInStatus",
+    "type": "object"
+   },
+   "SignedIn": {
+    "properties": {
+     "csrf_token": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null while Plex hasn't been approved yet",
+      "title": "Csrf Token"
+     },
+     "user": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User"
+     },
+     "waiting": {
+      "default": false,
+      "description": "Plex not approved yet: ask again",
+      "title": "Waiting",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "csrf_token"
+    ],
+    "title": "SignedIn",
     "type": "object"
    },
    "SizeCondition": {
@@ -10294,6 +11292,24 @@
      "expires_in"
     ],
     "title": "StreamToken",
+    "type": "object"
+   },
+   "Summary": {
+    "properties": {
+     "pending": {
+      "title": "Pending",
+      "type": "integer"
+     },
+     "requesters": {
+      "title": "Requesters",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "requesters",
+     "pending"
+    ],
+    "title": "Summary",
     "type": "object"
    },
    "TargetIn": {
@@ -11296,6 +12312,26 @@
     "title": "TitleQualitiesIn",
     "type": "object"
    },
+   "TitleState": {
+    "properties": {
+     "label": {
+      "description": "In library, Downloading, Missing, Not out yet\u2026",
+      "title": "Label",
+      "type": "string"
+     },
+     "tone": {
+      "description": "acquired, downloading, missing, upcoming, unmonitored",
+      "title": "Tone",
+      "type": "string"
+     }
+    },
+    "required": [
+     "label",
+     "tone"
+    ],
+    "title": "TitleState",
+    "type": "object"
+   },
    "TitleSummary": {
     "properties": {
      "kind": {
@@ -12056,6 +13092,346 @@
      "checked"
     ],
     "title": "UpdateOut",
+    "type": "object"
+   },
+   "UserCreated": {
+    "properties": {
+     "auto_approve": {
+      "title": "Auto Approve",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invite": {
+      "description": "Their invite link's path (shown once)",
+      "title": "Invite",
+      "type": "string"
+     },
+     "invite_pending": {
+      "description": "Hasn't used their invite link yet",
+      "title": "Invite Pending",
+      "type": "boolean"
+     },
+     "keep_forever": {
+      "title": "Keep Forever",
+      "type": "boolean"
+     },
+     "kinds": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What they may request; null: every kind",
+      "title": "Kinds"
+     },
+     "media_user_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Media User Name"
+     },
+     "name": {
+      "description": "What Fetchbox calls them (their display name)",
+      "title": "Name",
+      "type": "string"
+     },
+     "requests": {
+      "default": 0,
+      "description": "Their requests, every state",
+      "title": "Requests",
+      "type": "integer"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "requester"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "signs_in_with": {
+      "description": "password, plex, jellyfin, emby",
+      "items": {
+       "type": "string"
+      },
+      "title": "Signs In With",
+      "type": "array"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     },
+     "waiting": {
+      "default": 0,
+      "description": "Their requests waiting for an admin",
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "username",
+     "name",
+     "role",
+     "enabled",
+     "auto_approve",
+     "keep_forever",
+     "kinds",
+     "signs_in_with",
+     "media_user_name",
+     "invite_pending",
+     "created_at",
+     "invite"
+    ],
+    "title": "UserCreated",
+    "type": "object"
+   },
+   "UserIn": {
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "role": {
+      "default": "requester",
+      "enum": [
+       "admin",
+       "requester"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "UserIn",
+    "type": "object"
+   },
+   "UserOut": {
+    "properties": {
+     "auto_approve": {
+      "title": "Auto Approve",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invite_pending": {
+      "description": "Hasn't used their invite link yet",
+      "title": "Invite Pending",
+      "type": "boolean"
+     },
+     "keep_forever": {
+      "title": "Keep Forever",
+      "type": "boolean"
+     },
+     "kinds": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What they may request; null: every kind",
+      "title": "Kinds"
+     },
+     "media_user_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Media User Name"
+     },
+     "name": {
+      "description": "What Fetchbox calls them (their display name)",
+      "title": "Name",
+      "type": "string"
+     },
+     "requests": {
+      "default": 0,
+      "description": "Their requests, every state",
+      "title": "Requests",
+      "type": "integer"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "requester"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "signs_in_with": {
+      "description": "password, plex, jellyfin, emby",
+      "items": {
+       "type": "string"
+      },
+      "title": "Signs In With",
+      "type": "array"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     },
+     "waiting": {
+      "default": 0,
+      "description": "Their requests waiting for an admin",
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "username",
+     "name",
+     "role",
+     "enabled",
+     "auto_approve",
+     "keep_forever",
+     "kinds",
+     "signs_in_with",
+     "media_user_name",
+     "invite_pending",
+     "created_at"
+    ],
+    "title": "UserOut",
+    "type": "object"
+   },
+   "UserPatch": {
+    "properties": {
+     "auto_approve": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Approve"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "every_kind": {
+      "default": false,
+      "description": "Let them request every kind",
+      "title": "Every Kind",
+      "type": "boolean"
+     },
+     "keep_forever": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Forever"
+     },
+     "kinds": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "movie",
+          "series",
+          "music"
+         ],
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kinds"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "enum": [
+         "admin",
+         "requester"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
+     }
+    },
+    "title": "UserPatch",
     "type": "object"
    },
    "ValidationError": {
@@ -19060,6 +20436,317 @@
     ]
    }
   },
+  "/api/v1/invites/{token}": {
+   "get": {
+    "operationId": "invite_info_api_v1_invites__token__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteInfo"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Invite Info",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/invites/{token}/media": {
+   "post": {
+    "description": "Their Jellyfin or Emby account: from now on they sign in with it.",
+    "operationId": "invite_media_api_v1_invites__token__media_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaSignIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignedIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthorized"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Invite Media",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/invites/{token}/password": {
+   "post": {
+    "operationId": "invite_password_api_v1_invites__token__password_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignedIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Invite Password",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/invites/{token}/plex": {
+   "post": {
+    "description": "Their Plex account, once approved on plex.tv: they sign in with it, and what they\nwatchlist becomes their requests.",
+    "operationId": "invite_plex_api_v1_invites__token__plex_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignedIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Invite Plex",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
   "/api/v1/jobs": {
    "get": {
     "description": "Newest first by default. `cursor` is the `next_cursor` of the previous page.",
@@ -21341,6 +23028,63 @@
     "summary": "Update Template",
     "tags": [
      "library"
+    ]
+   }
+  },
+  "/api/v1/notices": {
+   "get": {
+    "operationId": "notices_api_v1_notices_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notices"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Notices",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/notices/read": {
+   "post": {
+    "operationId": "read_notices_api_v1_notices_read_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Read Notices",
+    "tags": [
+     "requests"
     ]
    }
   },
@@ -24163,6 +25907,1144 @@
     ]
    }
   },
+  "/api/v1/requests": {
+   "get": {
+    "description": "Every request (admins), newest first.",
+    "operationId": "all_requests_api_v1_requests_get",
+    "parameters": [
+     {
+      "description": "Only these states",
+      "in": "query",
+      "name": "state",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only these states",
+       "title": "State"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "User Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "title_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Title Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RequestOut"
+         },
+         "title": "Response All Requests Api V1 Requests Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "All Requests",
+    "tags": [
+     "requests"
+    ]
+   },
+   "post": {
+    "description": "Ask for a movie, show or artist. Refused when it's already there to watch.",
+    "operationId": "make_request_api_v1_requests_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RequestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Make Request",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/have": {
+   "get": {
+    "description": "What the media server has (Discover marks it \"In Plex\"; it can't be requested).",
+    "operationId": "have_api_v1_requests_have_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServerHasOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Have",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/library": {
+   "get": {
+    "description": "What's in the library of a kind, and where it is (In library, Downloading\u2026): what\nDiscover's cards say. Nothing about who asked, or files.",
+    "operationId": "library_facts_api_v1_requests_library_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series",
+        "music"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LibraryFact"
+         },
+         "title": "Response Library Facts Api V1 Requests Library Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Library Facts",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/mine": {
+   "get": {
+    "description": "Your own requests (nobody else's), newest first.",
+    "operationId": "my_requests_api_v1_requests_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RequestOut"
+         },
+         "title": "Response My Requests Api V1 Requests Mine Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "My Requests",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/music-search": {
+   "get": {
+    "description": "Find an artist on MusicBrainz (Discover's Music: as Add's).",
+    "operationId": "music_search_api_v1_requests_music_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ArtistHit"
+         },
+         "title": "Response Music Search Api V1 Requests Music Search Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music Search",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/options": {
+   "get": {
+    "operationId": "discover_options_api_v1_requests_options_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DiscoverOptions"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Discover Options",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/summary": {
+   "get": {
+    "description": "For the top bar: the Requests tab (when there's a requester) and what's waiting.",
+    "operationId": "summary_api_v1_requests_summary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Summary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Summary",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/approve": {
+   "post": {
+    "description": "Add it (as asked, or with these changes) and tell them.",
+    "operationId": "approve_api_v1_requests__request_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApproveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Approve",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/ask-keep": {
+   "post": {
+    "description": "Ask the admin to keep it (they decide).",
+    "operationId": "ask_keep_api_v1_requests__request_id__ask_keep_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Ask Keep",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/cancel": {
+   "post": {
+    "operationId": "cancel_api_v1_requests__request_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Cancel",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/decline": {
+   "post": {
+    "operationId": "decline_api_v1_requests__request_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeclineIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Decline",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/done": {
+   "post": {
+    "description": "Done with it: removed now (unless someone else's request keeps it).",
+    "operationId": "done_api_v1_requests__request_id__done_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Done",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/keep": {
+   "post": {
+    "description": "Keep for good, extend, shorten, or remove now.",
+    "operationId": "keep_api_v1_requests__request_id__keep_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Keep",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/sign-in/media": {
+   "post": {
+    "description": "With a Jellyfin or Emby account linked to an invited user.",
+    "operationId": "media_sign_in_api_v1_sign_in_media_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaSignIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignedIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthorized"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Media Sign In",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/sign-in/options": {
+   "get": {
+    "description": "Which media servers people can sign in with (the sign-in page's buttons).",
+    "operationId": "sign_in_options_api_v1_sign_in_options_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignInOptions"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Sign In Options",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/sign-in/plex": {
+   "post": {
+    "description": "A PIN to approve on plex.tv (then finish with it).",
+    "operationId": "plex_start_api_v1_sign_in_plex_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PinOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Plex Start",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/sign-in/plex/finish": {
+   "post": {
+    "operationId": "plex_finish_api_v1_sign_in_plex_finish_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignedIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthorized"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Plex Finish",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
   "/api/v1/storage/mounts": {
    "get": {
     "description": "Drives and network shares mounted on this computer: candidates for library folders.",
@@ -26805,6 +29687,356 @@
     ]
    }
   },
+  "/api/v1/users": {
+   "get": {
+    "operationId": "list_users_api_v1_users_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/UserOut"
+         },
+         "title": "Response List Users Api V1 Users Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "List Users",
+    "tags": [
+     "requests"
+    ]
+   },
+   "post": {
+    "description": "Someone new: they open their invite link (7 days) to set a password or sign in with\ntheir media server.",
+    "operationId": "add_user_api_v1_users_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UserIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserCreated"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Add User",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}": {
+   "delete": {
+    "description": "Their pending requests and notifications go with them; what's here stays.",
+    "operationId": "delete_user_api_v1_users__user_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Delete User",
+    "tags": [
+     "requests"
+    ]
+   },
+   "patch": {
+    "operationId": "update_user_api_v1_users__user_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UserPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Update User",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}/invite": {
+   "post": {
+    "description": "A new invite link (the old one stops working): to set a new password.",
+    "operationId": "new_invite_api_v1_users__user_id__invite_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "New Invite",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}/sign-out": {
+   "post": {
+    "operationId": "sign_out_user_api_v1_users__user_id__sign_out_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Sign Out User",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
   "/api/v1/wanted": {
    "get": {
     "operationId": "list_wanted_api_v1_wanted_get",
@@ -27363,7 +30595,7 @@
   },
   "/api/v1/watchlist/accounts": {
    "get": {
-    "description": "The Plex accounts whose watchlists are followed.",
+    "description": "The Plex accounts whose watchlists are followed (not requesters': theirs become\ntheir requests, under Settings > Users).",
     "operationId": "list_accounts_api_v1_watchlist_accounts_get",
     "responses": {
      "200": {

@@ -18,7 +18,7 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
 from argon2 import PasswordHasher
@@ -57,6 +57,7 @@ _hasher = PasswordHasher()  # argon2id with library defaults
 
 
 LOGIN_CODE_TTL_S = 60.0
+INVITE_TTL = timedelta(days=7)  # an invite link works this long
 
 
 @dataclass(frozen=True)
@@ -189,8 +190,11 @@ class AuthService:
         return full
 
     async def admin(self) -> AppUser | None:
+        """The first admin: the one who set Fetchbox up (first-run setup, the password
+        command, signing in from the tray)."""
         async with self.db.sessionmaker() as s:
-            return (await s.execute(select(AppUser).order_by(AppUser.id).limit(1))).scalar()
+            q = select(AppUser).where(AppUser.role == "admin").order_by(AppUser.id).limit(1)
+            return (await s.execute(q)).scalar()
 
     async def has_password(self) -> bool:
         user = await self.admin()
@@ -200,7 +204,8 @@ class AuthService:
         validate_password(password)
         pw_hash = await hash_secret(password)
         async with self.db.sessionmaker() as s:
-            user = (await s.execute(select(AppUser).order_by(AppUser.id).limit(1))).scalar()
+            q = select(AppUser).where(AppUser.role == "admin").order_by(AppUser.id).limit(1)
+            user = (await s.execute(q)).scalar()
             if user is None:
                 user = AppUser(
                     id=new_id(), username=username or ADMIN_USERNAME, created_at=utcnow()
@@ -243,6 +248,8 @@ class AuthService:
         async with self.db.sessionmaker() as s:
             user = (await s.execute(select(AppUser).where(AppUser.username == username))).scalar()
         ok = bool(user and user.password_hash and await verify_secret(user.password_hash, password))
+        if ok and user is not None and not user.enabled:
+            ok = False  # switched off by an admin: as if there were no such account
         if not ok or user is None:
             if user is None or not user.password_hash:
                 await hash_secret(password)  # equalize timing with the real-user path
@@ -288,8 +295,7 @@ class AuthService:
     async def proxy_principal(self, who: str) -> Principal | None:
         """Signed in by a trusted reverse proxy's header: the admin (single user in v1),
         named as the proxy named them for the activity log."""
-        async with self.db.sessionmaker() as s:
-            user = (await s.execute(select(AppUser).order_by(AppUser.created_at))).scalar()
+        user = await self.admin()
         if user is None:
             return None
         return Principal(type="user", id=user.id, name=who, scopes=frozenset({sc.ALL}),
@@ -308,7 +314,7 @@ class AuthService:
             if row is None:
                 return None
             sess, user = row
-            if sess.expires_at <= now:
+            if sess.expires_at <= now or not user.enabled:
                 await s.delete(sess)
                 await s.commit()
                 return None
@@ -318,12 +324,12 @@ class AuthService:
                 sess.last_seen_at, sess.expires_at = now, now + ttl
                 await s.commit()
                 renew = bool(sess.persistent)  # its cookie too, or it'd end 14 days in
-        # Single-admin v1: the user holds every scope.
+        # An admin holds every scope; a requester only their own requests'.
         return Principal(
             type="user",
             id=user.id,
             name=user.username,
-            scopes=frozenset({sc.ALL}),
+            scopes=sc.of_role(user.role),
             via="session",
             csrf_token=sess.csrf_token,
             renew_cookie=renew,
@@ -348,11 +354,207 @@ class AuthService:
         exp = self._login_codes.pop(_sha256(code), None)
         if exp is None or exp < time.monotonic():
             raise unauthorized("This sign-in link has expired or was already used")
-        async with self.db.sessionmaker() as s:
-            user = (await s.execute(select(AppUser).order_by(AppUser.created_at))).scalar()
+        user = await self.admin()
         if user is None:
             raise unauthorized("No user to sign in")
         return await self.create_session(user, ip=ip, user_agent=user_agent)
+
+    # ---- users (Settings > Users: admins only) ----------------------------------------
+
+    async def users(self) -> list[AppUser]:
+        async with self.db.sessionmaker() as s:
+            return list((await s.execute(select(AppUser).order_by(AppUser.id))).scalars())
+
+    async def user(self, user_id: str) -> AppUser:
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+        if user is None:
+            raise NotFoundError("user", user_id)
+        return user
+
+    async def _free_username(self, s: Any, wanted: str) -> str:
+        base = "".join(c for c in wanted.strip() if c.isalnum() or c in "._- ")[:56] or "user"
+        name, n = base, 1
+        while (await s.execute(select(AppUser.id).where(AppUser.username == name))).first():
+            n += 1
+            name = f"{base}{n}"
+        return name
+
+    async def create_user(
+        self, name: str, *, role: str = "requester", actor: Actor
+    ) -> tuple[AppUser, str]:
+        """Someone new, and their invite link's token (shown once: they open it to set a
+        password or to sign in with their media server)."""
+        token = secrets.token_urlsafe(24)
+        async with self.db.sessionmaker() as s:
+            user = AppUser(
+                id=new_id(), username=await self._free_username(s, name), created_at=utcnow(),
+                role=role, display_name=name.strip()[:100] or None, enabled=True,
+                invite_hash=_sha256(token), invite_expires_at=utcnow() + INVITE_TTL,
+            )  # fmt: skip
+            s.add(user)
+            await s.commit()
+            await s.refresh(user)
+        await self.bus.emit("auth.user_added", subject=Subject(type="user", id=user.id),
+                            actor=actor, username=user.username, role=role)  # fmt: skip
+        return user, token
+
+    async def new_invite(self, user_id: str) -> str:
+        """A fresh invite link (the old one stops working): to set a new password, or to
+        sign in with the media server instead."""
+        token = secrets.token_urlsafe(24)
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            user.invite_hash, user.invite_expires_at = _sha256(token), utcnow() + INVITE_TTL
+            await s.commit()
+        return token
+
+    async def invited(self, token: str) -> AppUser | None:
+        """Whose invite link this is, while it works."""
+        async with self.db.sessionmaker() as s:
+            user = (
+                await s.execute(select(AppUser).where(AppUser.invite_hash == _sha256(token)))
+            ).scalar()
+        if user is None or not user.enabled:
+            return None
+        if user.invite_expires_at is None or user.invite_expires_at <= utcnow():
+            return None
+        return user
+
+    async def accept_invite(
+        self,
+        token: str,
+        *,
+        password: str | None = None,
+        username: str | None = None,
+        media: tuple[str, str, str] | None = None,
+    ) -> AppUser:
+        """Use an invite: set their password (and maybe a username), or link them to their
+        media server account (kind, id, name) so they sign in with it. The link stops
+        working."""
+        if password is not None:
+            validate_password(password)
+            pw_hash = await hash_secret(password)
+        async with self.db.sessionmaker() as s:
+            user = (
+                await s.execute(select(AppUser).where(AppUser.invite_hash == _sha256(token)))
+            ).scalar()
+            if (user is None or not user.enabled or user.invite_expires_at is None
+                    or user.invite_expires_at <= utcnow()):  # fmt: skip
+                raise ProblemError(410, "Gone", "This invite link has expired or was already "
+                                   "used: ask for a new one", slug="invite-expired")  # fmt: skip
+            if username and username.strip() and username.strip() != user.username:
+                taken = await s.execute(
+                    select(AppUser.id).where(AppUser.username == username.strip())
+                )
+                if taken.first():
+                    raise ProblemError(409, "Conflict", "That username is taken",
+                                       slug="username-taken")  # fmt: skip
+                user.username = username.strip()[:64]
+            if password is not None:
+                user.password_hash = pw_hash
+            if media is not None:
+                await self._unlink_media(s, media[0], media[1], keep=user.id)
+                user.media_kind, user.media_user_id, user.media_user_name = media
+            user.invite_hash = user.invite_expires_at = None
+            await s.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+            await s.commit()
+            await s.refresh(user)
+        return user
+
+    async def _unlink_media(self, s: Any, kind: str, media_id: str, *, keep: str) -> None:
+        """One media-server account signs in one Fetchbox user: whoever had it doesn't."""
+        await s.execute(
+            update(AppUser)
+            .where(AppUser.media_kind == kind, AppUser.media_user_id == media_id,
+                   AppUser.id != keep)
+            .values(media_kind=None, media_user_id=None, media_user_name=None)
+        )  # fmt: skip
+
+    async def link_media(self, user_id: str, kind: str, media_id: str, name: str) -> AppUser:
+        """A signed-in user links their media-server account (later sign-ins use it)."""
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            await self._unlink_media(s, kind, media_id, keep=user.id)
+            user.media_kind, user.media_user_id, user.media_user_name = kind, media_id, name
+            await s.commit()
+            await s.refresh(user)
+        return user
+
+    async def by_media(self, kind: str, media_id: str) -> AppUser | None:
+        """Who signs in with this media-server account (when they may)."""
+        async with self.db.sessionmaker() as s:
+            user = (
+                await s.execute(
+                    select(AppUser).where(AppUser.media_kind == kind,
+                                          AppUser.media_user_id == media_id)
+                )
+            ).scalar()  # fmt: skip
+        return user if user is not None and user.enabled else None
+
+    async def update_user(self, user_id: str, changes: dict[str, Any], *, by: str) -> AppUser:
+        """An admin changes someone: switched on or off, their role, how their requests
+        are handled. Nobody can switch off or demote themselves, or the last admin."""
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            losing_admin = user.role == "admin" and (
+                changes.get("enabled") is False or changes.get("role", "admin") != "admin"
+            )
+            if losing_admin:
+                if user.id == by:
+                    raise ProblemError(409, "Conflict", "You can't switch off or demote "
+                                       "yourself", slug="self")  # fmt: skip
+                if await self._admins(s) <= 1:
+                    raise ProblemError(409, "Conflict", "Fetchbox needs an admin: this is "
+                                       "the last one", slug="last-admin")  # fmt: skip
+            for k in ("enabled", "role", "auto_approve", "keep_forever", "kinds",
+                      "display_name"):  # fmt: skip
+                if k in changes:
+                    setattr(user, k, changes[k])
+            if changes.get("enabled") is False or "role" in changes:
+                # signed out everywhere: their next request sees what they may now do
+                await s.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+            await s.commit()
+            await s.refresh(user)
+        self._key_cache.clear()
+        return user
+
+    async def _admins(self, s: Any) -> int:
+        q = (
+            select(func.count())
+            .select_from(AppUser)
+            .where(AppUser.role == "admin", AppUser.enabled.is_(True))
+        )
+        return int((await s.execute(q)).scalar_one())
+
+    async def delete_user(self, user_id: str, *, by: str, actor: Actor) -> None:
+        """Remove someone (their sessions, pending requests and notifications go with
+        them; what they asked for that's already here stays)."""
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            if user.id == by:
+                raise ProblemError(409, "Conflict", "You can't delete yourself", slug="self")
+            if user.role == "admin" and await self._admins(s) <= 1:
+                raise ProblemError(409, "Conflict", "Fetchbox needs an admin: this is the "
+                                   "last one", slug="last-admin")  # fmt: skip
+            name = user.username
+            await s.delete(user)
+            await s.commit()
+        await self.bus.emit("auth.user_deleted", subject=Subject(type="user", id=user_id),
+                            actor=actor, username=name)  # fmt: skip
+
+    async def sign_out_user(self, user_id: str) -> None:
+        async with self.db.sessionmaker() as s:
+            await s.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
+            await s.commit()
 
     def issue_stream_token(self, principal: Principal) -> tuple[str, int]:
         """Short-lived, single-use token for `?token=` on the event stream.

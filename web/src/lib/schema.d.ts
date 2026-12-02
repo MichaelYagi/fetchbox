@@ -1332,6 +1332,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invites/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite Info */
+        get: operations["invite_info_api_v1_invites__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Media
+         * @description Their Jellyfin or Emby account: from now on they sign in with it.
+         */
+        post: operations["invite_media_api_v1_invites__token__media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invite Password */
+        post: operations["invite_password_api_v1_invites__token__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/plex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Plex
+         * @description Their Plex account, once approved on plex.tv: they sign in with it, and what they
+         *     watchlist becomes their requests.
+         */
+        post: operations["invite_plex_api_v1_invites__token__plex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -1873,6 +1948,40 @@ export interface paths {
         patch: operations["update_template_api_v1_naming_templates__template_id__patch"];
         trace?: never;
     };
+    "/api/v1/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Notices */
+        get: operations["notices_api_v1_notices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Notices */
+        post: operations["read_notices_api_v1_notices_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/events": {
         parameters: {
             query?: never;
@@ -2405,6 +2514,339 @@ export interface paths {
         get: operations["interactive_search_api_v1_releases_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All Requests
+         * @description Every request (admins), newest first.
+         */
+        get: operations["all_requests_api_v1_requests_get"];
+        put?: never;
+        /**
+         * Make Request
+         * @description Ask for a movie, show or artist. Refused when it's already there to watch.
+         */
+        post: operations["make_request_api_v1_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/have": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Have
+         * @description What the media server has (Discover marks it "In Plex"; it can't be requested).
+         */
+        get: operations["have_api_v1_requests_have_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library Facts
+         * @description What's in the library of a kind, and where it is (In library, Downloading…): what
+         *     Discover's cards say. Nothing about who asked, or files.
+         */
+        get: operations["library_facts_api_v1_requests_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Requests
+         * @description Your own requests (nobody else's), newest first.
+         */
+        get: operations["my_requests_api_v1_requests_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/music-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music Search
+         * @description Find an artist on MusicBrainz (Discover's Music: as Add's).
+         */
+        get: operations["music_search_api_v1_requests_music_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover Options */
+        get: operations["discover_options_api_v1_requests_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description For the top bar: the Requests tab (when there's a requester) and what's waiting.
+         */
+        get: operations["summary_api_v1_requests_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description Add it (as asked, or with these changes) and tell them.
+         */
+        post: operations["approve_api_v1_requests__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/ask-keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Keep
+         * @description Ask the admin to keep it (they decide).
+         */
+        post: operations["ask_keep_api_v1_requests__request_id__ask_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v1_requests__request_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline */
+        post: operations["decline_api_v1_requests__request_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Done
+         * @description Done with it: removed now (unless someone else's request keeps it).
+         */
+        post: operations["done_api_v1_requests__request_id__done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep
+         * @description Keep for good, extend, shorten, or remove now.
+         */
+        post: operations["keep_api_v1_requests__request_id__keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sign-in/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Media Sign In
+         * @description With a Jellyfin or Emby account linked to an invited user.
+         */
+        post: operations["media_sign_in_api_v1_sign_in_media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sign-in/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign In Options
+         * @description Which media servers people can sign in with (the sign-in page's buttons).
+         */
+        get: operations["sign_in_options_api_v1_sign_in_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sign-in/plex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plex Start
+         * @description A PIN to approve on plex.tv (then finish with it).
+         */
+        post: operations["plex_start_api_v1_sign_in_plex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sign-in/plex/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plex Finish */
+        post: operations["plex_finish_api_v1_sign_in_plex_finish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3145,6 +3587,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_api_v1_users_get"];
+        put?: never;
+        /**
+         * Add User
+         * @description Someone new: they open their invite link (7 days) to set a password or sign in with
+         *     their media server.
+         */
+        post: operations["add_user_api_v1_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete User
+         * @description Their pending requests and notifications go with them; what's here stays.
+         */
+        delete: operations["delete_user_api_v1_users__user_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update User */
+        patch: operations["update_user_api_v1_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Invite
+         * @description A new invite link (the old one stops working): to set a new password.
+         */
+        post: operations["new_invite_api_v1_users__user_id__invite_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign Out User */
+        post: operations["sign_out_user_api_v1_users__user_id__sign_out_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wanted": {
         parameters: {
             query?: never;
@@ -3255,7 +3777,8 @@ export interface paths {
         };
         /**
          * List Accounts
-         * @description The Plex accounts whose watchlists are followed.
+         * @description The Plex accounts whose watchlists are followed (not requesters': theirs become
+         *     their requests, under Settings > Users).
          */
         get: operations["list_accounts_api_v1_watchlist_accounts_get"];
         put?: never;
@@ -3705,6 +4228,15 @@ export interface components {
             name?: string | null;
             /** Scopes */
             scopes?: string[] | null;
+        };
+        /** ApproveIn */
+        ApproveIn: {
+            /** Keep */
+            keep?: ("watched" | "days" | "forever") | null;
+            /** Keep Days */
+            keep_days?: number | null;
+            /** @default {} */
+            options: components["schemas"]["RequestOptions"];
         };
         /** ArtistHit */
         ArtistHit: {
@@ -4254,6 +4786,11 @@ export interface components {
              */
             what: string;
         };
+        /** DeclineIn */
+        DeclineIn: {
+            /** Reason */
+            reason?: string | null;
+        };
         /** DefinitionIn */
         DefinitionIn: {
             /**
@@ -4404,6 +4941,41 @@ export interface components {
             path?: string | null;
             /** Recycle */
             recycle?: boolean | null;
+        };
+        /** DiscoverOptions */
+        DiscoverOptions: {
+            /** Auto Approve */
+            auto_approve: boolean;
+            /**
+             * Default Profiles
+             * @description By kind: the default quality
+             */
+            default_profiles: {
+                [key: string]: string | null;
+            };
+            /** Keep Days */
+            keep_days: number[];
+            /**
+             * Keep Forever
+             * @description You may choose Keep forever
+             */
+            keep_forever: boolean;
+            /**
+             * Kinds
+             * @description What you may request
+             */
+            kinds: string[];
+            /** Minimum Availability */
+            minimum_availability: string;
+            /** Profiles */
+            profiles: components["schemas"]["ProfileChoice"][];
+            /** Series Mode */
+            series_mode: string;
+            /**
+             * Server App
+             * @description Plex, Jellyfin, Emby: where you watch (or empty)
+             */
+            server_app: string;
         };
         /** DownloadAgainOut */
         DownloadAgainOut: {
@@ -5234,6 +5806,27 @@ export interface components {
              */
             wanted_item_id: string | null;
         };
+        /** InviteInfo */
+        InviteInfo: {
+            /** Emby */
+            emby: boolean;
+            /** Jellyfin */
+            jellyfin: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Plex
+             * @description Sign in with Plex
+             */
+            plex: boolean;
+            /** Username */
+            username: string;
+        };
+        /** InviteOut */
+        InviteOut: {
+            /** Invite */
+            invite: string;
+        };
         /** IpCheckOut */
         IpCheckOut: {
             /** Interface */
@@ -5387,6 +5980,16 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** KeepIn */
+        KeepIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "forever" | "extend" | "shorten" | "remove";
+            /** Days */
+            days?: number | null;
+        };
         /** KindOut */
         KindOut: {
             /** Capabilities */
@@ -5501,6 +6104,18 @@ export interface components {
             name: string;
             /** Paths */
             paths: string[];
+        };
+        /** LibraryFact */
+        LibraryFact: {
+            /** Kind */
+            kind: string;
+            /** Mbid */
+            mbid: string | null;
+            state: components["schemas"]["TitleState"];
+            /** Title Id */
+            title_id: string;
+            /** Tmdb Id */
+            tmdb_id: number | null;
         };
         /** LimitsIO */
         LimitsIO: {
@@ -5789,6 +6404,13 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** MediaSignIn */
+        MediaSignIn: {
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
+        };
         /** MigrateApplyIn */
         MigrateApplyIn: {
             /**
@@ -6040,6 +6662,35 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** NoticeOut */
+        NoticeOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Read */
+            read: boolean;
+            /** Request Id */
+            request_id: string | null;
+            /** Text */
+            text: string;
+            /** Title Id */
+            title_id: string | null;
+        };
+        /** Notices */
+        Notices: {
+            /** Items */
+            items: components["schemas"]["NoticeOut"][];
+            /** Unread */
+            unread: number;
+        };
         /** OwnFolderOut */
         OwnFolderOut: {
             /**
@@ -6253,6 +6904,13 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /** PasswordIn */
+        PasswordIn: {
+            /** Password */
+            password: string;
+            /** Username */
+            username?: string | null;
+        };
         /** PathMapIn */
         PathMapIn: {
             /**
@@ -6332,6 +6990,21 @@ export interface components {
             id: string;
             /** Words */
             words: string;
+        };
+        /** PinIn */
+        PinIn: {
+            /** Pin Id */
+            pin_id: number;
+        };
+        /** PinOut */
+        PinOut: {
+            /** Pin Id */
+            pin_id: number;
+            /**
+             * Url
+             * @description plex.tv's page where they approve Fetchbox
+             */
+            url: string;
         };
         /** Ping */
         Ping: {
@@ -6665,6 +7338,15 @@ export interface components {
              * @default about:blank
              */
             type: string;
+        };
+        /** ProfileChoice */
+        ProfileChoice: {
+            /** Id */
+            id: string;
+            /** Media */
+            media: string;
+            /** Name */
+            name: string;
         };
         /** ProfileOut */
         ProfileOut: {
@@ -7063,6 +7745,145 @@ export interface components {
             title: string;
             /** Title Id */
             title_id: string;
+        };
+        /** RequestIn */
+        RequestIn: {
+            /**
+             * Keep
+             * @default watched
+             * @enum {string}
+             */
+            keep: "watched" | "days" | "forever";
+            /** Keep Days */
+            keep_days?: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series" | "music";
+            /** Mbid */
+            mbid?: string | null;
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** @default {} */
+            options: components["schemas"]["RequestOptions"];
+            /** Overview */
+            overview?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Tmdb Id */
+            tmdb_id?: number | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** RequestOptions */
+        RequestOptions: {
+            /** Album Kinds */
+            album_kinds?: string[] | null;
+            /**
+             * Artist Mode
+             * @description Music: which albums
+             */
+            artist_mode?: string | null;
+            /**
+             * Minimum Availability
+             * @description Movies: when
+             */
+            minimum_availability?: string | null;
+            /**
+             * Monitor Mode
+             * @description Shows: which episodes
+             */
+            monitor_mode?: string | null;
+            /** Profile Id */
+            profile_id?: string | null;
+        };
+        /** RequestOut */
+        RequestOut: {
+            /** Available At */
+            available_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Expires At
+             * @description When it's removed (null: not set)
+             */
+            expires_at: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Keep
+             * @enum {string}
+             */
+            keep: "watched" | "days" | "forever";
+            /** Keep Asked */
+            keep_asked: boolean;
+            /** Keep Days */
+            keep_days: number | null;
+            /** Kind */
+            kind: string;
+            /** Mbid */
+            mbid: string | null;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string | null;
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
+            /** Overview */
+            overview: string | null;
+            /**
+             * Owned Before
+             * @description Was in the library before: never removed for it
+             */
+            owned_before: boolean;
+            /** Poster Url */
+            poster_url: string | null;
+            /**
+             * Reason
+             * @description Declined: why
+             */
+            reason: string | null;
+            /**
+             * Source
+             * @description discover, or watchlist (their Plex watchlist)
+             */
+            source: string;
+            /**
+             * State
+             * @description pending, approved, declined, cancelled, removed, done
+             */
+            state: string;
+            /** @description Where its title is now */
+            title?: components["schemas"]["TitleState"] | null;
+            /** Title Id */
+            title_id: string | null;
+            /** Tmdb Id */
+            tmdb_id: number | null;
+            /**
+             * User
+             * @description Whose (their name)
+             */
+            user: string;
+            /** User Id */
+            user_id: string;
+            /** Watched At */
+            watched_at: string | null;
+            /** Year */
+            year: number | null;
         };
         /** RescanOut */
         RescanOut: {
@@ -7474,6 +8295,13 @@ export interface components {
             /** Monitored */
             monitored: number;
         };
+        /** ServerHasOut */
+        ServerHasOut: {
+            /** App */
+            app: string;
+            /** Tmdb Ids */
+            tmdb_ids: number[];
+        };
         /** SessionOut */
         SessionOut: {
             /**
@@ -7605,6 +8433,18 @@ export interface components {
              */
             suffix: string;
         };
+        /** SignInOptions */
+        SignInOptions: {
+            /** Emby */
+            emby: boolean;
+            /** Jellyfin */
+            jellyfin: boolean;
+            /**
+             * Plex
+             * @description Sign in with Plex
+             */
+            plex: boolean;
+        };
         /** SignInOut */
         SignInOut: {
             /**
@@ -7625,6 +8465,22 @@ export interface components {
             account?: components["schemas"]["AccountOut"] | null;
             /** Done */
             done: boolean;
+        };
+        /** SignedIn */
+        SignedIn: {
+            /**
+             * Csrf Token
+             * @description Null while Plex hasn't been approved yet
+             */
+            csrf_token: string | null;
+            /** User */
+            user?: string | null;
+            /**
+             * Waiting
+             * @description Plex not approved yet: ask again
+             * @default false
+             */
+            waiting: boolean;
         };
         /**
          * SizeCondition
@@ -7695,6 +8551,13 @@ export interface components {
             expires_in: number;
             /** Token */
             token: string;
+        };
+        /** Summary */
+        Summary: {
+            /** Pending */
+            pending: number;
+            /** Requesters */
+            requesters: number;
         };
         /** TargetIn */
         TargetIn: {
@@ -8066,6 +8929,19 @@ export interface components {
             /** Qualities */
             qualities: string[];
         };
+        /** TitleState */
+        TitleState: {
+            /**
+             * Label
+             * @description In library, Downloading, Missing, Not out yet…
+             */
+            label: string;
+            /**
+             * Tone
+             * @description acquired, downloading, missing, upcoming, unmonitored
+             */
+            tone: string;
+        };
         /** TitleSummary */
         TitleSummary: {
             /**
@@ -8337,6 +9213,157 @@ export interface components {
              * @description The release page
              */
             url: string | null;
+        };
+        /** UserCreated */
+        UserCreated: {
+            /** Auto Approve */
+            auto_approve: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Invite
+             * @description Their invite link's path (shown once)
+             */
+            invite: string;
+            /**
+             * Invite Pending
+             * @description Hasn't used their invite link yet
+             */
+            invite_pending: boolean;
+            /** Keep Forever */
+            keep_forever: boolean;
+            /**
+             * Kinds
+             * @description What they may request; null: every kind
+             */
+            kinds: string[] | null;
+            /** Media User Name */
+            media_user_name: string | null;
+            /**
+             * Name
+             * @description What Fetchbox calls them (their display name)
+             */
+            name: string;
+            /**
+             * Requests
+             * @description Their requests, every state
+             * @default 0
+             */
+            requests: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "requester";
+            /**
+             * Signs In With
+             * @description password, plex, jellyfin, emby
+             */
+            signs_in_with: string[];
+            /** Username */
+            username: string;
+            /**
+             * Waiting
+             * @description Their requests waiting for an admin
+             * @default 0
+             */
+            waiting: number;
+        };
+        /** UserIn */
+        UserIn: {
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @default requester
+             * @enum {string}
+             */
+            role: "admin" | "requester";
+        };
+        /** UserOut */
+        UserOut: {
+            /** Auto Approve */
+            auto_approve: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Invite Pending
+             * @description Hasn't used their invite link yet
+             */
+            invite_pending: boolean;
+            /** Keep Forever */
+            keep_forever: boolean;
+            /**
+             * Kinds
+             * @description What they may request; null: every kind
+             */
+            kinds: string[] | null;
+            /** Media User Name */
+            media_user_name: string | null;
+            /**
+             * Name
+             * @description What Fetchbox calls them (their display name)
+             */
+            name: string;
+            /**
+             * Requests
+             * @description Their requests, every state
+             * @default 0
+             */
+            requests: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "requester";
+            /**
+             * Signs In With
+             * @description password, plex, jellyfin, emby
+             */
+            signs_in_with: string[];
+            /** Username */
+            username: string;
+            /**
+             * Waiting
+             * @description Their requests waiting for an admin
+             * @default 0
+             */
+            waiting: number;
+        };
+        /** UserPatch */
+        UserPatch: {
+            /** Auto Approve */
+            auto_approve?: boolean | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /**
+             * Every Kind
+             * @description Let them request every kind
+             * @default false
+             */
+            every_kind: boolean;
+            /** Keep Forever */
+            keep_forever?: boolean | null;
+            /** Kinds */
+            kinds?: ("movie" | "series" | "music")[] | null;
+            /** Name */
+            name?: string | null;
+            /** Role */
+            role?: ("admin" | "requester") | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -12407,6 +13434,203 @@ export interface operations {
             };
         };
     };
+    invite_info_api_v1_invites__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteInfo"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_media_api_v1_invites__token__media_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_password_api_v1_invites__token__password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    invite_plex_api_v1_invites__token__plex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -13675,6 +14899,44 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
                 };
+            };
+        };
+    };
+    notices_api_v1_notices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notices"];
+                };
+            };
+        };
+    };
+    read_notices_api_v1_notices_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15362,6 +16624,693 @@ export interface operations {
             };
         };
     };
+    all_requests_api_v1_requests_get: {
+        parameters: {
+            query?: {
+                /** @description Only these states */
+                state?: string[] | null;
+                user_id?: string | null;
+                title_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_request_api_v1_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    have_api_v1_requests_have_get: {
+        parameters: {
+            query: {
+                kind: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerHasOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_facts_api_v1_requests_library_get: {
+        parameters: {
+            query: {
+                kind: "movie" | "series" | "music";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFact"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_requests_api_v1_requests_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"][];
+                };
+            };
+        };
+    };
+    music_search_api_v1_requests_music_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistHit"][];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_options_api_v1_requests_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverOptions"];
+                };
+            };
+        };
+    };
+    summary_api_v1_requests_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+        };
+    };
+    approve_api_v1_requests__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    ask_keep_api_v1_requests__request_id__ask_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_requests__request_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_api_v1_requests__request_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    done_api_v1_requests__request_id__done_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_api_v1_requests__request_id__keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    media_sign_in_api_v1_sign_in_media_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_in_options_api_v1_sign_in_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInOptions"];
+                };
+            };
+        };
+    };
+    plex_start_api_v1_sign_in_plex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PinOut"];
+                };
+            };
+        };
+    };
+    plex_finish_api_v1_sign_in_plex_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_mounts_api_v1_storage_mounts_get: {
         parameters: {
             query?: never;
@@ -16889,6 +18838,233 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadOut"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+        };
+    };
+    add_user_api_v1_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_user_api_v1_users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_api_v1_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_invite_api_v1_users__user_id__invite_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_user_api_v1_users__user_id__sign_out_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

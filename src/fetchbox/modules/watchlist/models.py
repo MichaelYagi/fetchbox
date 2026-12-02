@@ -21,6 +21,11 @@ class PlexAccount(IdMixin, Base):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # titles last read
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # a requester's own account (they signed in with Plex): what they watchlist becomes
+    # their requests, not added straight away
+    user_id: Mapped[str | None] = mapped_column(
+        String(26), ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class TraktUser(IdMixin, Base):

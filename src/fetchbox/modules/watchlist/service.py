@@ -65,6 +65,8 @@ class WatchlistService:
         self.profiles = profiles
         self.integrations = integrations
         self.transport: httpx.AsyncBaseTransport | None = None  # (tests)
+        # Requests (set once both exist): a requester's watchlist asks, it doesn't add
+        self.requests: Any = None
 
     async def _plex(self) -> PlexTv:
         cfg = self.config.current.watchlist
@@ -119,6 +121,30 @@ class WatchlistService:
         finally:
             await plex.aclose()
         return await self._save_account(token, user, actor)
+
+    async def identity(self, pin_id: int) -> tuple[str, Any] | None:
+        """Who approved this PIN on plex.tv: (their token, their Plex user), or None while
+        it isn't approved yet. Nothing is saved (signing a requester in)."""
+        plex = await self._plex()
+        try:
+            pin = await plex.check_pin(pin_id)
+            if pin.token is None:
+                return None
+            return pin.token, await plex.user(pin.token)
+        except PlexTvError as exc:
+            raise ProblemError(502, "Plex unavailable", detail=exc.message) from None
+        finally:
+            await plex.aclose()
+
+    async def follow_for(self, user_id: str, token: str, plex_user: Any, actor: Actor) -> None:
+        """A requester signed in with Plex: their watchlist is followed, as their
+        requests."""
+        row = await self._save_account(token, plex_user, actor)
+        async with self.db.sessionmaker() as s:
+            got = await s.get(PlexAccount, row.id)
+            if got is not None:
+                got.user_id = user_id
+                await s.commit()
 
     async def _save_account(self, token: str, user: Any, actor: Actor) -> PlexAccount:
         async with self.db.sessionmaker() as s:
@@ -326,6 +352,10 @@ class WatchlistService:
                             continue
                         new += 1
                         tmdb_id = await self._tmdb_id(w, plex=plex, token=token)
+                        if account.user_id and self.requests is not None:
+                            state = await self._ask(w, tmdb_id, account)
+                            counts[state] = counts.get(state, 0) + 1
+                            continue
                         state = await self._new(
                             w, tmdb_id, actor, owner=account.username, source="Plex",
                             account_id=account.id,
@@ -344,6 +374,27 @@ class WatchlistService:
         finally:
             await plex.aclose()
         return counts
+
+    async def _ask(self, w: WatchItem, tmdb_id: int | None, account: PlexAccount) -> str:
+        """A requester's watchlist: what's new there becomes their request (nothing for
+        what the media server or the library has: they're told it's there)."""
+        row = WatchlistItem(
+            id=new_id(), account_id=account.id, plex_key=w.key, kind=w.kind, name=w.title,
+            year=w.year, tmdb_id=tmdb_id, state="skipped",
+        )  # fmt: skip
+        if tmdb_id is None:
+            row.reason = "Plex doesn't say which TMDB title this is"
+        else:
+            try:
+                await self.requests.from_watchlist(account.user_id, w.kind, tmdb_id,
+                                                   w.title, w.year)  # fmt: skip
+                row.state = "requested"  # (not "waiting": the request is what waits)
+            except ProblemError as exc:  # already there, or already asked
+                row.state, row.reason = "in_library", exc.problem.detail
+        async with self.db.sessionmaker() as s:
+            s.add(row)
+            await s.commit()
+        return row.state
 
     @staticmethod
     def _read(counts: dict[str, Any], name: str, source: str, found: int, new: int) -> None:
