@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fetchbox.core.concurrency import VersionMixin
@@ -32,10 +32,31 @@ class AppUser(IdMixin, Base):
     # an invite not yet used: sha256 of its link's token, and until when it works
     invite_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     invite_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
-    # who they are on the media server (signing in with it; what they've watched)
+    # who they are on the media server (chosen by an admin from its users): what they've
+    # watched, which libraries they see. Not how they sign in (see UserLogin)
     media_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     media_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     media_user_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)  # (invites)
+
+
+class UserLogin(IdMixin, Base):
+    """Another way someone signs in, besides their password: their Plex account (on
+    plex.tv), or their Jellyfin or Emby account (checked by the server). Only when an
+    admin turned that way on (Settings: requests.sign_in); a password needs none."""
+
+    __tablename__ = "user_login"
+
+    user_id: Mapped[str] = mapped_column(
+        String(26), ForeignKey("app_user.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))  # plex, jellyfin, emby
+    external_id: Mapped[str] = mapped_column(String(64))  # their id there
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    secret: Mapped[str | None] = mapped_column(Text, nullable=True)  # sealed (a token)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (UniqueConstraint("kind", "external_id", name="uq_user_login_kind"),)
 
 
 class ApiKey(IdMixin, VersionMixin, Base):

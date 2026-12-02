@@ -4,12 +4,13 @@ and how long what they asked for is kept."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
 
 import httpx
+import pytest
 from sqlalchemy import update
 
 from fetchbox.core.db import utcnow
@@ -21,12 +22,28 @@ from tests.pipeline import Fakes, standard_hd
 DUNE, SEVERANCE = 438631, 95396
 
 
+@pytest.fixture(autouse=True)
+def plex_server(server: Running) -> Iterator[list[str]]:
+    """A media server is connected (requests need one): its app name, changeable."""
+    app = ["Plex"]
+    integrations = server.app.state.integrations
+
+    async def media_server() -> tuple[str, str]:
+        return ("plex", app[0]) if app[0] else ("", "")
+
+    integrations.media_server = media_server
+    yield app
+
+
 @asynccontextmanager
 async def requester(
-    server: Running, c: httpx.AsyncClient, name: str = "Sam", **settings: Any
-) -> AsyncIterator[tuple[httpx.AsyncClient, dict[str, Any]]]:
-    """An invited requester who set a password: their signed-in client, and their user."""
-    r = await c.post("/users", json={"name": name})
+    server: Running, c: httpx.AsyncClient, name: str = "Sam", *, linked: bool = True,
+    **settings: Any,
+) -> AsyncIterator[tuple[httpx.AsyncClient, dict[str, Any]]]:  # fmt: skip
+    """An invited requester who set a password (linked to their Plex user, unless not):
+    their signed-in client, and their user."""
+    who = {"kind": "plex", "id": f"p-{name}", "name": name.lower()} if linked else None
+    r = await c.post("/users", json={"name": name, "media_user": who})
     assert r.status_code == 201, r.text
     user = r.json()
     assert user["role"] == "requester" and user["invite_pending"]
@@ -128,7 +145,11 @@ async def test_ask_approve_and_hear_back(
         assert (await sam.post("/requests", json=_ask())).status_code == 409  # asked already
         assert (await c.get("/titles")).json()["items"] == []  # nothing added yet
         # the admin hears of it, and sees it with whose it is
-        assert (await c.get("/requests/summary")).json() == {"requesters": 1, "pending": 1}
+        assert (await c.get("/requests/summary")).json() == {
+            "requesters": 1,
+            "pending": 1,
+            "server": "Plex",
+        }
         [mine] = (await c.get("/requests")).json()
         assert mine["user"] == "Sam"
         r = await c.post(f"/requests/{req['id']}/approve", json={"options": {"profile_id": hd}})
@@ -249,3 +270,82 @@ async def test_the_media_server_already_has_it(
         assert r.status_code == 409 and "already in Plex" in r.json()["detail"]
         assert (await sam.get("/requests/have", params={"kind": "movie"})).json() == {
             "app": "Plex", "tmdb_ids": [DUNE]}  # fmt: skip
+
+
+async def test_requests_need_a_media_server(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, plex_server: list[str]
+) -> None:
+    async with requester(server, c) as (sam, _):
+        plex_server[0] = ""  # the media server is gone: no new requests, no new requesters
+        r = await sam.post("/requests", json=_ask())
+        assert r.status_code == 409 and "paused" in r.json()["detail"]
+        assert (await sam.get("/requests/options")).json()["server_app"] == ""
+        r = await c.post("/users", json={"name": "Alex"})
+        assert r.status_code == 409 and "media server" in r.json()["detail"]
+        assert (await c.post("/users", json={"name": "Jo", "role": "admin"})).status_code == 201
+
+
+async def test_until_watched_needs_their_media_server_user(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    async with requester(server, c, linked=False) as (sam, user):
+        assert not (await sam.get("/requests/options")).json()["until_watched"]
+        r = await sam.post("/requests", json=_ask(keep="watched"))
+        assert r.status_code == 409 and "days" in r.json()["detail"]
+        # the admin links them to their Plex user (from the server's list): now it's offered
+        sam_on_plex = {"kind": "plex", "id": "7", "name": "sam"}
+        r = await c.patch(f"/users/{user['id']}", json={"media_user": sam_on_plex})
+        assert r.json()["media_user"]["name"] == "sam"
+        assert (await sam.get("/requests/options")).json()["until_watched"]
+        assert (await sam.post("/requests", json=_ask(keep="watched"))).status_code == 201
+        # never for music (nothing says it was listened to)
+        r = await sam.post("/requests", json={"kind": "music", "mbid": "a" * 36,
+                                              "name": "Someone", "keep": "watched"})  # fmt: skip
+        assert r.status_code == 409
+
+
+async def test_the_media_servers_people_are_listed(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    async def server_users() -> list[dict[str, Any]]:
+        return [{"kind": "plex", "id": "7", "name": "sam", "email": None, "server": "Plex"}]
+
+    server.app.state.integrations.server_users = server_users
+    [sam] = (await c.get("/users/media-users")).json()
+    assert (sam["kind"], sam["id"], sam["name"]) == ("plex", "7", "sam")
+    assert sam["where"] == "server"
+
+
+async def test_an_invite_is_emailed_through_the_notifications_mail_server(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    user = (await c.post("/users", json={"name": "Sam"})).json()
+    msg = {"to": "sam@example.com", "subject": "You're invited", "message": f"Hi! {user['invite']}"}
+    r = await c.post(f"/users/{user['id']}/invite/email", json=msg)
+    assert r.status_code == 409 and "Email isn't set up" in r.json()["detail"]
+    assert not (await c.get("/users/invite-options")).json()["email"]
+    sent: list[tuple[str, str, str]] = []
+
+    class Mailer:
+        async def send_to(self, to: str, subject: str, body: str, *, sender_name: str) -> None:
+            sent.append((to, subject, body))
+
+    async def mailer() -> Mailer:
+        return Mailer()
+
+    server.app.state.notifications.mailer = mailer
+    assert (await c.post(f"/users/{user['id']}/invite/email", json=msg)).status_code == 204
+    assert sent == [("sam@example.com", "You're invited", msg["message"])]
+    users = {u["name"]: u for u in (await c.get("/users")).json()}
+    assert users["Sam"]["email"] == "sam@example.com"  # kept for next time
+
+
+async def test_media_server_sign_in_is_off_unless_turned_on(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    async with server.client("") as anyone:
+        assert (await anyone.get("/sign-in/options")).json() == {
+            "plex": False, "jellyfin": False, "emby": False}  # fmt: skip
+        assert (await anyone.post("/sign-in/plex")).status_code == 403
+        r = await anyone.post("/sign-in/media", json={"username": "sam", "password": "x"})
+        assert r.status_code == 403

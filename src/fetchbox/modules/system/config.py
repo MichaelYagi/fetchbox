@@ -260,11 +260,27 @@ class NetworkConfig(BaseModel):
         description="Sign in whoever this header names (e.g. Remote-User from Authelia "
         "or Authentik), only on requests from a trusted proxy",
     )
+    public_url: str | None = Field(
+        default=None,
+        max_length=500,
+        description="The address people use to reach Fetchbox from outside your home "
+        "(https://fetchbox.example.com, a Tailscale name): invite links use it",
+    )
     block_private_webhooks: bool = Field(
         default=False,
         description="Only send webhook and Discord notifications to public internet "
         "addresses (for installs reachable from the internet)",
     )
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url(cls, v: str | None) -> str | None:
+        v = (v or "").strip().rstrip("/")
+        if not v:
+            return None
+        if not v.startswith(("http://", "https://")) or " " in v or len(v) < 10:
+            raise ValueError("an address like https://fetchbox.example.com")
+        return v
 
     @field_validator("trusted_proxies")
     @classmethod
@@ -283,6 +299,19 @@ class NetworkConfig(BaseModel):
         return out
 
 
+class RequestsConfig(BaseModel):
+    sign_in: list[Literal["password", "plex", "jellyfin", "emby"]] = Field(
+        default=["password"],
+        description="How requesters (friends and family) may sign in: a password (from "
+        "their invite) always; their Plex, Jellyfin or Emby account when added here",
+    )
+    plex_open: bool = Field(
+        default=False,
+        description="Anyone your Plex server is shared with can sign in with Plex (they "
+        "become a requester); off: only people added under Settings > Users",
+    )
+
+
 class SystemConfig(BaseModel):
     tmdb: TmdbConfig = TmdbConfig()
     tvdb: TvdbConfig = TvdbConfig()
@@ -294,6 +323,7 @@ class SystemConfig(BaseModel):
     setup: SetupConfig = SetupConfig()
     watchlist: WatchlistConfig = WatchlistConfig()
     rules: RulesConfig = RulesConfig()
+    requests: RequestsConfig = RequestsConfig()
 
 
 SECRETS: tuple[tuple[str, str], ...] = (

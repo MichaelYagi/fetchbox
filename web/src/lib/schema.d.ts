@@ -3599,10 +3599,49 @@ export interface paths {
         put?: never;
         /**
          * Add User
-         * @description Someone new: they open their invite link (7 days) to set a password or sign in with
-         *     their media server.
+         * @description Someone new: they open their invite link (7 days) to choose their password.
+         *     Requesters need a media server (to watch what they ask for).
          */
         post: operations["add_user_api_v1_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/invite-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite Options */
+        get: operations["invite_options_api_v1_users_invite_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/media-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Users
+         * @description The people on your media server (through its API): who a requester is there, for
+         *     "keep until watched" and their watchlist. Plex: your Plex Home users and friends
+         *     (plex.tv), and the server's other accounts.
+         */
+        get: operations["media_users_api_v1_users_media_users_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3650,6 +3689,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/invite/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email Invite
+         * @description Send their invite message (with its link) by email, through the mail server set up
+         *     for email notifications. Their address is kept for next time.
+         */
+        post: operations["email_invite_api_v1_users__user_id__invite_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/sign-out": {
         parameters: {
             query?: never;
@@ -3661,6 +3721,46 @@ export interface paths {
         put?: never;
         /** Sign Out User */
         post: operations["sign_out_user_api_v1_users__user_id__sign_out_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Their Watchlist
+         * @description The titles read from their watchlist, newest first, and what became of each.
+         */
+        get: operations["their_watchlist_api_v1_users__user_id__watchlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/watchlist/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Watchlist
+         * @description Read their watchlist now (what's new becomes their requests).
+         */
+        post: operations["check_watchlist_api_v1_users__user_id__watchlist_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4973,9 +5073,14 @@ export interface components {
             series_mode: string;
             /**
              * Server App
-             * @description Plex, Jellyfin, Emby: where you watch (or empty)
+             * @description Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)
              */
             server_app: string;
+            /**
+             * Until Watched
+             * @description "Keep until you've watched it" works for you (you're linked to your media-server user); never for music
+             */
+            until_watched: boolean;
         };
         /** DownloadAgainOut */
         DownloadAgainOut: {
@@ -5085,6 +5190,15 @@ export interface components {
             title: string;
             /** Tracks */
             tracks: number;
+        };
+        /** EmailIn */
+        EmailIn: {
+            /** Message */
+            message: string;
+            /** Subject */
+            subject: string;
+            /** To */
+            to: string;
         };
         /** EpisodeDetail */
         EpisodeDetail: {
@@ -5822,10 +5936,35 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** InviteOptions */
+        InviteOptions: {
+            /**
+             * Email
+             * @description Email is set up (Notifications): invites can be emailed
+             */
+            email: boolean;
+            /**
+             * From Name
+             * @description Who invites come from (the admin's name)
+             */
+            from_name: string;
+            /**
+             * Public Url
+             * @description Settings > Network's public address
+             */
+            public_url: string | null;
+            /**
+             * Server
+             * @description The media server's app (Plex), or empty: none on
+             */
+            server: string;
+        };
         /** InviteOut */
         InviteOut: {
             /** Invite */
             invite: string;
+            /** Invite Url */
+            invite_url: string | null;
         };
         /** IpCheckOut */
         IpCheckOut: {
@@ -6410,6 +6549,43 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** MediaUser */
+        MediaUser: {
+            /**
+             * Id
+             * @description Their id on that server (Plex: their plex.tv uuid)
+             */
+            id: string;
+            /**
+             * Kind
+             * @description plex, jellyfin, emby
+             */
+            kind: string;
+            /**
+             * Managed
+             * @description A managed Plex Home user (no sign-in)
+             * @default false
+             */
+            managed: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Pin
+             * @description Linking: their Home PIN, when protected
+             */
+            pin?: string | null;
+            /**
+             * Protected
+             * @description Has a Plex Home PIN
+             * @default false
+             */
+            protected: boolean;
+            /**
+             * Where
+             * @description Plex: in your Plex Home, a friend, or only on the server
+             */
+            where?: ("home" | "friend" | "server") | null;
         };
         /** MigrateApplyIn */
         MigrateApplyIn: {
@@ -8558,6 +8734,11 @@ export interface components {
             pending: number;
             /** Requesters */
             requesters: number;
+            /**
+             * Server
+             * @description The media server's app (Plex), or empty: requests paused
+             */
+            server: string;
         };
         /** TargetIn */
         TargetIn: {
@@ -9223,6 +9404,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Email
+             * @description For emailing their invite
+             */
+            email?: string | null;
             /** Enabled */
             enabled: boolean;
             /** Id */
@@ -9237,6 +9423,11 @@ export interface components {
              * @description Hasn't used their invite link yet
              */
             invite_pending: boolean;
+            /**
+             * Invite Url
+             * @description The whole link, at the public address (null: none set; use this page's)
+             */
+            invite_url: string | null;
             /** Keep Forever */
             keep_forever: boolean;
             /**
@@ -9244,8 +9435,8 @@ export interface components {
              * @description What they may request; null: every kind
              */
             kinds: string[] | null;
-            /** Media User Name */
-            media_user_name: string | null;
+            /** @description Who they are on the media server (what they've watched) */
+            media_user?: components["schemas"]["MediaUser"] | null;
             /**
              * Name
              * @description What Fetchbox calls them (their display name)
@@ -9275,9 +9466,20 @@ export interface components {
              * @default 0
              */
             waiting: number;
+            /** @description Their Plex watchlist, followed as their requests */
+            watchlist?: components["schemas"]["WatchlistState"] | null;
         };
         /** UserIn */
         UserIn: {
+            /** Email */
+            email?: string | null;
+            /**
+             * Invite
+             * @description Make an invite link (a password); false: added from Plex, they sign in with Plex
+             * @default true
+             */
+            invite: boolean;
+            media_user?: components["schemas"]["MediaUser"] | null;
             /** Name */
             name: string;
             /**
@@ -9296,6 +9498,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Email
+             * @description For emailing their invite
+             */
+            email?: string | null;
             /** Enabled */
             enabled: boolean;
             /** Id */
@@ -9312,8 +9519,8 @@ export interface components {
              * @description What they may request; null: every kind
              */
             kinds: string[] | null;
-            /** Media User Name */
-            media_user_name: string | null;
+            /** @description Who they are on the media server (what they've watched) */
+            media_user?: components["schemas"]["MediaUser"] | null;
             /**
              * Name
              * @description What Fetchbox calls them (their display name)
@@ -9343,11 +9550,15 @@ export interface components {
              * @default 0
              */
             waiting: number;
+            /** @description Their Plex watchlist, followed as their requests */
+            watchlist?: components["schemas"]["WatchlistState"] | null;
         };
         /** UserPatch */
         UserPatch: {
             /** Auto Approve */
             auto_approve?: boolean | null;
+            /** Email */
+            email?: string | null;
             /** Enabled */
             enabled?: boolean | null;
             /**
@@ -9360,6 +9571,8 @@ export interface components {
             keep_forever?: boolean | null;
             /** Kinds */
             kinds?: ("movie" | "series" | "music")[] | null;
+            /** @description Link them (null: unlink) */
+            media_user?: components["schemas"]["MediaUser"] | null;
             /** Name */
             name?: string | null;
             /** Role */
@@ -9492,6 +9705,53 @@ export interface components {
             title_name: string;
             /** Title Year */
             title_year: number | null;
+        };
+        /** WatchlistState */
+        WatchlistState: {
+            /**
+             * Already There
+             * @description Titles not requested: the media server or library has them
+             * @default 0
+             */
+            already_there: number;
+            /** Error */
+            error: string | null;
+            /** Last Read */
+            last_read: string | null;
+            /**
+             * Requested
+             * @description Titles that became their requests
+             * @default 0
+             */
+            requested: number;
+            /** Titles */
+            titles: number | null;
+            /**
+             * Via
+             * @description own (they signed in), friend, home
+             */
+            via: string;
+        };
+        /** WatchlistTitle */
+        WatchlistTitle: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
+            /**
+             * State
+             * @description requested, in_library (already there), skipped
+             */
+            state: string;
+            /** Year */
+            year: number | null;
         };
         /** ReorderIn */
         fetchbox__modules__downloads__router__ReorderIn: {
@@ -18884,6 +19144,16 @@ export interface operations {
                     "application/json": components["schemas"]["UserCreated"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -18891,6 +19161,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_options_api_v1_users_invite_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOptions"];
+                };
+            };
+        };
+    };
+    media_users_api_v1_users_media_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUser"][];
                 };
             };
         };
@@ -19040,6 +19350,69 @@ export interface operations {
             };
         };
     };
+    email_invite_api_v1_users__user_id__invite_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     sign_out_user_api_v1_users__user_id__sign_out_post: {
         parameters: {
             query?: never;
@@ -19057,6 +19430,88 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    their_watchlist_api_v1_users__user_id__watchlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistTitle"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_watchlist_api_v1_users__user_id__watchlist_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

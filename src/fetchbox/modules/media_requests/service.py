@@ -54,7 +54,11 @@ AFTER_WATCHED = timedelta(days=7)  # removed this long after they've watched it
 NEVER_WATCHED = timedelta(days=90)  # "until watched", never watched: at most this long
 WARN_BEFORE = timedelta(days=3)  # "Leaving in 3 days"
 RECENTLY = timedelta(days=3)  # watched by anyone this recently: not removed yet
-OPEN = ("pending", "approved")  # still asking, or here (or on its way)
+OPEN = ("pending", "approved")
+PAUSED = (
+    "Requests are paused: there's no media server to watch on (the admin connects one "
+    "under Settings > Connections)"
+)  # still asking, or here (or on its way)
 
 
 def _bad(field: str, message: str) -> ProblemError:
@@ -231,6 +235,8 @@ class RequestsService:
         """A request from a requester (or their watchlist). Refused when what they ask for
         is already there to watch; joined to the title when it's on its way already."""
         kind = data["kind"]
+        if not (await self.integrations.media_server())[0]:
+            raise ConflictError(PAUSED)
         if user.kinds is not None and kind not in user.kinds:
             raise ConflictError("You can't request this kind of media")
         tmdb_id, mbid = data.get("tmdb_id"), data.get("mbid")
@@ -244,6 +250,9 @@ class RequestsService:
             raise _bad("body.keep", "watched, days or forever")
         if keep == "days" and days not in DAY_CHOICES:
             raise _bad("body.keep_days", f"one of {', '.join(map(str, DAY_CHOICES))}")
+        if keep == "watched" and not self.can_watch(user, kind):
+            raise ConflictError("“Until you've watched it” isn't one of your choices: pick "
+                                "a number of days")  # fmt: skip
         if keep == "forever" and not user.keep_forever:
             raise ConflictError("Keeping it for good isn't one of your choices: ask the admin")
         async with self.db.sessionmaker() as s:
@@ -288,6 +297,12 @@ class RequestsService:
                           f"{_who(user)} requested {req.name}", req=req)  # fmt: skip
         return req
 
+    @staticmethod
+    def can_watch(user: AppUser, kind: str) -> bool:
+        """ "Keep until watched" works for them: they're linked to their media-server user
+        (whose watching Fetchbox reads), and it's something to watch (not music)."""
+        return bool(user.media_kind and user.media_user_id) and kind != "music"
+
     async def from_watchlist(
         self, user_id: str, kind: str, tmdb_id: int, name: str, year: int | None
     ) -> MediaRequest:
@@ -305,9 +320,11 @@ class RequestsService:
             except Exception:
                 pass
         try:
+            keep = "watched" if self.can_watch(user, kind) else "days"
             return await self.create(user, {
                 "kind": kind, "tmdb_id": tmdb_id, "name": name, "year": year,
                 "poster_url": poster, "overview": overview, "source": "watchlist",
+                "keep": keep, "keep_days": DAY_CHOICES[0] if keep == "days" else None,
             })  # fmt: skip
         except ConflictError as exc:
             detail = exc.problem.detail or ""
@@ -528,14 +545,9 @@ class RequestsService:
 
     async def _server_app(self) -> str:
         try:
-            for row in await self.integrations.all():
-                if row.enabled:
-                    return {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(
-                        row.kind, row.name
-                    )
+            return (await self.integrations.media_server())[1]
         except Exception:
-            pass
-        return ""
+            return ""
 
     def _guids(self, t: Title) -> list[str]:
         return [g for g in (

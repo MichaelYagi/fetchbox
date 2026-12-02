@@ -233,7 +233,7 @@
 				? waitingOnly
 					? 'Nothing waiting for you.'
 					: 'No requests yet. Add people under Settings › Users; what they ask for appears here.'
-				: 'Nothing requested yet. Find something on Discover.'}
+				: 'Nothing requested yet.'}
 		</p>
 	{:else}
 		{#each groups as [name, list] (name)}
@@ -260,7 +260,7 @@
 										{#if r.year}<span class="muted">{r.year}</span>{/if}
 										{#if r.tmdb_id}<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a>{/if}
 									</div>
-									<span class="status small {b.tone}">{b.label}</span>
+									{#if admin || b.label !== name}<span class="status small {b.tone}">{b.label}</span>{/if}
 								</div>
 								<div class="small muted meta">
 									{#if admin && group !== 'person'}<strong class="who">{r.user}</strong> ·{/if}
@@ -269,7 +269,7 @@
 								</div>
 								{#if r.note}<p class="note small">“{r.note}”</p>{/if}
 								{#if r.state === 'declined' && r.reason}<p class="small muted">Why: {r.reason}</p>{/if}
-								{#if r.keep_asked && r.state === 'approved'}<p class="small asked">{admin ? `${r.user} asks to keep it` : 'You asked to keep it'}</p>{/if}
+								{#if r.keep_asked && r.state === 'approved'}<p class="small asked">{admin ? `${r.user} asks to keep it` : 'Asked to keep'}</p>{/if}
 								<div class="actions">
 									{#if admin}
 										{#if r.state === 'pending'}

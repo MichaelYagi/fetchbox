@@ -75,12 +75,11 @@
 		{:else if !info}
 			<p class="muted">Loading…</p>
 		{:else}
-			<p>Hi {info.name}! You're invited to ask for movies, shows and music.</p>
+			<p>Hi {info.name}!</p>
 			{#if info.plex}
 				<button type="button" class="primary plex" onclick={plex} disabled={plexWaiting}>
 					{plexWaiting ? 'Waiting for Plex… (approve it in the new tab)' : 'Sign in with Plex'}
 				</button>
-				<p class="small muted">What you add to your Plex watchlist becomes your requests too.</p>
 				<div class="or small muted"><span>or</span></div>
 			{/if}
 			{#if jellyName}

@@ -52,6 +52,31 @@ def _auth(request: Request) -> AuthService:
 # ---- users (admins) -----------------------------------------------------------------------
 
 
+class MediaUser(BaseModel):
+    kind: str = Field(description="plex, jellyfin, emby")
+    id: str = Field(description="Their id on that server (Plex: their plex.tv uuid)")
+    name: str
+    where: Literal["home", "friend", "server"] | None = Field(
+        default=None, description="Plex: in your Plex Home, a friend, or only on the server"
+    )
+    managed: bool = Field(default=False, description="A managed Plex Home user (no sign-in)")
+    protected: bool = Field(default=False, description="Has a Plex Home PIN")
+    pin: str | None = Field(
+        default=None, max_length=10, description="Linking: their Home PIN, when protected"
+    )
+
+
+class WatchlistState(BaseModel):
+    via: str = Field(description="own (they signed in), friend, home")
+    last_read: datetime | None
+    titles: int | None
+    error: str | None
+    requested: int = Field(default=0, description="Titles that became their requests")
+    already_there: int = Field(
+        default=0, description="Titles not requested: the media server or library has them"
+    )
+
+
 class UserOut(BaseModel):
     id: str
     username: str
@@ -61,8 +86,14 @@ class UserOut(BaseModel):
     auto_approve: bool
     keep_forever: bool
     kinds: list[str] | None = Field(description="What they may request; null: every kind")
+    email: str | None = Field(default=None, description="For emailing their invite")
     signs_in_with: list[str] = Field(description="password, plex, jellyfin, emby")
-    media_user_name: str | None
+    media_user: MediaUser | None = Field(
+        default=None, description="Who they are on the media server (what they've watched)"
+    )
+    watchlist: WatchlistState | None = Field(
+        default=None, description="Their Plex watchlist, followed as their requests"
+    )
     invite_pending: bool = Field(description="Hasn't used their invite link yet")
     created_at: datetime
     requests: int = Field(default=0, description="Their requests, every state")
@@ -72,10 +103,20 @@ class UserOut(BaseModel):
 class UserIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     role: Literal["admin", "requester"] = "requester"
+    invite: bool = Field(
+        default=True,
+        description="Make an invite link (a password); false: added from Plex, they sign "
+        "in with Plex",
+    )
+    email: str | None = Field(default=None, max_length=320)
+    media_user: MediaUser | None = None
 
 
 class UserCreated(UserOut):
     invite: str = Field(description="Their invite link's path (shown once)")
+    invite_url: str | None = Field(
+        description="The whole link, at the public address (null: none set; use this page's)"
+    )
 
 
 class UserPatch(BaseModel):
@@ -86,23 +127,54 @@ class UserPatch(BaseModel):
     keep_forever: bool | None = None
     kinds: list[Kind] | None = None
     every_kind: bool = Field(default=False, description="Let them request every kind")
+    email: str | None = Field(default=None, max_length=320)
+    media_user: MediaUser | None = Field(default=None, description="Link them (null: unlink)")
 
 
 class InviteOut(BaseModel):
     invite: str
+    invite_url: str | None
 
 
-def _user_out(u: AppUser, counts: dict[str, tuple[int, int]] | None = None) -> UserOut:
-    ways = (["password"] if u.password_hash else []) + ([u.media_kind] if u.media_kind else [])
+class InviteOptions(BaseModel):
+    email: bool = Field(description="Email is set up (Notifications): invites can be emailed")
+    public_url: str | None = Field(description="Settings > Network's public address")
+    server: str = Field(description="The media server's app (Plex), or empty: none on")
+    from_name: str = Field(description="Who invites come from (the admin's name)")
+
+
+class EmailIn(BaseModel):
+    to: str = Field(min_length=3, max_length=320)
+    subject: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=5000)
+
+
+def _user_out(
+    u: AppUser, counts: dict[str, tuple[int, int]] | None = None, logins: list[str] | None = None,
+    wl: Any = None,
+) -> UserOut:  # fmt: skip
+    ways = (["password"] if u.password_hash else []) + (logins or [])
+    seen: dict[str, int] = getattr(wl, "seen", None) or {}
     n, waiting = (counts or {}).get(u.id, (0, 0))
+    linked = (MediaUser(kind=u.media_kind, id=u.media_user_id, name=u.media_user_name or "")
+              if u.media_kind and u.media_user_id else None)  # fmt: skip
     return UserOut(
         id=u.id, username=u.username, name=u.display_name or u.username,
         role="admin" if u.role == "admin" else "requester", enabled=u.enabled,
         auto_approve=u.auto_approve, keep_forever=u.keep_forever, kinds=u.kinds,
-        signs_in_with=ways, media_user_name=u.media_user_name,
+        email=u.email, signs_in_with=ways, media_user=linked,
+        watchlist=WatchlistState(via=wl.via, last_read=wl.last_sync_at, titles=wl.last_count,
+                                 error=wl.last_error, requested=seen.get("requested", 0),
+                                 already_there=seen.get("in_library", 0))
+        if wl is not None else None,
         invite_pending=u.invite_hash is not None, created_at=u.created_at,
         requests=n, waiting=waiting,
     )  # fmt: skip
+
+
+def _full(request: Request, path: str) -> str | None:
+    base = request.app.state.config.current.network.public_url
+    return f"{base}{path}" if base else None
 
 
 @router.get("/users", response_model=list[UserOut], dependencies=_admin)
@@ -111,15 +183,126 @@ async def list_users(request: Request) -> list[UserOut]:
     for r, _u in await _svc(request).find():
         n, w = counts.get(r.user_id, (0, 0))
         counts[r.user_id] = (n + 1, w + (r.state == "pending"))
-    return [_user_out(u, counts) for u in await _auth(request).users()]
+    auth = _auth(request)
+    return [_user_out(u, counts, await auth.logins(u.id), await _watchlist(request, u.id))
+            for u in await auth.users()]  # fmt: skip
 
 
-@router.post("/users", response_model=UserCreated, status_code=201, dependencies=_admin)
+async def _watchlist(request: Request, user_id: str) -> Any:
+    """Their followed watchlist, with what became of its titles (``.seen``)."""
+    wl = request.app.state.watchlist
+    account = await wl.linked(user_id)
+    if account is not None:
+        account.seen = await wl.seen(account.id)
+    return account
+
+
+class WatchlistTitle(BaseModel):
+    name: str
+    year: int | None
+    kind: str
+    state: str = Field(description="requested, in_library (already there), skipped")
+    reason: str | None
+    seen_at: datetime
+
+
+@router.get(
+    "/users/{user_id}/watchlist",
+    response_model=list[WatchlistTitle],
+    dependencies=_admin,
+    responses=pr(404),
+)
+async def their_watchlist(user_id: str, request: Request) -> list[WatchlistTitle]:
+    """The titles read from their watchlist, newest first, and what became of each."""
+    await _auth(request).user(user_id)
+    wl = request.app.state.watchlist
+    account = await wl.linked(user_id)
+    if account is None:
+        return []
+    return [WatchlistTitle(name=i["name"], year=i["year"], kind=i["kind"], state=i["state"],
+                           reason=i["reason"], seen_at=i["seen_at"])
+            for i in await wl.items(account_id=account.id)]  # fmt: skip
+
+
+@router.post(
+    "/users/{user_id}/watchlist/check",
+    response_model=UserOut,
+    dependencies=_admin,
+    responses=pr(404),
+)
+async def check_watchlist(user_id: str, request: Request, p: CurrentPrincipal) -> UserOut:
+    """Read their watchlist now (what's new becomes their requests)."""
+    auth = _auth(request)
+    user = await auth.user(user_id)
+    await request.app.state.watchlist.sync(actor=p.actor(), user_id=user_id)
+    return _user_out(user, logins=await auth.logins(user.id), wl=await _watchlist(request, user.id))
+
+
+@router.get("/users/media-users", response_model=list[MediaUser], dependencies=_admin)
+async def media_users(request: Request) -> list[MediaUser]:
+    """The people on your media server (through its API): who a requester is there, for
+    "keep until watched" and their watchlist. Plex: your Plex Home users and friends
+    (plex.tv), and the server's other accounts."""
+    out: list[MediaUser] = []
+    for p in await request.app.state.watchlist.people():
+        out.append(MediaUser(kind="plex", id=p.uuid, name=p.name,
+                             where="home" if p.home else "friend", managed=p.managed,
+                             protected=p.protected))  # fmt: skip
+    seen = {m.name.casefold() for m in out}
+    for r in await request.app.state.integrations.server_users():
+        if r["kind"] == "plex" and str(r["name"]).casefold() in seen:
+            continue
+        out.append(MediaUser(kind=str(r["kind"]), id=str(r["id"]), name=str(r["name"]),
+                             where="server" if r["kind"] == "plex" else None))  # fmt: skip
+    return out
+
+
+async def _follow(request: Request, user_id: str, m: MediaUser | None, p: Any) -> None:
+    """Linked to a Plex friend or Home user: their watchlist becomes their requests (read
+    with your token); unlinked: no longer."""
+    wl = request.app.state.watchlist
+    await wl.unfollow_linked(user_id)
+    if m is not None and m.kind == "plex" and m.where in ("home", "friend"):
+        await wl.follow_linked(user_id, m.id, m.name, home=m.where == "home", pin=m.pin,
+                               actor=p.actor())  # fmt: skip
+
+
+@router.get("/users/invite-options", response_model=InviteOptions, dependencies=_admin)
+async def invite_options(request: Request, p: CurrentPrincipal) -> InviteOptions:
+    mailer = await request.app.state.notifications.mailer()
+    me = await _auth(request).user(p.id) if p.type == "user" else None
+    return InviteOptions(
+        email=mailer is not None,
+        public_url=request.app.state.config.current.network.public_url,
+        server=(await request.app.state.integrations.media_server())[1],
+        from_name=(me.display_name or me.username) if me else "Fetchbox",
+    )
+
+
+def _link(m: MediaUser | None) -> tuple[str, str, str] | None:
+    return (m.kind, m.id, m.name) if m else None
+
+
+@router.post(
+    "/users", response_model=UserCreated, status_code=201, dependencies=_admin,
+    responses=pr(409),
+)  # fmt: skip
 async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserCreated:
-    """Someone new: they open their invite link (7 days) to set a password or sign in with
-    their media server."""
-    user, token = await _auth(request).create_user(body.name, role=body.role, actor=p.actor())
-    return UserCreated(**_user_out(user).model_dump(), invite=f"/invite/{token}")
+    """Someone new: they open their invite link (7 days) to choose their password.
+    Requesters need a media server (to watch what they ask for)."""
+    has_server = (await request.app.state.integrations.media_server())[0]
+    if body.role == "requester" and not has_server:
+        why = "Connect a media server first (Settings > Connections): it's where they'll watch"
+        raise ProblemError(409, "Conflict", why, slug="no-media-server")
+    user, token = await _auth(request).create_user(
+        body.name, role=body.role, actor=p.actor(), email=body.email,
+        link=_link(body.media_user), invite=body.invite,
+    )  # fmt: skip
+    if body.role == "requester" and body.media_user is not None:
+        await _follow(request, user.id, body.media_user, p)
+        await request.app.state.watchlist.sync(actor=p.actor(), user_id=user.id)  # read now
+    path = f"/invite/{token}"
+    return UserCreated(**_user_out(user).model_dump(), invite=path, invite_url=_full(request, path))
 
 
 @router.patch(
@@ -128,12 +311,25 @@ async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserC
 async def update_user(
     user_id: str, body: UserPatch, request: Request, p: CurrentPrincipal
 ) -> UserOut:
-    changes: dict[str, Any] = body.model_dump(exclude_unset=True, exclude={"every_kind", "name"})
+    changes: dict[str, Any] = body.model_dump(
+        exclude_unset=True, exclude={"every_kind", "name", "media_user"}
+    )
     if body.name is not None:
         changes["display_name"] = body.name
     if body.every_kind:
         changes["kinds"] = None
-    return _user_out(await _auth(request).update_user(user_id, changes, by=p.id))
+    if "email" in changes:
+        changes["email"] = (changes["email"] or "").strip() or None
+    if "media_user" in body.model_fields_set:
+        m = body.media_user
+        changes.update(media_kind=m.kind if m else None, media_user_id=m.id if m else None,
+                       media_user_name=m.name if m else None)  # fmt: skip
+    auth = _auth(request)
+    user = await auth.update_user(user_id, changes, by=p.id)
+    if "media_user" in body.model_fields_set and user.role == "requester":
+        await _follow(request, user.id, body.media_user, p)
+        await request.app.state.watchlist.sync(actor=p.actor(), user_id=user.id)  # read now
+    return _user_out(user, logins=await auth.logins(user.id), wl=await _watchlist(request, user.id))
 
 
 @router.delete("/users/{user_id}", status_code=204, dependencies=_admin, responses=pr(404, 409))
@@ -148,7 +344,37 @@ async def delete_user(user_id: str, request: Request, p: CurrentPrincipal) -> Re
 )
 async def new_invite(user_id: str, request: Request) -> InviteOut:
     """A new invite link (the old one stops working): to set a new password."""
-    return InviteOut(invite=f"/invite/{await _auth(request).new_invite(user_id)}")
+    path = f"/invite/{await _auth(request).new_invite(user_id)}"
+    return InviteOut(invite=path, invite_url=_full(request, path))
+
+
+@router.post(
+    "/users/{user_id}/invite/email",
+    status_code=204,
+    dependencies=_admin,
+    responses=pr(404, 409, 502),
+)
+async def email_invite(
+    user_id: str, body: EmailIn, request: Request, p: CurrentPrincipal
+) -> Response:
+    """Send their invite message (with its link) by email, through the mail server set up
+    for email notifications. Their address is kept for next time."""
+    from fetchbox.providers.notifiers import NotifierError
+
+    mailer = await request.app.state.notifications.mailer()
+    if mailer is None:
+        raise ProblemError(409, "Conflict", "Email isn't set up: add an Email notification "
+                           "under Settings > Connections first", slug="no-email")  # fmt: skip
+    auth = _auth(request)
+    await auth.user(user_id)
+    me = await auth.user(p.id) if p.type == "user" else None
+    sender = (me.display_name or me.username) if me else "Fetchbox"
+    try:
+        await mailer.send_to(body.to, body.subject, body.message, sender_name=sender)
+    except NotifierError as exc:
+        raise ProblemError(502, "Email not sent", exc.message, slug="email-failed") from None
+    await auth.update_user(user_id, {"email": body.to.strip()}, by=p.id)
+    return Response(status_code=204)
 
 
 @router.post("/users/{user_id}/sign-out", status_code=204, dependencies=_admin)
@@ -197,8 +423,19 @@ class SignedIn(BaseModel):
 
 
 async def _options(request: Request) -> SignInOptions:
-    kinds = await request.app.state.integrations.sign_in_kinds()
+    """The ways besides a password that are turned on (Settings: requests.sign_in) and have
+    their media server connected. None by default: invites set a password."""
+    cfg = request.app.state.config.current.requests
+    allowed = set(cfg.sign_in) | ({"plex"} if cfg.plex_open else set())
+    kinds = set(await request.app.state.integrations.sign_in_kinds()) & allowed
     return SignInOptions(plex="plex" in kinds, jellyfin="jellyfin" in kinds, emby="emby" in kinds)
+
+
+async def _allowed(request: Request, *kinds: str) -> None:
+    o = await _options(request)
+    if not any(getattr(o, k) for k in kinds):
+        raise ProblemError(403, "Forbidden", "Signing in this way isn't turned on",
+                           slug="sign-in-off")  # fmt: skip
 
 
 async def _session(request: Request, response: Response, user: AppUser) -> SignedIn:
@@ -224,6 +461,13 @@ async def _media_account(request: Request, body: MediaSignIn) -> tuple[str, str,
     else:
         auth.limiter.succeeded(ip)
     return got
+
+
+def _requester_only(user: AppUser) -> None:
+    """Plex, Jellyfin and Emby sign in requesters only: admins use their password."""
+    if user.role != "requester":
+        raise ProblemError(403, "Forbidden", "Admins sign in with their password",
+                           slug="admin-password")  # fmt: skip
 
 
 async def _invited(request: Request, token: str) -> AppUser:
@@ -272,7 +516,8 @@ async def invite_media(
     token: str, body: MediaSignIn, request: Request, response: Response
 ) -> SignedIn:
     """Their Jellyfin or Emby account: from now on they sign in with it."""
-    await _invited(request, token)
+    _requester_only(await _invited(request, token))
+    await _allowed(request, "jellyfin", "emby")
     got = await _media_account(request, body)
     if got is None:
         raise unauthorized("Your media server didn't accept that username and password")
@@ -283,6 +528,7 @@ async def invite_media(
 @router.post("/sign-in/plex", response_model=PinOut, dependencies=_public)
 async def plex_start(request: Request) -> PinOut:
     """A PIN to approve on plex.tv (then finish with it)."""
+    await _allowed(request, "plex")
     got = await request.app.state.watchlist.start_sign_in()
     return PinOut(pin_id=got["pin_id"], url=got["url"])
 
@@ -301,11 +547,13 @@ async def _plex_identity(request: Request, pin_id: int) -> tuple[str, Any] | Non
 async def invite_plex(token: str, body: PinIn, request: Request, response: Response) -> SignedIn:
     """Their Plex account, once approved on plex.tv: they sign in with it, and what they
     watchlist becomes their requests."""
-    await _invited(request, token)
+    _requester_only(await _invited(request, token))
+    await _allowed(request, "plex")
     got = await _plex_identity(request, body.pin_id)
     if got is None:
         return SignedIn(csrf_token=None, waiting=True)
     plex_token, plex_user = got
+    await _can_see(request, plex_token)
     user = await _auth(request).accept_invite(
         token, media=("plex", str(plex_user.id), plex_user.username)
     )
@@ -313,6 +561,17 @@ async def invite_plex(token: str, body: PinIn, request: Request, response: Respo
         await request.app.state.watchlist.follow_for(user.id, plex_token, plex_user,
                                                      request_actor(user))  # fmt: skip
     return await _session(request, response, user)
+
+
+async def _can_see(request: Request, plex_token: str) -> None:
+    """Signing in with Plex: only an account your Plex server is shared with."""
+    if not await request.app.state.watchlist.sees_server(plex_token):
+        why = "This Plex account can't see the Plex server: ask the admin to share it first"
+        raise ProblemError(403, "Forbidden", why, slug="no-access")
+
+
+def request_actor_plex(name: str) -> Actor:
+    return Actor(type="system", id="plex-sign-in", name=f"{name} (signed in with Plex)")
 
 
 def request_actor(user: AppUser) -> Actor:
@@ -323,13 +582,30 @@ def request_actor(user: AppUser) -> Actor:
     "/sign-in/plex/finish", response_model=SignedIn, dependencies=_public, responses=pr(401)
 )
 async def plex_finish(body: PinIn, request: Request, response: Response) -> SignedIn:
+    await _allowed(request, "plex")
     got = await _plex_identity(request, body.pin_id)
     if got is None:
         return SignedIn(csrf_token=None, waiting=True)
     plex_token, plex_user = got
-    user = await _auth(request).by_media("plex", str(plex_user.id))
+    auth = _auth(request)
+    user = await auth.by_media("plex", str(plex_user.id))
+    if user is None and (linked := await auth.by_link("plex", str(plex_user.id))):
+        # linked by an admin to this Plex account: it signs them in from now on
+        await _can_see(request, plex_token)
+        user = await auth.add_login(linked.id, ("plex", str(plex_user.id), plex_user.username))
+    if user is None and request.app.state.config.current.requests.plex_open:
+        # anyone your Plex is shared with: in, as a requester, linked to themselves
+        await _can_see(request, plex_token)
+        name = plex_user.username
+        made, _ = await auth.create_user(
+            name, actor=request_actor_plex(name), invite=False,
+            link=("plex", str(plex_user.id), name),
+        )  # fmt: skip
+        user = await auth.add_login(made.id, ("plex", str(plex_user.id), name))
     if user is None:
         raise unauthorized("This Plex account isn't invited to Fetchbox: ask for an invite")
+    _requester_only(user)
+    await _can_see(request, plex_token)
     if user.role == "requester":  # (their token, renewed)
         await request.app.state.watchlist.follow_for(user.id, plex_token, plex_user,
                                                      request_actor(user))  # fmt: skip
@@ -339,8 +615,11 @@ async def plex_finish(body: PinIn, request: Request, response: Response) -> Sign
 @router.post("/sign-in/media", response_model=SignedIn, dependencies=_public, responses=pr(401))
 async def media_sign_in(body: MediaSignIn, request: Request, response: Response) -> SignedIn:
     """With a Jellyfin or Emby account linked to an invited user."""
+    await _allowed(request, "jellyfin", "emby")
     got = await _media_account(request, body)
     user = await _auth(request).by_media(got[0], got[1]) if got else None
+    if user is not None:
+        _requester_only(user)
     if user is None:
         raise unauthorized("That account isn't invited to Fetchbox, or the media server "
                            "didn't accept the password")  # fmt: skip
@@ -426,6 +705,7 @@ class KeepIn(BaseModel):
 class Summary(BaseModel):
     requesters: int
     pending: int
+    server: str = Field(description="The media server's app (Plex), or empty: requests paused")
 
 
 def _stage(t: Any) -> TitleState:
@@ -499,7 +779,8 @@ async def _one(request: Request, r: MediaRequest) -> RequestOut:
 @router.get("/requests/summary", response_model=Summary, dependencies=_admin)
 async def summary(request: Request) -> Summary:
     """For the top bar: the Requests tab (when there's a requester) and what's waiting."""
-    return Summary(**await _svc(request).summary())
+    app = (await request.app.state.integrations.media_server())[1]
+    return Summary(**await _svc(request).summary(), server=app)
 
 
 @router.get("/requests", response_model=list[RequestOut], dependencies=_admin)
@@ -626,8 +907,14 @@ class DiscoverOptions(BaseModel):
     default_profiles: dict[str, str | None] = Field(description="By kind: the default quality")
     series_mode: str
     minimum_availability: str
-    server_app: str = Field(description="Plex, Jellyfin, Emby: where you watch (or empty)")
+    server_app: str = Field(
+        description="Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)"
+    )
     auto_approve: bool
+    until_watched: bool = Field(
+        description="\"Keep until you've watched it\" works for you (you're linked to your "
+        "media-server user); never for music"
+    )
 
 
 class LibraryFact(BaseModel):
@@ -653,12 +940,9 @@ async def discover_options(request: Request, p: CurrentPrincipal) -> DiscoverOpt
     rows = await profiles.list_profiles()
     defaults = {k: await default_profile_id(profiles, cfg.rules, k)
                 for k in ("movie", "series", "music")}  # fmt: skip
-    app = ""
-    for row in await request.app.state.integrations.all():
-        if row.enabled:
-            app = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(row.kind, "")
-            break
+    app = (await request.app.state.integrations.media_server())[1]
     return DiscoverOptions(
+        until_watched=_svc(request).can_watch(user, "movie"),
         kinds=user.kinds or ["movie", "series", "music"],
         keep_forever=user.keep_forever or user.role == "admin",
         keep_days=list(DAY_CHOICES),

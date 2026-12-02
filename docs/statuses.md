@@ -56,6 +56,20 @@ These describe copies you already have elsewhere; they aren't statuses.
 | **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search**. New episodes of a show still come as they air. |
 | **Already in Fetchbox** | Importing a library, watchlists | The title is already added to Fetchbox. Says nothing about its files. |
 
+## Requests (friends and family)
+
+A request has its own short life, then its title uses the words above
+([how requests work](requests.md)):
+
+| Status | What it means |
+|---|---|
+| **Waiting for you** / **Waiting for approval** | Asked for; an admin hasn't decided yet. |
+| **Approved** | Added: its title then says where it is (Not out yet, Searching, Downloading, In library). |
+| **Declined** | Not added; the requester sees the reason, if one was given. |
+| **Cancelled** | The requester took it back while it was waiting. |
+| **Leaving soon** | Its time is up within 3 days (they can ask to keep it). |
+| **Removed** | Its time was up (or it was removed early): files to the recycle folder. |
+
 ## Downloads (the Queue)
 
 The Queue is about downloads, not titles: **Queued**, **Downloading**, **Paused**,

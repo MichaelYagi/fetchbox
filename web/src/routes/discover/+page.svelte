@@ -5,6 +5,7 @@
 	import { ApiError, get, post, type S } from '#lib/api.ts';
 	import Cover from '#lib/Cover.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
+	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import Trending from '#lib/Trending.svelte';
 	import { session } from '#lib/session.svelte.ts';
 
@@ -128,6 +129,16 @@
 	// ---- requesting -------------------------------------------------------------------------
 	type Pending = { kind: Kind; tmdb_id?: number; mbid?: string; name: string; year?: number | null; poster?: string | null; overview?: string; link?: string };
 	let pending = $state<Pending | null>(null);
+	// when to expect it (movies, shows): read when the dialog opens; it never waits for it
+	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
+	$effect(() => {
+		const p = pending;
+		detail = null;
+		if (!p || p.kind === 'music' || !p.tmdb_id) return;
+		get<S['MovieDetail'] | S['SeriesDetail']>(p.kind === 'movie' ? `/discovery/movies/${p.tmdb_id}` : `/discovery/series/${p.tmdb_id}`)
+			.then((d) => pending === p && (detail = d))
+			.catch(() => {});
+	});
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let profile = $state('');
 	let mode = $state('all');
@@ -141,22 +152,30 @@
 	const profilesFor = (k: Kind) => (opts?.profiles ?? []).filter((p) => (k === 'music' ? p.media === 'music' : p.media !== 'music'));
 	const keepValue = $derived(keep === 'days' ? `days:${days}` : keep);
 
+	// "until I've watched it": when the admin linked them to their media-server user (never
+	// for music)
+	const watchable = (k: Kind) => !!opts?.until_watched && k !== 'music';
+	const paused = $derived(!!opts && !opts.server_app);
 	function ask(p: Pending) {
+		if (paused) {
+			toast = 'Requests are paused for now';
+			return;
+		}
 		const st = cardState(p.kind, p.kind === 'music' ? p.mbid : p.tmdb_id);
 		if (here(st)) {
-			toast = `${p.name} is already ${st!.tone === 'inplex' ? `in ${server.app}` : 'in the library'}: enjoy!`;
+			toast = `${p.name} is already ${st!.tone === 'inplex' ? `in ${server.app}` : 'here'}`;
 			return;
 		}
 		const r = asked(p.kind, p.kind === 'music' ? p.mbid : p.tmdb_id);
 		if (r) {
-			toast = `You've already requested ${p.name}: see My requests`;
+			toast = `You've already requested ${p.name}`;
 			return;
 		}
 		profile = opts?.default_profiles[p.kind] ?? profilesFor(p.kind)[0]?.id ?? '';
 		mode = opts?.series_mode && MODES.some((m) => m[0] === opts!.series_mode) ? opts.series_mode : 'all';
 		avail = opts?.minimum_availability ?? 'released';
 		artistMode = 'all';
-		keep = 'watched';
+		keep = watchable(p.kind) ? 'watched' : 'days';
 		days = opts?.keep_days[0] ?? 30;
 		note = '';
 		dialogError = '';
@@ -195,8 +214,8 @@
 			close();
 			toast =
 				r.state === 'approved'
-					? `${p.name} is on its way: you'll hear when it's ready`
-					: `Requested ${p.name}: you'll hear when it's approved`;
+					? `${p.name} is on its way`
+					: `Requested ${p.name}`;
 			loadMine();
 		} catch (err) {
 			dialogError = err instanceof ApiError ? err.message : String(err);
@@ -209,16 +228,40 @@
 		const t = setTimeout(() => (toast = ''), 6000);
 		return () => clearTimeout(t);
 	});
+	// the first visit: what to do here, once
+	const WELCOME_KEY = 'fetchbox-discover-welcome';
+	let welcome = $state(firstVisit());
+	function firstVisit(): boolean {
+		try {
+			return !localStorage.getItem(WELCOME_KEY);
+		} catch {
+			return false;
+		}
+	}
+	function dismissWelcome() {
+		welcome = false;
+		try {
+			localStorage.setItem(WELCOME_KEY, '1');
+		} catch {
+			/* shown again next time */
+		}
+	}
 	const noun = $derived(KINDS.find((k) => k[0] === kind)?.[2] ?? 'titles');
 	const tmdbLink = (k: string, id: number) => `https://www.themoviedb.org/${k === 'movie' ? 'movie' : 'tv'}/${id}`;
 </script>
 
 <main>
 	<h1>Discover</h1>
-	<p class="muted intro">
-		Hi {session.me?.name}. Find something to watch or listen to and request it{opts?.auto_approve ? '' : ': the admin approves it'}; you'll hear here when it's ready{opts?.server_app ? ` in ${opts.server_app}` : ''}.
-	</p>
 
+	{#if paused}
+		<p class="notice warn">Requests are paused for now.</p>
+	{/if}
+	{#if welcome}
+		<div class="notice info welcome">
+			<p>Find something and press <strong>Request</strong>. The bell tells you when it's ready.</p>
+			<button class="small" onclick={dismissWelcome}>Got it</button>
+		</div>
+	{/if}
 	<div class="kinds" role="tablist" aria-label="What to look for">
 		{#each KINDS.filter((k) => !opts || opts.kinds.includes(k[0])) as [k, label] (k)}
 			<button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => ((kind = k), (results = artists = null))}>{label}</button>
@@ -304,6 +347,7 @@
 					{#if pending.link}<a class="small" href={pending.link} target="_blank" rel="noreferrer">{pending.kind === 'music' ? 'MusicBrainz' : 'TMDB'}</a>{/if}
 				</div>
 			</div>
+			{#if detail}<ReleaseDates {detail} />{/if}
 			{#if profilesFor(pending.kind).length > 1}
 				<label>Quality
 					<select bind:value={profile}>
@@ -330,20 +374,12 @@
 					if (v.startsWith('days:')) ((keep = 'days'), (days = Number(v.slice(5))));
 					else keep = v as 'watched' | 'forever';
 				}}>
-					<option value="watched">Until I've watched it</option>
+					{#if watchable(pending.kind)}<option value="watched">Until I've watched it</option>{/if}
 					{#each opts?.keep_days ?? [30, 90] as d (d)}<option value="days:{d}">For {d} days</option>{/each}
 					{#if opts?.keep_forever}<option value="forever">Keep it for good</option>{/if}
 				</select>
 			</label>
-			<p class="small muted hint">
-				{keep === 'watched'
-					? 'Removed a week after you finish it (or after 90 days if you never do). You can ask to keep it longer.'
-					: keep === 'days'
-						? `Removed ${days} days after it's ready. You can ask to keep it longer.`
-						: 'Kept for good.'}
-			</p>
-			<label>Note for the admin <span class="muted">(optional)</span>
-				<input bind:value={note} maxlength="1000" placeholder="For movie night on Friday" />
+			<label>Note <input bind:value={note} maxlength="1000" placeholder="Optional" />
 			</label>
 			{#if dialogError}<p class="notice error">{dialogError}</p>{/if}
 			<div class="row end">
@@ -355,8 +391,16 @@
 </dialog>
 
 <style>
-	.intro {
-		margin-top: -0.25rem;
+	.welcome {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		margin-bottom: 0.75rem;
+	}
+	.welcome p {
+		margin: 0;
 	}
 	.kinds {
 		display: inline-flex;
@@ -408,9 +452,6 @@
 		margin: 0;
 		max-height: 7.5em;
 		overflow-y: auto;
-	}
-	.hint {
-		margin: -0.4rem 0 0;
 	}
 	.end {
 		justify-content: flex-end;

@@ -2540,9 +2540,14 @@
       "type": "string"
      },
      "server_app": {
-      "description": "Plex, Jellyfin, Emby: where you watch (or empty)",
+      "description": "Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)",
       "title": "Server App",
       "type": "string"
+     },
+     "until_watched": {
+      "description": "\"Keep until you've watched it\" works for you (you're linked to your media-server user); never for music",
+      "title": "Until Watched",
+      "type": "boolean"
      }
     },
     "required": [
@@ -2554,7 +2559,8 @@
      "series_mode",
      "minimum_availability",
      "server_app",
-     "auto_approve"
+     "auto_approve",
+     "until_watched"
     ],
     "title": "DiscoverOptions",
     "type": "object"
@@ -2903,6 +2909,35 @@
      "length_ms"
     ],
     "title": "EditionOut",
+    "type": "object"
+   },
+   "EmailIn": {
+    "properties": {
+     "message": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+     },
+     "subject": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Subject",
+      "type": "string"
+     },
+     "to": {
+      "maxLength": 320,
+      "minLength": 3,
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to",
+     "subject",
+     "message"
+    ],
+    "title": "EmailIn",
     "type": "object"
    },
    "EpisodeDetail": {
@@ -4851,15 +4886,66 @@
     "title": "InviteInfo",
     "type": "object"
    },
+   "InviteOptions": {
+    "properties": {
+     "email": {
+      "description": "Email is set up (Notifications): invites can be emailed",
+      "title": "Email",
+      "type": "boolean"
+     },
+     "from_name": {
+      "description": "Who invites come from (the admin's name)",
+      "title": "From Name",
+      "type": "string"
+     },
+     "public_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Settings > Network's public address",
+      "title": "Public Url"
+     },
+     "server": {
+      "description": "The media server's app (Plex), or empty: none on",
+      "title": "Server",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "public_url",
+     "server",
+     "from_name"
+    ],
+    "title": "InviteOptions",
+    "type": "object"
+   },
    "InviteOut": {
     "properties": {
      "invite": {
       "title": "Invite",
       "type": "string"
+     },
+     "invite_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invite Url"
      }
     },
     "required": [
-     "invite"
+     "invite",
+     "invite_url"
     ],
     "title": "InviteOut",
     "type": "object"
@@ -6223,6 +6309,73 @@
      "password"
     ],
     "title": "MediaSignIn",
+    "type": "object"
+   },
+   "MediaUser": {
+    "properties": {
+     "id": {
+      "description": "Their id on that server (Plex: their plex.tv uuid)",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "description": "plex, jellyfin, emby",
+      "title": "Kind",
+      "type": "string"
+     },
+     "managed": {
+      "default": false,
+      "description": "A managed Plex Home user (no sign-in)",
+      "title": "Managed",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pin": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Linking: their Home PIN, when protected",
+      "title": "Pin"
+     },
+     "protected": {
+      "default": false,
+      "description": "Has a Plex Home PIN",
+      "title": "Protected",
+      "type": "boolean"
+     },
+     "where": {
+      "anyOf": [
+       {
+        "enum": [
+         "home",
+         "friend",
+         "server"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Plex: in your Plex Home, a friend, or only on the server",
+      "title": "Where"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "name"
+    ],
+    "title": "MediaUser",
     "type": "object"
    },
    "MigrateApplyIn": {
@@ -11303,11 +11456,17 @@
      "requesters": {
       "title": "Requesters",
       "type": "integer"
+     },
+     "server": {
+      "description": "The media server's app (Plex), or empty: requests paused",
+      "title": "Server",
+      "type": "string"
      }
     },
     "required": [
      "requesters",
-     "pending"
+     "pending",
+     "server"
     ],
     "title": "Summary",
     "type": "object"
@@ -13105,6 +13264,18 @@
       "title": "Created At",
       "type": "string"
      },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For emailing their invite",
+      "title": "Email"
+     },
      "enabled": {
       "title": "Enabled",
       "type": "boolean"
@@ -13122,6 +13293,18 @@
       "description": "Hasn't used their invite link yet",
       "title": "Invite Pending",
       "type": "boolean"
+     },
+     "invite_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The whole link, at the public address (null: none set; use this page's)",
+      "title": "Invite Url"
      },
      "keep_forever": {
       "title": "Keep Forever",
@@ -13142,16 +13325,16 @@
       "description": "What they may request; null: every kind",
       "title": "Kinds"
      },
-     "media_user_name": {
+     "media_user": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/MediaUser"
        },
        {
         "type": "null"
        }
       ],
-      "title": "Media User Name"
+      "description": "Who they are on the media server (what they've watched)"
      },
      "name": {
       "description": "What Fetchbox calls them (their display name)",
@@ -13189,6 +13372,17 @@
       "description": "Their requests waiting for an admin",
       "title": "Waiting",
       "type": "integer"
+     },
+     "watchlist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WatchlistState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their Plex watchlist, followed as their requests"
      }
     },
     "required": [
@@ -13201,16 +13395,44 @@
      "keep_forever",
      "kinds",
      "signs_in_with",
-     "media_user_name",
      "invite_pending",
      "created_at",
-     "invite"
+     "invite",
+     "invite_url"
     ],
     "title": "UserCreated",
     "type": "object"
    },
    "UserIn": {
     "properties": {
+     "email": {
+      "anyOf": [
+       {
+        "maxLength": 320,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "invite": {
+      "default": true,
+      "description": "Make an invite link (a password); false: added from Plex, they sign in with Plex",
+      "title": "Invite",
+      "type": "boolean"
+     },
+     "media_user": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MediaUser"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "name": {
       "maxLength": 100,
       "minLength": 1,
@@ -13244,6 +13466,18 @@
       "title": "Created At",
       "type": "string"
      },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For emailing their invite",
+      "title": "Email"
+     },
      "enabled": {
       "title": "Enabled",
       "type": "boolean"
@@ -13276,16 +13510,16 @@
       "description": "What they may request; null: every kind",
       "title": "Kinds"
      },
-     "media_user_name": {
+     "media_user": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/MediaUser"
        },
        {
         "type": "null"
        }
       ],
-      "title": "Media User Name"
+      "description": "Who they are on the media server (what they've watched)"
      },
      "name": {
       "description": "What Fetchbox calls them (their display name)",
@@ -13323,6 +13557,17 @@
       "description": "Their requests waiting for an admin",
       "title": "Waiting",
       "type": "integer"
+     },
+     "watchlist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WatchlistState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their Plex watchlist, followed as their requests"
      }
     },
     "required": [
@@ -13335,7 +13580,6 @@
      "keep_forever",
      "kinds",
      "signs_in_with",
-     "media_user_name",
      "invite_pending",
      "created_at"
     ],
@@ -13354,6 +13598,18 @@
        }
       ],
       "title": "Auto Approve"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "maxLength": 320,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
      },
      "enabled": {
       "anyOf": [
@@ -13401,6 +13657,17 @@
        }
       ],
       "title": "Kinds"
+     },
+     "media_user": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MediaUser"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Link them (null: unlink)"
      },
      "name": {
       "anyOf": [
@@ -13883,6 +14150,123 @@
      "etag"
     ],
     "title": "WantedRow",
+    "type": "object"
+   },
+   "WatchlistState": {
+    "properties": {
+     "already_there": {
+      "default": 0,
+      "description": "Titles not requested: the media server or library has them",
+      "title": "Already There",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "last_read": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Read"
+     },
+     "requested": {
+      "default": 0,
+      "description": "Titles that became their requests",
+      "title": "Requested",
+      "type": "integer"
+     },
+     "titles": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titles"
+     },
+     "via": {
+      "description": "own (they signed in), friend, home",
+      "title": "Via",
+      "type": "string"
+     }
+    },
+    "required": [
+     "via",
+     "last_read",
+     "titles",
+     "error"
+    ],
+    "title": "WatchlistState",
+    "type": "object"
+   },
+   "WatchlistTitle": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "seen_at": {
+      "format": "date-time",
+      "title": "Seen At",
+      "type": "string"
+     },
+     "state": {
+      "description": "requested, in_library (already there), skipped",
+      "title": "State",
+      "type": "string"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "name",
+     "year",
+     "kind",
+     "state",
+     "reason",
+     "seen_at"
+    ],
+    "title": "WatchlistTitle",
     "type": "object"
    },
    "fetchbox__modules__downloads__router__ReorderIn": {
@@ -29723,7 +30107,7 @@
     ]
    },
    "post": {
-    "description": "Someone new: they open their invite link (7 days) to set a password or sign in with\ntheir media server.",
+    "description": "Someone new: they open their invite link (7 days) to choose their password.\nRequesters need a media server (to watch what they ask for).",
     "operationId": "add_user_api_v1_users_post",
     "requestBody": {
      "content": {
@@ -29745,6 +30129,17 @@
        }
       },
       "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
      },
      "422": {
       "content": {
@@ -29769,6 +30164,75 @@
      }
     ],
     "summary": "Add User",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/invite-options": {
+   "get": {
+    "operationId": "invite_options_api_v1_users_invite_options_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteOptions"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Invite Options",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/media-users": {
+   "get": {
+    "description": "The people on your media server (through its API): who a requester is there, for\n\"keep until watched\" and their watchlist. Plex: your Plex Home users and friends\n(plex.tv), and the server's other accounts.",
+    "operationId": "media_users_api_v1_users_media_users_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MediaUser"
+         },
+         "title": "Response Media Users Api V1 Users Media Users Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Media Users",
     "tags": [
      "requests"
     ]
@@ -29991,6 +30455,96 @@
     ]
    }
   },
+  "/api/v1/users/{user_id}/invite/email": {
+   "post": {
+    "description": "Send their invite message (with its link) by email, through the mail server set up\nfor email notifications. Their address is kept for next time.",
+    "operationId": "email_invite_api_v1_users__user_id__invite_email_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmailIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Bad Gateway"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Email Invite",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
   "/api/v1/users/{user_id}/sign-out": {
    "post": {
     "operationId": "sign_out_user_api_v1_users__user_id__sign_out_post",
@@ -30032,6 +30586,140 @@
      }
     ],
     "summary": "Sign Out User",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}/watchlist": {
+   "get": {
+    "description": "The titles read from their watchlist, newest first, and what became of each.",
+    "operationId": "their_watchlist_api_v1_users__user_id__watchlist_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/WatchlistTitle"
+         },
+         "title": "Response Their Watchlist Api V1 Users  User Id  Watchlist Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Their Watchlist",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}/watchlist/check": {
+   "post": {
+    "description": "Read their watchlist now (what's new becomes their requests).",
+    "operationId": "check_watchlist_api_v1_users__user_id__watchlist_check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Check Watchlist",
     "tags": [
      "requests"
     ]

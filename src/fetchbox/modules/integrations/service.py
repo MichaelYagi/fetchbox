@@ -396,6 +396,51 @@ class IntegrationsService:
                 return row.kind, got[0], got[1]
         return None
 
+    async def media_server(self) -> tuple[str, str]:
+        """(kind, app name) of the first media server that's on ("plex", "Plex"), or
+        ("", ""): requests need one."""
+        for row in await self.all():
+            if row.enabled:
+                return row.kind, {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(
+                    row.kind, row.name
+                )
+        return "", ""
+
+    async def server_users(self) -> list[dict[str, str | None]]:
+        """The people on the media servers that are on: who a requester can be."""
+        out: list[dict[str, str | None]] = []
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                for u in await p.users():
+                    out.append({"kind": row.kind, "id": u.id, "name": u.name,
+                                "email": u.email, "server": row.name})  # fmt: skip
+            except Exception as exc:
+                log.info("media_servers.users_failed", server=row.name, error=str(exc))
+            finally:
+                await p.aclose()
+        return out
+
+    async def plex_owner(self) -> tuple[str, set[str]] | None:
+        """(the token the first Plex server was added with, every enabled Plex server's
+        machine id): what reads your friends and Home users from plex.tv, and what an
+        account must be able to see to sign in. None: no Plex server."""
+        token, ids = None, set()
+        for row in await self.all():
+            if not row.enabled or row.kind != "plex":
+                continue
+            if token is None:
+                token = (await self.plex_token(row.id))[1]
+            p = self._provider(row)
+            try:
+                if mid := await p.machine_id():
+                    ids.add(mid)
+            finally:
+                await p.aclose()
+        return (token, ids) if token else None
+
     async def sign_in_kinds(self) -> list[str]:
         """Which media servers people can sign in with (Plex: on plex.tv)."""
         return sorted({r.kind for r in await self.all() if r.enabled})

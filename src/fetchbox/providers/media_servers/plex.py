@@ -19,6 +19,7 @@ from fetchbox.providers.media_servers import (
     MediaLink,
     MediaServerError,
     MediaServerProvider,
+    ServerUser,
     check_url,
     covering,
     parent_of,
@@ -238,6 +239,27 @@ class PlexProvider(MediaServerProvider):
     def _its(self, rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
         return [r for r in rows if str(r.get("ratingKey")) == key
                 or str(r.get("grandparentRatingKey")) == key]  # fmt: skip
+
+    async def machine_id(self) -> str | None:
+        """The server's own id (plex.tv lists the servers an account sees by it)."""
+        try:
+            return str((await self._get("/")).json()["MediaContainer"]["machineIdentifier"])
+        except (MediaServerError, ValueError, KeyError, TypeError):
+            return None
+
+    async def users(self) -> list[ServerUser]:
+        """The server's accounts: you, Plex Home, friends who've used it (friends shared
+        with who haven't yet come from plex.tv: see the watchlist module)."""
+        found: dict[str, ServerUser] = {}
+        try:
+            r = await self._get("/accounts")
+            for a in r.json()["MediaContainer"].get("Account") or []:
+                name = str(a.get("name") or "").strip()
+                if name and a.get("id") is not None:
+                    found[name.casefold()] = ServerUser(id=str(a["id"]), name=name)
+        except (MediaServerError, ValueError, KeyError, TypeError) as exc:
+            log.info("plex.users", outcome="no accounts", error=str(exc))
+        return sorted(found.values(), key=lambda u: u.name.casefold())
 
     async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
         key = self._key(link)

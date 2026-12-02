@@ -17,6 +17,7 @@ from fetchbox.providers.media_servers import (
     MediaLink,
     MediaServerError,
     MediaServerProvider,
+    ServerUser,
     check_url,
     covering,
     parent_of,
@@ -233,6 +234,17 @@ class JellyfinProvider(MediaServerProvider):
         when = [d for u in users if u.get("Id") and (d := self._date(
             (await self._user_data(str(u["Id"]), item)).get("LastPlayedDate")))]  # fmt: skip
         return max(when) if when else None
+
+    async def users(self) -> list[ServerUser]:
+        try:
+            rows = (await self._call("GET", "/Users")).json() or []
+        except (MediaServerError, ValueError, AttributeError, TypeError):
+            return []
+        return sorted(
+            (ServerUser(id=str(u["Id"]), name=str(u.get("Name") or u["Id"]))
+             for u in rows if u.get("Id")),
+            key=lambda u: u.name.casefold(),
+        )  # fmt: skip
 
     async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
         device = ('MediaBrowser Client="Fetchbox", Device="Fetchbox", '

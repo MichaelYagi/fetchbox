@@ -50,7 +50,7 @@
 	{#if open}
 		<div class="panel card" role="dialog" aria-label="Notifications">
 			{#if data.items.length === 0}
-				<p class="muted small empty">Nothing yet. You'll hear here when a request is approved, ready to watch, or leaving soon.</p>
+				<p class="muted small empty">Nothing yet.</p>
 			{:else}
 				<ul>
 					{#each data.items as n (n.id)}

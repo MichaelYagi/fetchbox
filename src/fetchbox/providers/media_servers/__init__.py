@@ -109,6 +109,14 @@ class MediaLink(BaseModel):
     files: dict[str, tuple[int, int, int | None]] = {}
 
 
+class ServerUser(BaseModel):
+    """Someone on a media server: their id there, their name, and email when it says."""
+
+    id: str
+    name: str
+    email: str | None = None
+
+
 class MediaServerProvider(Provider):
     category: ClassVar[ProviderCategory] = "media_server"
 
@@ -151,6 +159,15 @@ class MediaServerProvider(Provider):
     async def last_watched(self, link: MediaLink) -> datetime | None:
         """When anyone last watched any of it, or None (never raises)."""
         return None
+
+    async def machine_id(self) -> str | None:
+        """Plex: the server's own id. Others: None."""
+        return None
+
+    async def users(self) -> list[ServerUser]:
+        """The people who use this server (its owner too): who a requester can be linked
+        to. Empty: it can't say (never raises)."""
+        return []
 
     async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
         """A person's own account on the server: (their id, their name), or None when it

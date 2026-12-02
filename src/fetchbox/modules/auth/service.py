@@ -31,7 +31,7 @@ from fetchbox.core.errors import FieldError, NotFoundError, ProblemError
 from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.ids import new_id
 from fetchbox.modules.auth import scopes as sc
-from fetchbox.modules.auth.models import ApiKey, AppUser, AuthSession
+from fetchbox.modules.auth.models import ApiKey, AppUser, AuthSession, UserLogin
 
 log = structlog.get_logger(__name__)
 
@@ -381,17 +381,23 @@ class AuthService:
         return name
 
     async def create_user(
-        self, name: str, *, role: str = "requester", actor: Actor
-    ) -> tuple[AppUser, str]:
-        """Someone new, and their invite link's token (shown once: they open it to set a
-        password or to sign in with their media server)."""
+        self, name: str, *, role: str = "requester", actor: Actor,
+        email: str | None = None, link: tuple[str, str, str] | None = None,
+        invite: bool = True,
+    ) -> tuple[AppUser, str]:  # fmt: skip
+        """Someone new, and their invite link's token (shown once: they open it to choose
+        their password). ``link``: who they are on the media server (kind, id, name)."""
         token = secrets.token_urlsafe(24)
         async with self.db.sessionmaker() as s:
             user = AppUser(
                 id=new_id(), username=await self._free_username(s, name), created_at=utcnow(),
                 role=role, display_name=name.strip()[:100] or None, enabled=True,
-                invite_hash=_sha256(token), invite_expires_at=utcnow() + INVITE_TTL,
+                invite_hash=_sha256(token) if invite else None,
+                invite_expires_at=utcnow() + INVITE_TTL if invite else None,
+                email=(email or "").strip()[:320] or None,
             )  # fmt: skip
+            if link is not None:
+                user.media_kind, user.media_user_id, user.media_user_name = link
             s.add(user)
             await s.commit()
             await s.refresh(user)
@@ -431,9 +437,9 @@ class AuthService:
         username: str | None = None,
         media: tuple[str, str, str] | None = None,
     ) -> AppUser:
-        """Use an invite: set their password (and maybe a username), or link them to their
-        media server account (kind, id, name) so they sign in with it. The link stops
-        working."""
+        """Use an invite: set their password (and maybe a username), or add their media
+        server account (kind, id, name) as how they sign in (also who they are there, when
+        an admin hasn't said). The link stops working."""
         if password is not None:
             validate_password(password)
             pw_hash = await hash_secret(password)
@@ -456,45 +462,64 @@ class AuthService:
             if password is not None:
                 user.password_hash = pw_hash
             if media is not None:
-                await self._unlink_media(s, media[0], media[1], keep=user.id)
-                user.media_kind, user.media_user_id, user.media_user_name = media
+                await self._add_login(s, user, media)
             user.invite_hash = user.invite_expires_at = None
             await s.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
             await s.commit()
             await s.refresh(user)
         return user
 
-    async def _unlink_media(self, s: Any, kind: str, media_id: str, *, keep: str) -> None:
-        """One media-server account signs in one Fetchbox user: whoever had it doesn't."""
-        await s.execute(
-            update(AppUser)
-            .where(AppUser.media_kind == kind, AppUser.media_user_id == media_id,
-                   AppUser.id != keep)
-            .values(media_kind=None, media_user_id=None, media_user_name=None)
-        )  # fmt: skip
-
-    async def link_media(self, user_id: str, kind: str, media_id: str, name: str) -> AppUser:
-        """A signed-in user links their media-server account (later sign-ins use it)."""
-        async with self.db.sessionmaker() as s:
-            user = await s.get(AppUser, user_id)
-            if user is None:
-                raise NotFoundError("user", user_id)
-            await self._unlink_media(s, kind, media_id, keep=user.id)
-            user.media_kind, user.media_user_id, user.media_user_name = kind, media_id, name
-            await s.commit()
-            await s.refresh(user)
-        return user
+    async def _add_login(self, s: Any, user: AppUser, media: tuple[str, str, str]) -> None:
+        """Their media-server account signs them in from now on (one account signs in one
+        user: whoever had it doesn't). Also who they are there, unless an admin said."""
+        kind, media_id, name = media
+        await s.execute(delete(UserLogin).where(UserLogin.kind == kind,
+                                                UserLogin.external_id == media_id))  # fmt: skip
+        s.add(UserLogin(id=new_id(), user_id=user.id, kind=kind, external_id=media_id,
+                        name=name, created_at=utcnow()))  # fmt: skip
+        if not user.media_user_id:
+            user.media_kind, user.media_user_id, user.media_user_name = media
 
     async def by_media(self, kind: str, media_id: str) -> AppUser | None:
         """Who signs in with this media-server account (when they may)."""
         async with self.db.sessionmaker() as s:
             user = (
                 await s.execute(
+                    select(AppUser)
+                    .join(UserLogin, UserLogin.user_id == AppUser.id)
+                    .where(UserLogin.kind == kind, UserLogin.external_id == media_id)
+                )
+            ).scalar()
+        return user if user is not None and user.enabled else None
+
+    async def by_link(self, kind: str, media_id: str) -> AppUser | None:
+        """Who an admin linked to this media-server user (signing in with it the first
+        time, without their invite: the admin already said who they are)."""
+        async with self.db.sessionmaker() as s:
+            user = (
+                await s.execute(
                     select(AppUser).where(AppUser.media_kind == kind,
-                                          AppUser.media_user_id == media_id)
+                                          AppUser.media_user_id == media_id,
+                                          AppUser.role == "requester")
                 )
             ).scalar()  # fmt: skip
         return user if user is not None and user.enabled else None
+
+    async def add_login(self, user_id: str, media: tuple[str, str, str]) -> AppUser:
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            await self._add_login(s, user, media)
+            await s.commit()
+            await s.refresh(user)
+        return user
+
+    async def logins(self, user_id: str) -> list[str]:
+        """The other ways they sign in (plex, jellyfin, emby)."""
+        async with self.db.sessionmaker() as s:
+            q = select(UserLogin.kind).where(UserLogin.user_id == user_id)
+            return sorted(set((await s.execute(q)).scalars()))
 
     async def update_user(self, user_id: str, changes: dict[str, Any], *, by: str) -> AppUser:
         """An admin changes someone: switched on or off, their role, how their requests
@@ -514,7 +539,8 @@ class AuthService:
                     raise ProblemError(409, "Conflict", "Fetchbox needs an admin: this is "
                                        "the last one", slug="last-admin")  # fmt: skip
             for k in ("enabled", "role", "auto_approve", "keep_forever", "kinds",
-                      "display_name"):  # fmt: skip
+                      "display_name", "email", "media_kind", "media_user_id",
+                      "media_user_name"):  # fmt: skip
                 if k in changes:
                     setattr(user, k, changes[k])
             if changes.get("enabled") is False or "role" in changes:

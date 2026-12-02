@@ -40,10 +40,14 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("media_kind", sa.String(length=16), nullable=True))
         batch_op.add_column(sa.Column("media_user_id", sa.String(length=64), nullable=True))
         batch_op.add_column(sa.Column("media_user_name", sa.String(length=200), nullable=True))
+        batch_op.add_column(sa.Column("email", sa.String(length=320), nullable=True))
         batch_op.create_unique_constraint("uq_app_user_invite_hash", ["invite_hash"])
 
     with op.batch_alter_table("plex_account", schema=None) as batch_op:
         batch_op.add_column(sa.Column("user_id", sa.String(length=26), nullable=True))
+        batch_op.add_column(
+            sa.Column("via", sa.String(length=10), server_default="own", nullable=False)
+        )
         batch_op.create_foreign_key(
             "fk_plex_account_user_id_app_user", "app_user", ["user_id"], ["id"],
             ondelete="SET NULL",
@@ -91,6 +95,26 @@ def upgrade() -> None:
     op.create_index("ix_media_request_state", "media_request", ["state"])
 
     op.create_table(
+        "user_login",
+        sa.Column("user_id", sa.String(length=26), nullable=False),
+        sa.Column("kind", sa.String(length=16), nullable=False),
+        sa.Column("external_id", sa.String(length=64), nullable=False),
+        sa.Column("name", sa.String(length=200), nullable=True),
+        sa.Column("secret", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("id", sa.String(length=26), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["app_user.id"],
+            name="fk_user_login_user_id_app_user",
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("kind", "external_id", name="uq_user_login_kind"),
+    )
+    op.create_index("ix_user_login_user_id", "user_login", ["user_id"])
+
+    op.create_table(
         "user_notice",
         sa.Column("user_id", sa.String(length=26), nullable=False),
         sa.Column("kind", sa.String(length=24), nullable=False),
@@ -115,16 +139,19 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_user_notice_user_id", table_name="user_notice")
     op.drop_table("user_notice")
+    op.drop_index("ix_user_login_user_id", table_name="user_login")
+    op.drop_table("user_login")
     op.drop_index("ix_media_request_state", table_name="media_request")
     op.drop_index("ix_media_request_title_id", table_name="media_request")
     op.drop_index("ix_media_request_user_id", table_name="media_request")
     op.drop_table("media_request")
     with op.batch_alter_table("plex_account", schema=None) as batch_op:
         batch_op.drop_constraint("fk_plex_account_user_id_app_user", type_="foreignkey")
+        batch_op.drop_column("via")
         batch_op.drop_column("user_id")
     with op.batch_alter_table("app_user", schema=None) as batch_op:
         batch_op.drop_constraint("uq_app_user_invite_hash", type_="unique")
-        for col in ("media_user_name", "media_user_id", "media_kind", "invite_expires_at",
+        for col in ("email", "media_user_name", "media_user_id", "media_kind", "invite_expires_at",
                     "invite_hash", "kinds", "keep_forever", "auto_approve", "enabled",
                     "display_name", "role"):  # fmt: skip
             batch_op.drop_column(col)
