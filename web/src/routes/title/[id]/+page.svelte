@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ask } from '#lib/dialogs.svelte.ts';
+	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -15,6 +15,42 @@
 
 	const id = $derived(page.params.id ?? '');
 	let title = $state<Title | null>(null);
+	// What friends and family asked for of it: whose, how long it's kept; the admin's say
+	let asks = $state<S['RequestOut'][]>([]);
+	async function loadAsks() {
+		const i = id;
+		const got = await get<S['RequestOut'][]>('/requests', { title_id: i, state: 'approved' }).catch(() => [] as S['RequestOut'][]);
+		if (i === id) asks = got;
+	}
+	$effect(() => {
+		void id;
+		loadAsks();
+	});
+	async function keepAsk(r: S['RequestOut'], action: 'forever' | 'extend' | 'shorten' | 'remove') {
+		let days: number | null = null;
+		if (action === 'extend' || action === 'shorten') {
+			const got = await askText(action === 'extend' ? 'Keep it how many more days?' : 'Remove it how many days sooner?', { ok: action === 'extend' ? 'Extend' : 'Shorten' });
+			days = Number(got);
+			if (got === null || !(days > 0)) return;
+		}
+		if (action === 'remove' && !(await ask(`Remove ${r.name} now? Its files go to the recycle folder and it leaves the library.`, 'Remove', true))) return;
+		try {
+			await post(`/requests/${r.id}/keep`, { action, days });
+			if (action === 'remove') await goto('/');
+			else await loadAsks();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		}
+	}
+	function keptText(r: S['RequestOut']): string {
+		if (r.keep === 'forever') return 'kept for good';
+		if (r.expires_at) {
+			const d = Math.round((Date.parse(r.expires_at) - Date.now()) / 86_400_000);
+			return d <= 0 ? 'leaving today' : `${d} day${d === 1 ? '' : 's'} left (until ${r.expires_at.slice(0, 10)})`;
+		}
+		if (!r.available_at) return r.keep === 'days' ? `kept ${r.keep_days} days once it's here` : "kept until they've watched it, once it's here";
+		return "kept until they've watched it";
+	}
 	// The header's text, measured: the poster beside it is as tall (see .poster)
 	let infoHeight = $state(0);
 	let files = $state<S['FileOut'][]>([]);
@@ -974,6 +1010,31 @@
 				{/if}
 			</div>
 		</div>
+
+		{#if asks.length}
+			<!-- friends and family asked for it: it's kept as long as they asked (the longest wins) -->
+			<h2>Requested</h2>
+			<ul class="asks">
+				{#each asks as r (r.id)}
+					<li class="card">
+						<div>
+							<strong>{r.user}</strong>
+							<span class="muted small">asked {ago(r.created_at)}{r.source === 'watchlist' ? ' (Plex watchlist)' : ''} · {keptText(r)}</span>
+							{#if r.keep_asked}<span class="small warn-text">· asks to keep it</span>{/if}
+							{#if r.note}<div class="small muted">“{r.note}”</div>{/if}
+						</div>
+						<div class="row">
+							{#if r.keep !== 'forever'}<button class="small" onclick={() => keepAsk(r, 'forever')}>Keep for good</button>{/if}
+							{#if r.expires_at}
+								<button class="small" onclick={() => keepAsk(r, 'extend')}>Extend…</button>
+								<button class="small" onclick={() => keepAsk(r, 'shorten')}>Shorten…</button>
+							{/if}
+							<button class="small danger" onclick={() => keepAsk(r, 'remove')}>Remove now</button>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 
 		{#if extra.cast.length}
 			<h2>Cast</h2>
@@ -2047,5 +2108,27 @@
 	.file {
 		gap: 0.4rem;
 		margin-bottom: 0.5rem;
+	}
+	.asks {
+		list-style: none;
+		margin: 0 0 1rem;
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.asks li {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		padding: 0.65rem 0.8rem;
+	}
+	.asks li > div:first-child {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.warn-text {
+		color: var(--warn);
 	}
 </style>

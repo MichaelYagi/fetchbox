@@ -254,6 +254,14 @@ each with the code responsible. Attach that file to a bug report.
 What *In library*, *Missing*, *Not out yet*, *Not monitored*, *In Plex*, *Held* and the
 rest mean, and the Monitored tick box: [Statuses](docs/statuses.md).
 
+## Friends and family
+
+Friends and family can ask for movies, shows and music: you approve, Fetchbox downloads,
+and they watch in your Plex, Jellyfin or Emby. People you share Plex with sign in with
+Plex (their Plex watchlist becomes requests); anyone else gets an invite link. What they
+ask for can be kept until they've watched it, for some days, or for good. See
+[docs/requests.md](docs/requests.md) for both sides.
+
 ## Plugins
 
 Plugins add to Fetchbox without changing it: subtitles, a new kind of thing to collect,

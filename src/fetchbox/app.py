@@ -49,6 +49,7 @@ from fetchbox.modules.media import music_router
 from fetchbox.modules.media import router as media_router
 from fetchbox.modules.media.music import MusicService
 from fetchbox.modules.media.service import MediaService
+from fetchbox.modules.media_requests import router as requests_router
 from fetchbox.modules.notifications import router as notifications_router
 from fetchbox.modules.notifications.service import NotificationsService
 from fetchbox.modules.profiles import router as profiles_router
@@ -113,6 +114,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     integrations_router.router,
     watchlist_router.router,
     trending_router.router,
+    requests_router.router,
     notifications_router.router,
     plugins_router.router,
     backups_router.router,
@@ -393,6 +395,31 @@ def create_app(
             db, bus, box, config, media, discovery, profiles, app.state.integrations
         )
         app.state.watchlist = watchlist
+
+        from fetchbox.modules.media_requests.service import EVERY as REQUESTS_EVERY
+        from fetchbox.modules.media_requests.service import TICK_JOB, RequestsService
+
+        requests = RequestsService(
+            db, bus, media=media, music=app.state.music, profiles=profiles, config=config,
+            library=app.state.library, integrations=app.state.integrations,
+            discovery=discovery,
+        )  # fmt: skip
+        app.state.requests = requests
+        watchlist.requests = requests
+
+        @state.jobs.handler(TICK_JOB, queue="net", max_attempts=1)
+        async def _tick_requests(ctx: Any) -> dict[str, Any]:
+            return await requests.tick()
+
+        state.scheduler.define(
+            ScheduleDef(
+                name=TICK_JOB,
+                job_type=TICK_JOB,
+                every=REQUESTS_EVERY,
+                description="Requests: tell people what's arrived; remove what they asked "
+                "for once its time is up (to the recycle folder)",
+            )
+        )
 
         @state.jobs.handler(SYNC_JOB, queue="net", max_attempts=1)
         async def _sync_watchlists(ctx: Any) -> dict[str, Any]:

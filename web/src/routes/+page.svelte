@@ -9,7 +9,7 @@
 	let coming = $state<S['CalendarEntry'][]>([]);
 	let error = $state('');
 	let filter = $state('');
-	let show = $state<'all' | 'missing' | 'acquired' | 'active' | 'upcoming' | 'unmonitored'>('all');
+	let show = $state<'all' | 'missing' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
 	// A tab per media kind in the library, with how many: Movies, TV, Music, and a plugin's
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
@@ -28,7 +28,7 @@
 	});
 
 	// Sort and poster size: remembered on this device
-	type Sort = 'added' | 'name' | 'year';
+	type Sort = 'added' | 'name' | 'year' | 'left';
 	type Size = 's' | 'm' | 'l';
 	const stored = (k: string, fallback: string) => {
 		try {
@@ -66,9 +66,48 @@
 		const end = new Date(Date.now() + 7 * 86_400_000);
 		coming = await get<S['CalendarEntry'][]>('/calendar', { start: day(start), end: day(end) }).catch(() => []);
 	}
+	// What friends and family asked for (approved): whose, and how long it's kept. A title is
+	// kept until the last of its requests ends (or for good).
+	type Asked = { who: string[]; until: number | null; forever: boolean; watched: boolean };
+	let asked = $state(new Map<string, Asked>());
+	async function loadAsked() {
+		const rows = await get<S['RequestOut'][]>('/requests', { state: 'approved' }).catch(() => [] as S['RequestOut'][]);
+		const out = new Map<string, Asked>();
+		for (const r of rows) {
+			if (!r.title_id || r.owned_before) continue;
+			const a = out.get(r.title_id) ?? { who: [], until: null, forever: false, watched: false };
+			if (!a.who.includes(r.user)) a.who.push(r.user);
+			if (r.keep === 'forever') a.forever = true;
+			else if (r.expires_at) a.until = Math.max(a.until ?? 0, Date.parse(r.expires_at));
+			else if (r.keep === 'watched') a.watched = true;
+			out.set(r.title_id, a);
+		}
+		asked = out;
+	}
+	const SOON = 3 * 86_400_000;
+	const leaving = (t: Title) => {
+		const a = asked.get(t.id);
+		return !!a && !a.forever && !a.watched && a.until !== null && a.until - Date.now() < SOON;
+	};
+	function askedLine(t: Title): string {
+		const a = asked.get(t.id);
+		if (!a) return '';
+		const who = a.who.length > 2 ? `${a.who[0]} +${a.who.length - 1}` : a.who.join(', ');
+		if (a.forever) return `${who} · kept`;
+		if (a.until !== null && !a.watched) {
+			const d = Math.round((a.until - Date.now()) / 86_400_000);
+			return `${who} · ${d <= 0 ? 'leaving today' : `${d} day${d === 1 ? '' : 's'} left`}`;
+		}
+		return `${who} · until watched`;
+	}
 	$effect(() => {
 		load();
 		loadComing();
+		loadAsked();
+		const a = setInterval(loadAsked, 60_000);
+		return () => clearInterval(a);
+	});
+	$effect(() => {
 		const t = setInterval(load, 10_000);
 		return () => clearInterval(t);
 	});
@@ -82,6 +121,13 @@
 	const stage = (t: Title) => stageOf(t, progress.has(t.id));
 
 	const inTab = (t: Title) => !tab || t.kind === tab;
+	// soonest to leave first; then until watched; kept and not requested last
+	const timeLeft = (t: Title) => {
+		const a = asked.get(t.id);
+		if (!a || a.forever) return Number.MAX_SAFE_INTEGER;
+		return a.until !== null && !a.watched ? a.until : Number.MAX_SAFE_INTEGER - 1;
+	};
+	const leavingSoon = $derived((titles ?? []).filter((t) => inTab(t) && leaving(t)).sort((a, b) => timeLeft(a) - timeLeft(b)));
 	const byName = (a: Title, b: Title) => (a.sort_name || a.name).localeCompare(b.sort_name || b.name);
 	const shown = $derived(
 		(titles ?? [])
@@ -94,10 +140,18 @@
 				if (show === 'active') return s === 'downloading';
 				if (show === 'upcoming') return s === 'upcoming';
 				if (show === 'unmonitored') return s === 'unmonitored';
+				if (show === 'requested') return asked.has(t.id);
+				if (show === 'leaving') return leaving(t);
 				return true;
 			})
 			.sort((a, b) =>
-				sort === 'name' ? byName(a, b) : sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) || byName(a, b) : b.added_at.localeCompare(a.added_at)
+				sort === 'left'
+					? timeLeft(a) - timeLeft(b) || byName(a, b)
+					: sort === 'name'
+						? byName(a, b)
+						: sort === 'year'
+							? (b.year ?? 0) - (a.year ?? 0) || byName(a, b)
+							: b.added_at.localeCompare(a.added_at)
 			)
 	);
 
@@ -141,6 +195,10 @@
 				<option value="missing">Missing</option>
 				<option value="upcoming">Not out yet</option>
 				<option value="unmonitored">Not monitored</option>
+				{#if asked.size}
+					<option value="requested">Requested</option>
+					<option value="leaving">Leaving soon</option>
+				{/if}
 			</select>
 			<a class="button primary" href="/add">Add</a>
 		</div>
@@ -169,6 +227,15 @@
 		</div>
 	{:else}
 		{#if shelves}
+			{#if leavingSoon.length}
+				<!-- what friends and family asked for, about to be removed (Keep it on its page) -->
+				<section class="shelf">
+					<h2>Leaving soon</h2>
+					<div class="row-scroll">
+						{#each leavingSoon as t (t.id)}<div class="slot"><PosterCard title={t} caption={askedLine(t)} subtitle={sub(t)} /></div>{/each}
+					</div>
+				</section>
+			{/if}
 			{#if active.length}
 				<section class="shelf">
 					<h2>Downloading now</h2>
@@ -202,6 +269,7 @@
 					<option value="added">Recently added</option>
 					<option value="name">Name</option>
 					<option value="year">Year</option>
+					{#if asked.size}<option value="left">Time left (requests)</option>{/if}
 				</select>
 				<div class="sizes" role="group" aria-label="Poster size">
 					{#each [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] as [v, l] (v)}
@@ -214,7 +282,7 @@
 			<p class="empty">No titles match.</p>
 		{:else}
 			<div class="grid size-{size}">
-				{#each shown as t (t.id)}<PosterCard title={t} progress={progress.get(t.id) ?? null} subtitle={sub(t)} />{/each}
+				{#each shown as t (t.id)}<PosterCard title={t} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/each}
 			</div>
 		{/if}
 	{/if}

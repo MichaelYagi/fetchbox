@@ -1,0 +1,491 @@
+<script lang="ts">
+	// Requests. An admin: everyone's, what's waiting first, grouped (by person, status,
+	// title, kind or date); approve (as asked or with changes), decline with a reason, and
+	// say how long what's here is kept. A requester: My requests, only their own.
+	import { ago, ApiError, get, post, type S } from '#lib/api.ts';
+	import Cover from '#lib/Cover.svelte';
+	import { ask as confirm, askText } from '#lib/dialogs.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { isAdmin } from '#lib/signIn.ts';
+
+	type R = S['RequestOut'];
+	const admin = $derived(isAdmin(session.me));
+	let rows = $state<R[] | null>(null);
+	let error = $state('');
+	let busy = $state<string | null>(null);
+	let profiles = $state(new Map<string, string>());
+
+	async function load() {
+		try {
+			rows = await get<R[]>(admin ? '/requests' : '/requests/mine');
+			error = '';
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		}
+	}
+	$effect(() => {
+		void admin;
+		load();
+		const t = setInterval(load, 30_000);
+		return () => clearInterval(t);
+	});
+	$effect(() => {
+		const from = admin
+			? get<S['ProfileOut'][]>('/quality-profiles').then((ps) => ps.map((p) => [p.id, p.name] as [string, string]))
+			: get<S['DiscoverOptions']>('/requests/options').then((o) => o.profiles.map((p) => [p.id, p.name] as [string, string]));
+		from.then((pairs) => (profiles = new Map(pairs))).catch(() => {});
+	});
+
+	// ---- grouping and filtering (admins) --------------------------------------------------
+	type Group = 'person' | 'status' | 'title' | 'kind' | 'date';
+	const GROUPS: [Group, string][] = [
+		['person', 'Person'],
+		['status', 'Status'],
+		['title', 'Title'],
+		['kind', 'Kind'],
+		['date', 'Date']
+	];
+	const GROUP_KEY = 'fetchbox-requests-group';
+	let group = $state<Group>(saved());
+	let waitingOnly = $state(false);
+	let showEnded = $state(false);
+	function saved(): Group {
+		try {
+			const g = localStorage.getItem(GROUP_KEY);
+			return GROUPS.some((x) => x[0] === g) ? (g as Group) : 'person';
+		} catch {
+			return 'person';
+		}
+	}
+	$effect(() => {
+		try {
+			localStorage.setItem(GROUP_KEY, group);
+		} catch {
+			/* this page only */
+		}
+	});
+	const ENDED = ['declined', 'cancelled', 'removed', 'done'];
+	const STATUS_ORDER = ['Waiting for you', 'Leaving soon', 'On its way', 'In library', 'Declined', 'Ended'];
+	const KIND_NAME: Record<string, string> = { movie: 'Movies', series: 'Shows', music: 'Music' };
+	const soon = (r: R) => !!r.expires_at && new Date(r.expires_at).getTime() - Date.now() < 3 * 86400_000;
+	function statusGroup(r: R): string {
+		if (r.state === 'pending') return admin ? 'Waiting for you' : 'Waiting for approval';
+		if (r.state === 'approved') return r.available_at ? (soon(r) ? 'Leaving soon' : 'In library') : 'On its way';
+		if (r.state === 'declined') return 'Declined';
+		return 'Ended';
+	}
+	function dateGroup(iso: string): string {
+		const days = (Date.now() - new Date(iso).getTime()) / 86400_000;
+		return days < 1 ? 'Today' : days < 7 ? 'This week' : days < 31 ? 'This month' : 'Earlier';
+	}
+	const visible = $derived(
+		(rows ?? []).filter((r) => (waitingOnly ? r.state === 'pending' : showEnded || !ENDED.includes(r.state) || r.state === 'declined'))
+	);
+	const groups = $derived.by(() => {
+		const by = new Map<string, R[]>();
+		const key = (r: R) =>
+			!admin
+				? statusGroup(r)
+				: group === 'person'
+					? r.user
+					: group === 'status'
+						? statusGroup(r)
+						: group === 'title'
+							? `${r.name}${r.year ? ` (${r.year})` : ''}`
+							: group === 'kind'
+								? (KIND_NAME[r.kind] ?? r.kind)
+								: dateGroup(r.created_at);
+		// waiting first, in every group
+		const sorted = [...visible].sort((a, b) => Number(b.state === 'pending') - Number(a.state === 'pending'));
+		for (const r of sorted) by.set(key(r), [...(by.get(key(r)) ?? []), r]);
+		const out = [...by.entries()];
+		const order = !admin || group === 'status' ? STATUS_ORDER.concat(['Waiting for approval']) : null;
+		if (order) out.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+		else if (group === 'date') out.sort((a, b) => ['Today', 'This week', 'This month', 'Earlier'].indexOf(a[0]) - ['Today', 'This week', 'This month', 'Earlier'].indexOf(b[0]));
+		else out.sort((a, b) => waiting(b[1]) - waiting(a[1]) || a[0].localeCompare(b[0]));
+		return out;
+	});
+	const waiting = (rs: R[]) => rs.filter((r) => r.state === 'pending').length;
+	const pendingCount = $derived((rows ?? []).filter((r) => r.state === 'pending').length);
+
+	// ---- what a row says --------------------------------------------------------------------
+	const MODE: Record<string, string> = {
+		all: 'All episodes',
+		future: 'Only new episodes',
+		first_season: 'First season',
+		latest_season: 'Latest season',
+		missing: 'Missing episodes',
+		none: 'Nothing yet'
+	};
+	function choices(r: R): string {
+		const o = r.options as Record<string, string | undefined>;
+		return [
+			o.profile_id ? profiles.get(o.profile_id) : null,
+			r.kind === 'series' && o.monitor_mode ? MODE[o.monitor_mode] : null,
+			r.kind === 'music' && o.artist_mode ? (o.artist_mode === 'all' ? 'All albums' : o.artist_mode === 'future' ? 'New albums' : 'Latest album') : null,
+			keepText(r)
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+	function keepText(r: R): string {
+		if (r.owned_before) return 'Kept (was here before)';
+		if (r.keep === 'forever') return 'Kept for good';
+		if (r.state === 'approved' && r.expires_at) return left(r.expires_at);
+		return r.keep === 'days' ? `Keep ${r.keep_days} days` : 'Keep until watched';
+	}
+	function left(iso: string): string {
+		const ms = new Date(iso).getTime() - Date.now();
+		if (ms <= 0) return 'Leaving now';
+		const d = Math.round(ms / 86400_000);
+		return d < 1 ? 'Leaving today' : `${d} day${d === 1 ? '' : 's'} left`;
+	}
+	function badge(r: R): { label: string; tone: string } {
+		if (r.state === 'pending') return { label: admin ? 'Waiting for you' : 'Waiting for approval', tone: 'missing' };
+		if (r.state === 'declined') return { label: 'Declined', tone: 'error' };
+		if (r.state === 'cancelled') return { label: 'Cancelled', tone: 'muted' };
+		if (r.state === 'removed') return { label: 'Removed', tone: 'muted' };
+		if (r.state === 'done') return { label: 'Ended (still in the library)', tone: 'muted' };
+		if (r.available_at && soon(r)) return { label: 'Leaving soon', tone: 'missing' };
+		return r.title ?? { label: 'Approved', tone: 'downloading' };
+	}
+
+	// ---- acting -----------------------------------------------------------------------------
+	async function act(r: R, path: string, body: object = {}) {
+		busy = r.id;
+		try {
+			await post(`/requests/${r.id}/${path}`, body);
+			await load();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = null;
+		}
+	}
+	async function decline(r: R) {
+		const why = await askText(`Decline ${r.name}? ${r.user} sees the reason you give (optional).`, { ok: 'Decline' });
+		if (why !== null) await act(r, 'decline', { reason: why || null });
+	}
+	async function remove(r: R) {
+		if (admin && !(await confirm(`Remove ${r.name} now? Its files go to the recycle folder and it leaves the library.`, 'Remove', true))) return;
+		if (!admin && !(await confirm(`Done with ${r.name}? It's removed now (unless someone else still wants it).`, 'Remove it', true))) return;
+		await act(r, admin ? 'keep' : 'done', admin ? { action: 'remove' } : {});
+	}
+	async function extend(r: R) {
+		const days = await askText(`Keep ${r.name} how many more days?`, { ok: 'Extend' });
+		const n = Number(days);
+		if (days !== null && n > 0) await act(r, 'keep', { action: 'extend', days: Math.round(n) });
+	}
+
+	// approve with changes: the request's choices, editable
+	let editing = $state<R | null>(null);
+	let dialog = $state<HTMLDialogElement | null>(null);
+	let eProfile = $state('');
+	let eMode = $state('all');
+	let eKeep = $state('watched');
+	$effect(() => {
+		if (editing && dialog && !dialog.open) dialog.showModal();
+	});
+	function change(r: R) {
+		const o = r.options as Record<string, string | undefined>;
+		eProfile = o.profile_id ?? '';
+		eMode = o.monitor_mode ?? 'all';
+		eKeep = r.keep === 'days' ? `days:${r.keep_days}` : r.keep;
+		editing = r;
+	}
+	async function approveChanged(e: SubmitEvent) {
+		e.preventDefault();
+		const r = editing;
+		if (!r) return;
+		dialog?.close();
+		const [keep, d] = eKeep.split(':');
+		await act(r, 'approve', {
+			options: { profile_id: eProfile || null, ...(r.kind === 'series' ? { monitor_mode: eMode } : {}) },
+			keep,
+			keep_days: d ? Number(d) : null
+		});
+	}
+	const profileList = $derived([...profiles.entries()]);
+</script>
+
+<main>
+	<div class="head">
+		<h1>{admin ? 'Requests' : 'My requests'}</h1>
+		{#if admin}
+			<div class="controls">
+				<label class="small">Group by
+					<select bind:value={group}>{#each GROUPS as [g, l] (g)}<option value={g}>{l}</option>{/each}</select>
+				</label>
+				<label class="check small"><input type="checkbox" bind:checked={waitingOnly} /> Waiting only{pendingCount ? ` (${pendingCount})` : ''}</label>
+				<label class="check small"><input type="checkbox" bind:checked={showEnded} /> Show ended</label>
+			</div>
+		{:else}
+			<a class="button primary" href="/discover">Request something</a>
+		{/if}
+	</div>
+	{#if error}<p class="notice error">{error}</p>{/if}
+
+	{#if rows === null}
+		<p class="muted">Loading…</p>
+	{:else if visible.length === 0}
+		<p class="empty">
+			{admin
+				? waitingOnly
+					? 'Nothing waiting for you.'
+					: 'No requests yet. Add people under Settings › Users; what they ask for appears here.'
+				: 'Nothing requested yet.'}
+		</p>
+	{:else}
+		{#each groups as [name, list] (name)}
+			<section>
+				<h2>
+					{name}
+					<span class="muted small">
+						{list.length} request{list.length === 1 ? '' : 's'}{admin && waiting(list) ? ` · ${waiting(list)} waiting` : ''}
+					</span>
+				</h2>
+				<ul class="rows">
+					{#each list as r (r.id)}
+						{@const b = badge(r)}
+						<li class="card row-card" class:pending={r.state === 'pending'}>
+							{#if admin && r.title_id && r.state === 'approved'}
+								<a class="art" href="/title/{r.title_id}" aria-label="Open {r.name}"><Cover src={r.poster_url} name={r.name} width="100%" radius="6px" ratio={r.kind === 'music' ? '1' : '2 / 3'} /></a>
+							{:else}
+								<span class="art"><Cover src={r.poster_url} name={r.name} width="100%" radius="6px" ratio={r.kind === 'music' ? '1' : '2 / 3'} /></span>
+							{/if}
+							<div class="body">
+								<div class="top">
+									<div class="title">
+										{#if admin && r.title_id && r.state === 'approved'}<a class="name" href="/title/{r.title_id}">{r.name}</a>{:else}<strong class="name">{r.name}</strong>{/if}
+										{#if r.year}<span class="muted">{r.year}</span>{/if}
+										{#if r.tmdb_id}<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a>{/if}
+									</div>
+									{#if admin || b.label !== name}<span class="status small {b.tone}">{b.label}</span>{/if}
+								</div>
+								<div class="small muted meta">
+									{#if admin && group !== 'person'}<strong class="who">{r.user}</strong> ·{/if}
+									{r.source === 'watchlist' ? 'From their Plex watchlist' : 'Requested'} {ago(r.created_at)}
+									{#if choices(r)} · {choices(r)}{/if}
+								</div>
+								{#if r.note}<p class="note small">“{r.note}”</p>{/if}
+								{#if r.state === 'declined' && r.reason}<p class="small muted">Why: {r.reason}</p>{/if}
+								{#if r.keep_asked && r.state === 'approved'}<p class="small asked">{admin ? `${r.user} asks to keep it` : 'Asked to keep'}</p>{/if}
+								<div class="actions">
+									{#if admin}
+										{#if r.state === 'pending'}
+											<button class="small primary" disabled={busy === r.id} onclick={() => act(r, 'approve')}>Approve</button>
+											<button class="small" disabled={busy === r.id} onclick={() => change(r)}>Approve with changes…</button>
+											<button class="small" disabled={busy === r.id} onclick={() => decline(r)}>Decline…</button>
+										{:else if r.state === 'approved' && !r.owned_before}
+											{#if r.keep !== 'forever'}<button class="small" disabled={busy === r.id} onclick={() => act(r, 'keep', { action: 'forever' })}>Keep for good</button>{/if}
+											{#if r.available_at && r.keep !== 'forever'}<button class="small" disabled={busy === r.id} onclick={() => extend(r)}>Extend…</button>{/if}
+											<button class="small danger" disabled={busy === r.id} onclick={() => remove(r)}>Remove now</button>
+										{:else if r.state === 'declined'}
+											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'approve')}>Approve after all</button>
+										{/if}
+									{:else}
+										{#if r.state === 'pending'}
+											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'cancel')}>Cancel request</button>
+										{:else if r.state === 'approved' && r.available_at && !r.owned_before && r.keep !== 'forever'}
+											{#if !r.keep_asked}<button class="small" disabled={busy === r.id} onclick={() => act(r, 'ask-keep')}>Ask to keep it</button>{/if}
+											<button class="small" disabled={busy === r.id} onclick={() => remove(r)}>I'm done with it</button>
+										{/if}
+									{/if}
+								</div>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+	{/if}
+</main>
+
+<dialog bind:this={dialog} onclose={() => (editing = null)} aria-label="Approve with changes">
+	{#if editing}
+		<form class="stack" onsubmit={approveChanged}>
+			<h2>Approve {editing.name}, with changes</h2>
+			<label>Quality
+				<select bind:value={eProfile}>
+					<option value="">The default</option>
+					{#each profileList as [id, name] (id)}<option value={id}>{name}</option>{/each}
+				</select>
+			</label>
+			{#if editing.kind === 'series'}
+				<label>Episodes
+					<select bind:value={eMode}>{#each Object.entries(MODE).filter(([k]) => k !== 'none') as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+				</label>
+			{/if}
+			<label>Keep it
+				<select bind:value={eKeep}>
+					<option value="watched">Until they've watched it</option>
+					<option value="days:30">For 30 days</option>
+					<option value="days:90">For 90 days</option>
+					<option value="forever">For good</option>
+				</select>
+			</label>
+			<div class="row end">
+				<button type="button" onclick={() => dialog?.close()}>Cancel</button>
+				<button class="primary">Approve</button>
+			</div>
+		</form>
+	{/if}
+</dialog>
+
+<style>
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem 1rem;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.head h1 {
+		margin: 0;
+	}
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
+		align-items: center;
+	}
+	.controls label {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.controls select {
+		width: auto;
+	}
+	.check input {
+		width: auto;
+	}
+	section {
+		margin-top: 1.5rem;
+	}
+	h2 {
+		font-size: 1.05rem;
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+	}
+	.rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.75rem;
+	}
+	.row-card {
+		display: flex;
+		gap: 0.9rem;
+		align-items: flex-start;
+		padding: 0.75rem;
+	}
+	.row-card.pending {
+		border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
+	}
+	.art {
+		flex: none;
+		width: 64px;
+	}
+	.body {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 0.3rem;
+	}
+	.top {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.6rem;
+		align-items: flex-start;
+		flex-wrap: wrap;
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem 0.5rem;
+		min-width: 0;
+	}
+	.name {
+		font-weight: 700;
+		color: var(--text);
+		overflow-wrap: anywhere;
+	}
+	a.name {
+		text-decoration: none;
+	}
+	a.name:hover {
+		color: var(--accent);
+	}
+	.away {
+		color: var(--accent);
+		text-decoration: none;
+	}
+	.meta {
+		overflow-wrap: anywhere;
+	}
+	.who {
+		color: var(--text);
+	}
+	.note {
+		margin: 0;
+		font-style: italic;
+	}
+	.asked {
+		margin: 0;
+		color: var(--warn);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		margin-top: 0.15rem;
+	}
+	.actions:empty {
+		display: none;
+	}
+	.status {
+		flex: none;
+		padding: 0.15rem 0.55rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.status.acquired {
+		color: var(--ok);
+		border-color: currentColor;
+	}
+	.status.missing {
+		color: var(--warn);
+		border-color: currentColor;
+	}
+	.status.error {
+		color: var(--error);
+		border-color: currentColor;
+	}
+	.status.downloading,
+	.status.upcoming {
+		color: var(--accent);
+		border-color: currentColor;
+	}
+	.end {
+		justify-content: flex-end;
+	}
+	dialog h2 {
+		margin: 0;
+	}
+	@media (max-width: 520px) {
+		.art {
+			width: 54px;
+		}
+		.row-card {
+			gap: 0.7rem;
+			padding: 0.65rem;
+		}
+	}
+</style>

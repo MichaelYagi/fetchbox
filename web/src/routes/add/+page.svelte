@@ -9,6 +9,7 @@
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
 	import CastList from '#lib/CastList.svelte';
+	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
 	let q = $state('');
@@ -123,15 +124,18 @@
 	// never waits for them.
 	let shots = $state<string[]>([]);
 	let cast = $state<S['CastMember'][]>([]);
+	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
 	$effect(() => {
 		const p = pending;
 		shots = [];
 		cast = [];
+		detail = null;
 		if (!p || p.kind === 'music') return;
 		const path = p.kind === 'movie' ? `/discovery/movies/${p.r.tmdb_id}` : `/discovery/series/${p.r.tmdb_id}`;
 		get<S['MovieDetail'] | S['SeriesDetail']>(path)
 			.then((d) => {
 				if (pending !== p) return;
+				detail = d;
 				shots = (d.backdrop_urls ?? []).slice(0, 4);
 				cast = d.cast ?? [];
 			})
@@ -570,14 +574,11 @@
 							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
 						{:else}
 							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
+							<!-- what's there already: a badge (it's added without searching) -->
 							{#if inServer(pending.kind, pending.r.tmdb_id)}
-								<p class="notice small inserver">
-									Already in {server.app}: it's added to Fetchbox but not searched for, now or later, until you press Search on its page (or tick "Search for it right away"){pending.kind === 'series' ? '. New episodes still come as they air' : ''}.
-								</p>
+								<span class="have-badge small">In {server.app}</span>
 							{:else if onDisk}
-								<p class="notice small inserver">
-									Already in your library folder: <strong>{onDisk.name}</strong> ({onDisk.files} file{onDisk.files === 1 ? '' : 's'}{onDisk.seasons ? `, ${onDisk.seasons} season${onDisk.seasons === 1 ? '' : 's'}` : ''}). Fetchbox counts what's there once it's added, and doesn't search for it until you press Search (or tick "Search for it right away"){pending.kind === 'series' ? '. New episodes still come as they air' : ''}.
-								</p>
+								<span class="have-badge small" title={onDisk.name}>In your library folder · {onDisk.files} file{onDisk.files === 1 ? '' : 's'}</span>
 							{/if}
 						{/if}
 					</div>
@@ -586,6 +587,7 @@
 				{#if pending.kind !== 'music' && pending.r.overview}
 					<p class="small about">{pending.r.overview}</p>
 				{/if}
+				{#if detail}<ReleaseDates {detail} />{/if}
 				{#if shots.length}
 					<div class="shots">
 						{#each shots as url, i (url)}
@@ -932,9 +934,6 @@
 		color: var(--accent);
 		white-space: nowrap;
 	}
-	.inserver {
-		margin: 0.4rem 0 0;
-	}
 	.about {
 		margin: 0;
 		max-height: 7.5em;
@@ -1072,5 +1071,15 @@
 	.change[open] {
 		display: grid;
 		gap: 0.75rem;
+	}
+	.have-badge {
+		display: inline-block;
+		margin-top: 0.4rem;
+		justify-self: start;
+		width: fit-content;
+		padding: 0.1rem 0.55rem;
+		border-radius: 999px;
+		border: 1px solid currentColor;
+		color: var(--accent);
 	}
 </style>

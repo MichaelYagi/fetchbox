@@ -27,6 +27,7 @@ _RESOURCES: dict[str, str] = {
     "notifications": "Notification targets",
     "plugins": "Plugins: install, turn on and off, settings, actions",
     "system": "Health, logs, jobs, backups, updates, config export/import",
+    "requests": "Requests: ask for titles, see your own requests and notifications",
 }
 
 CATALOG: dict[str, str] = {ALL: "All endpoints, present and future"}
@@ -37,6 +38,16 @@ CATALOG["discovery:read"] = "Metadata search and lookup"
 CATALOG.pop("discovery:write")  # discovery is read-only
 CATALOG["events:read"] = "Event stream subscription"
 CATALOG[ADMIN] = "Users and API keys"
+
+# What a requester (a friend or family member) holds: their own requests, and searching
+# and browsing (Discover and Trending are metadata only). Nothing else: every other route
+# needs a scope they don't have.
+REQUESTER: frozenset[str] = frozenset({"requests:write", "discovery:read"})
+
+
+def of_role(role: str) -> frozenset[str]:
+    """A signed-in user's scopes: an admin everything, a requester only theirs."""
+    return frozenset({ALL}) if role == "admin" else REQUESTER
 
 
 def unknown_scopes(scopes: Iterable[str]) -> list[str]:

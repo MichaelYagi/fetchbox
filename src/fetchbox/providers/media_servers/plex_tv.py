@@ -17,6 +17,7 @@ import httpx
 
 PLEX_TV = "https://plex.tv"
 DISCOVER = "https://discover.provider.plex.tv"
+COMMUNITY = "https://community.plex.tv/api"  # Plex's own GraphQL (friends' watchlists)
 APP_AUTH = "https://app.plex.tv/auth"
 PRODUCT = "Fetchbox"
 PAGE = 100
@@ -24,7 +25,9 @@ TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 
 
 class PlexTvError(Exception):
-    def __init__(self, kind: Literal["auth", "unavailable", "invalid_response"], message: str):
+    def __init__(
+        self, kind: Literal["auth", "unavailable", "invalid_response", "private"], message: str
+    ):
         super().__init__(message)
         self.kind = kind
         self.message = message
@@ -42,6 +45,19 @@ class Pin:
 class PlexUser:
     id: str
     username: str
+
+
+@dataclass(frozen=True)
+class PlexPerson:
+    """Someone the owner shares Plex with: a friend, or a Plex Home user (managed: no
+    plex.tv sign-in of their own; ``protected``: their Home PIN is needed to switch)."""
+
+    uuid: str
+    name: str
+    email: str | None
+    home: bool
+    managed: bool = False
+    protected: bool = False
 
 
 @dataclass(frozen=True)
@@ -130,7 +146,97 @@ class PlexTv:
         name = d.get("username") or d.get("title") or d.get("email") or "Plex account"
         return PlexUser(id=str(d.get("uuid") or d.get("id")), username=str(name))
 
+    # ---- the people the owner shares with ------------------------------------------------
+
+    async def friends(self, token: str) -> list[PlexPerson]:
+        """Your Plex friends: from Plex's GraphQL (``allFriendsV2``, what Plex's apps use);
+        the older /api/v2/friends only when that doesn't answer (plex.tv retired it: 410)."""
+        query = "query { allFriendsV2 { user { id username displayName } } }"
+        try:
+            d = await self._call("POST", COMMUNITY, headers={"X-Plex-Token": token},
+                                 json={"query": query})  # fmt: skip
+            rows = ((d or {}).get("data") or {}).get("allFriendsV2")
+            if rows is not None:
+                out = []
+                for f in rows:
+                    u = (f or {}).get("user") or {}
+                    name = u.get("username") or u.get("displayName")
+                    if u.get("id") and name:
+                        out.append(PlexPerson(uuid=str(u["id"]), name=str(name), email=None,
+                                              home=False))  # fmt: skip
+                return out
+        except PlexTvError as exc:
+            if exc.kind == "auth":
+                raise
+        rows = await self._get(f"{PLEX_TV}/api/v2/friends", token=token)
+        return [
+            PlexPerson(uuid=str(f["uuid"]), name=str(f.get("username") or f.get("title")),
+                       email=f.get("email") or None, home=bool(f.get("home")))
+            for f in rows or [] if isinstance(f, dict) and f.get("uuid")
+            and (f.get("username") or f.get("title"))
+        ]  # fmt: skip
+
+    async def home_users(self, token: str) -> list[PlexPerson]:
+        """Plex Home: the owner and the people in their Home (managed ones too)."""
+        d = await self._get(f"{PLEX_TV}/api/v2/home/users", token=token)
+        rows = d.get("users") if isinstance(d, dict) else d
+        return [
+            PlexPerson(uuid=str(u["uuid"]), name=str(u.get("title") or u.get("username")),
+                       email=u.get("email") or None, home=True,
+                       managed=bool(u.get("restricted")), protected=bool(u.get("protected")))
+            for u in rows or [] if isinstance(u, dict) and u.get("uuid") and not u.get("admin")
+        ]  # fmt: skip
+
+    async def switch_home_user(self, token: str, uuid: str, pin: str | None = None) -> str:
+        """A Plex Home user's own token, from the owner's (as Plex apps switch users)."""
+        params = {"pin": pin} if pin else {}
+        d = await self._call("POST", f"{PLEX_TV}/api/v2/home/users/{uuid}/switch",
+                             headers={"X-Plex-Token": token}, params=params)  # fmt: skip
+        got = (d or {}).get("authToken") or (d or {}).get("authenticationToken")
+        if not got:
+            raise PlexTvError("auth", "Plex didn't switch to that Home user (their PIN?)")
+        return str(got)
+
+    async def servers(self, token: str) -> set[str]:
+        """The Plex servers an account can see (their machine identifiers)."""
+        rows = await self._get(f"{PLEX_TV}/api/v2/resources", token=token, includeHttps=1)
+        return {str(r.get("clientIdentifier")) for r in rows or []
+                if isinstance(r, dict) and "server" in str(r.get("provides") or "")}  # fmt: skip
+
     # ---- the watchlist -----------------------------------------------------------------------
+
+    async def friend_watchlist(self, token: str, uuid: str) -> list[WatchItem]:
+        """A friend's watchlist, read with the owner's token (Plex's GraphQL, as Plex's
+        own apps show friends' watchlists). Only when the friend lets friends see it."""
+        query = (
+            'query GetWatchlistHub($uuid: ID = "", $first: PaginationInt!, $after: String) {'
+            " user(id: $uuid) { watchlist(first: $first, after: $after) {"
+            " nodes { id title type } pageInfo { hasNextPage endCursor } } } }"
+        )
+        out: list[WatchItem] = []
+        after: str | None = None
+        for _ in range(50):  # (100 a page: 5000 titles at most)
+            d = await self._call(
+                "POST", COMMUNITY, headers={"X-Plex-Token": token},
+                json={"query": query, "variables": {"uuid": uuid, "first": PAGE, "after": after},
+                      "operationName": "GetWatchlistHub"},
+            )  # fmt: skip
+            wl = (((d or {}).get("data") or {}).get("user") or {}).get("watchlist")
+            if wl is None:
+                why = "; ".join(str(e.get("message")) for e in (d or {}).get("errors") or [])
+                raise PlexTvError("private", why or "their watchlist isn't shared with friends")
+            for n in wl.get("nodes") or []:
+                kind = {"movie": "movie", "show": "series"}.get(str(n.get("type", "")).lower())
+                if kind is None or not n.get("id"):
+                    continue
+                title = str(n.get("title") or "")
+                item = WatchItem(key=str(n["id"]), kind=kind, title=title, year=None, guid="")  # type: ignore[arg-type]
+                out.append(item)
+            page = wl.get("pageInfo") or {}
+            if not page.get("hasNextPage") or not page.get("endCursor"):
+                return out
+            after = str(page["endCursor"])
+        return out
 
     async def watchlist(self, token: str) -> list[WatchItem]:
         """Every movie and show on the account's watchlist, newest first."""

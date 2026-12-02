@@ -2,12 +2,13 @@
 	import { ApiError, get, patch, type S } from '#lib/api.ts';
 
 	// Reverse proxy (nginx, Caddy, Traefik; Authelia / Authentik) and webhook limits.
-	type Net = { trusted_proxies: string[]; auth_header: string | null; block_private_webhooks: boolean };
+	type Net = { trusted_proxies: string[]; auth_header: string | null; block_private_webhooks: boolean; public_url?: string | null };
 	let me = $state<S['Me'] | null>(null);
 	let proxies = $state('');
 	let headerOn = $state(false);
 	let header = $state('Remote-User');
 	let blockPrivate = $state(false);
+	let publicUrl = $state('');
 	let error = $state('');
 	let saved = $state('');
 	let busy = $state(false);
@@ -19,6 +20,7 @@
 		headerOn = !!n?.auth_header;
 		header = n?.auth_header ?? 'Remote-User';
 		blockPrivate = n?.block_private_webhooks ?? false;
+		publicUrl = n?.public_url ?? '';
 		me = await get<S['Me']>('/auth/me');
 	}
 	$effect(() => {
@@ -34,7 +36,8 @@
 				network: {
 					trusted_proxies: proxies.split(/[\s,]+/).filter(Boolean),
 					auth_header: headerOn ? header.trim() || 'Remote-User' : null,
-					block_private_webhooks: blockPrivate
+					block_private_webhooks: blockPrivate,
+					public_url: publicUrl.trim() || null
 				}
 			});
 			await load();
@@ -57,6 +60,15 @@
 				<span class="mono">{me.connected_from}</span>{/if}.
 		</p>
 	{/if}
+
+	<h3>Public address</h3>
+	<p class="muted small">
+		The address people use to reach Fetchbox from outside your home: your own domain behind a reverse proxy, or a
+		Tailscale name. Invite links use it. Empty: links use the address this page is open on, which may only work at home.
+	</p>
+	<label>Public address
+		<input bind:value={publicUrl} spellcheck="false" autocomplete="off" placeholder="https://fetchbox.example.com" />
+	</label>
 
 	<h3>Reverse proxy</h3>
 	<p class="muted small">

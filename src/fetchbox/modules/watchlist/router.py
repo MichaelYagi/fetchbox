@@ -16,7 +16,7 @@ router = APIRouter(prefix="/watchlist", tags=["watchlist"])
 _read = [Depends(require("integrations:read"))]
 _write = [Depends(require("integrations:write"))]
 
-ItemState = Literal["added", "waiting", "in_library", "dismissed", "skipped"]
+ItemState = Literal["added", "waiting", "in_library", "dismissed", "skipped", "requested"]
 
 
 def _svc(request: Request) -> WatchlistService:
@@ -97,8 +97,9 @@ class FromServerIn(BaseModel):
 
 @router.get("/accounts", response_model=list[AccountOut], dependencies=_read)
 async def list_accounts(request: Request) -> list[AccountOut]:
-    """The Plex accounts whose watchlists are followed."""
-    return [_account(a) for a in await _svc(request).accounts()]
+    """The Plex accounts whose watchlists are followed (not requesters': theirs become
+    their requests, under Settings > Users)."""
+    return [_account(a) for a in await _svc(request).accounts() if a.user_id is None]
 
 
 @router.post("/sign-in", response_model=SignInOut, dependencies=_write, responses=pr(502))

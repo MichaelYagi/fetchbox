@@ -158,7 +158,33 @@ class EmailNotifier(NotifierProvider):
             address = pinned.host
         await asyncio.to_thread(self._send, message(n, cfg), cfg, address)
 
-    def _send(self, m: EmailMessage, cfg: EmailSettings, address: str) -> None:
+    async def send_to(self, to: str, subject: str, body: str, *, sender_name: str) -> None:
+        """One email to someone else (an invite), through this mail server, from its From
+        address under ``sender_name``."""
+        cfg = self.settings
+        assert isinstance(cfg, EmailSettings)
+        found = _addresses(to)
+        if len(found) != 1 or "@" not in found[0]:
+            raise NotifierError(f"{to!r} isn't an email address")
+        address = cfg.host
+        if self._public_only:
+            try:
+                pinned, _, _ = await public_target(f"http://{cfg.host}:{cfg.port}")
+            except BlockedAddress as exc:
+                raise NotifierError(exc.message) from None
+            address = pinned.host
+        m = EmailMessage()
+        m["Subject"] = subject[:200]
+        m["From"] = f"{sender_name.replace('<', '').replace('>', '')[:80]} <{cfg.from_address}>"
+        m["To"] = found[0]
+        m["Date"] = formatdate(localtime=True)
+        m["Message-ID"] = make_msgid(domain=cfg.from_address.rsplit("@", 1)[-1])
+        m.set_content(body.strip() + "\n")
+        await asyncio.to_thread(self._send, m, cfg, address, found)
+
+    def _send(
+        self, m: EmailMessage, cfg: EmailSettings, address: str, to: list[str] | None = None
+    ) -> None:
         where = f"{cfg.host}:{cfg.port}"
         try:
             # the name said in EHLO: smtplib's default (socket.getfqdn) can take seconds on a Mac
@@ -181,7 +207,7 @@ class EmailNotifier(NotifierProvider):
                         )
                 if cfg.username and cfg.password:
                     _login(smtp, cfg.username, cfg.password.get_secret_value())
-                smtp.send_message(m, from_addr=cfg.from_address, to_addrs=_addresses(cfg.to))
+                smtp.send_message(m, from_addr=cfg.from_address, to_addrs=to or _addresses(cfg.to))
         except NotifierError:
             raise
         except smtplib.SMTPAuthenticationError:

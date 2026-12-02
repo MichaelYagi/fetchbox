@@ -7,21 +7,59 @@
 	import ThemePicker from '#lib/ThemePicker.svelte';
 	import Dialogs from '#lib/Dialogs.svelte';
 	import Chooser from '#lib/Chooser.svelte';
+	import Bell from '#lib/Bell.svelte';
+	import { isAdmin } from '#lib/signIn.ts';
 	import { showFullTextOnHover } from '#lib/fullText.ts';
 	// text cut short anywhere shows in full on hover
 	$effect(() => showFullTextOnHover());
 
 	let { children } = $props();
 
-	const nav = [
-		{ href: '/', label: 'Library' },
-		{ href: '/add', label: 'Add' },
-		{ href: '/calendar', label: 'Calendar' },
-		{ href: '/queue', label: 'Queue' },
-		{ href: '/activity', label: 'Activity' },
-		{ href: '/settings', label: 'Settings' }
-	];
-	const open = ['/login'];
+	// An admin sees everything (and Requests once someone can request); a requester (a
+	// friend or family member) only Discover and their own requests.
+	const admin = $derived(isAdmin(session.me));
+	let asks = $state<S['Summary'] | null>(null);
+	const nav = $derived(
+		admin
+			? [
+					{ href: '/', label: 'Library' },
+					{ href: '/add', label: 'Add' },
+					...(asks?.requesters ? [{ href: '/requests', label: 'Requests' }] : []),
+					{ href: '/calendar', label: 'Calendar' },
+					{ href: '/queue', label: 'Queue' },
+					{ href: '/activity', label: 'Activity' },
+					{ href: '/settings', label: 'Settings' }
+				]
+			: [
+					{ href: '/discover', label: 'Discover' },
+					{ href: '/requests', label: 'My requests' }
+				]
+	);
+	async function loadAsks() {
+		if (!admin) return;
+		try {
+			asks = await get<S['Summary']>('/requests/summary');
+		} catch {
+			asks = null;
+		}
+	}
+	$effect(() => {
+		void page.url.pathname;
+		if (!admin) return;
+		loadAsks();
+		const t = setInterval(loadAsks, 60_000);
+		return () => clearInterval(t);
+	});
+	// a requester's pages: Discover and My requests (anything else: Discover)
+	const REQUESTER_PAGES = ['/discover', '/requests'];
+	$effect(() => {
+		const p = page.url.pathname;
+		if (session.me && !admin && !isOpen(p) && !REQUESTER_PAGES.some((r) => p.startsWith(r))) {
+			goto('/discover', { replaceState: true });
+		}
+	});
+	const isOpen = (p: string) => p === '/login' || p.startsWith('/invite/');
+	const open = { includes: isOpen };
 
 	async function check() {
 		try {
@@ -37,6 +75,7 @@
 	}
 
 	async function loadHost() {
+		if (!admin) return;
 		try {
 			const status = await get<S['StatusInfo']>('/system/status');
 			session.host = status.host ?? null;
@@ -47,7 +86,7 @@
 	}
 
 	async function loadHealth() {
-		if (!session.me) return;
+		if (!session.me || !admin) return;
 		try {
 			session.health = await get<S['HealthReport']>('/system/health');
 		} catch {
@@ -59,7 +98,7 @@
 	let downloads = $state<Download[]>([]);
 	let attention = $state(0);
 	async function loadDownloads() {
-		if (!session.me) return;
+		if (!session.me || !admin) return;
 		try {
 			const [d, imports] = await Promise.all([
 				get<Download[]>('/downloads'),
@@ -72,7 +111,7 @@
 		}
 	}
 	$effect(() => {
-		if (!session.me) return;
+		if (!session.me || !admin) return;
 		loadDownloads();
 		const t = setInterval(loadDownloads, 3000);
 		// back to this tab: fresh at once (the browser slowed its timers while it was hidden)
@@ -116,7 +155,7 @@
 	// or finishing it stops that for good)
 	let setupOffered = false;
 	$effect(() => {
-		if (!session.me || page.url.pathname !== '/' || setupOffered) return;
+		if (!session.me || !admin || page.url.pathname !== '/' || setupOffered) return;
 		setupOffered = true;
 		try {
 			if (sessionStorage.getItem('fb-setup-offered')) return;
@@ -147,16 +186,19 @@
 {#if session.me && !open.includes(page.url.pathname)}
 	<header>
 		<div class="bar">
-			<a class="brand" href="/" aria-label="Fetchbox">
+			<a class="brand" href={admin ? '/' : '/discover'} aria-label="Fetchbox">
 				<img src="/favicon.svg" alt="" width="24" height="24" />
 				<span class="brand-name">Fetchbox</span>
 			</a>
 			<nav>
 				{#each nav as n (n.href)}
-					<a href={n.href} class:active={active(n.href)}>{n.label}</a>
+					<a href={n.href} class:active={active(n.href)}>
+						{n.label}{#if n.href === '/requests' && admin && asks?.pending}<span class="waiting" title="{asks.pending} waiting for you">{asks.pending}</span>{/if}
+					</a>
 				{/each}
 			</nav>
 			<div class="row right">
+				{#if admin}
 				<a
 					class="dl"
 					class:idle={inFlight.length === 0}
@@ -181,13 +223,15 @@
 						{health.status === 'ok' ? 'Healthy' : `${problems.length} issue${problems.length === 1 ? '' : 's'}`}
 					</a>
 				{/if}
+				{/if}
+				<Bell {admin} />
 				<ThemePicker />
 				<button class="small" onclick={signOut}>Sign out</button>
 			</div>
 		</div>
 	</header>
 	{@render children()}
-	{#if session.host}
+	{#if session.host && admin}
 		<footer>
 			Fetchbox{session.version ? ` ${session.version}` : ''} is running on <strong>{session.host.name}</strong>
 			({session.host.wsl_distro ? `Linux, ${session.host.wsl_distro} in WSL` : session.host.os}).
@@ -203,6 +247,19 @@
 <Chooser />
 
 <style>
+	.waiting {
+		margin-left: 0.35rem;
+		min-width: 1.1rem;
+		padding: 0 0.3rem;
+		border-radius: 999px;
+		background: var(--warn);
+		color: var(--bg);
+		font-size: 0.7rem;
+		font-weight: 700;
+		line-height: 1.1rem;
+		display: inline-block;
+		text-align: center;
+	}
 	header {
 		background: var(--surface);
 		border-bottom: 1px solid var(--border);

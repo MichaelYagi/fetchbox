@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fetchbox.core.concurrency import VersionMixin
@@ -10,11 +10,53 @@ from fetchbox.core.db import Base, IdMixin, UTCDateTime, utcnow
 
 
 class AppUser(IdMixin, Base):
+    """Someone who signs in. The first is the admin (who runs Fetchbox); an admin can add
+    more: other admins, or requesters (friends and family), who only ask for movies, shows
+    and music (Discover, My requests) and see nothing else."""
+
     __tablename__ = "app_user"
 
     username: Mapped[str] = mapped_column(String(64), unique=True)
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    role: Mapped[str] = mapped_column(String(16), default="admin", server_default="admin")
+    display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # switched off: can't sign in or request (nothing of theirs is removed)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # a requester's requests start without asking the admin
+    auto_approve: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # may pick "Keep forever" for a request (else only until watched / for some days)
+    keep_forever: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # the media kinds they may request (movie, series, music); None: every one
+    kinds: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # an invite not yet used: sha256 of its link's token, and until when it works
+    invite_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    invite_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # who they are on the media server (chosen by an admin from its users): what they've
+    # watched, which libraries they see. Not how they sign in (see UserLogin)
+    media_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    media_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    media_user_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)  # (invites)
+
+
+class UserLogin(IdMixin, Base):
+    """Another way someone signs in, besides their password: their Plex account (on
+    plex.tv), or their Jellyfin or Emby account (checked by the server). Only when an
+    admin turned that way on (Settings: requests.sign_in); a password needs none."""
+
+    __tablename__ = "user_login"
+
+    user_id: Mapped[str] = mapped_column(
+        String(26), ForeignKey("app_user.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))  # plex, jellyfin, emby
+    external_id: Mapped[str] = mapped_column(String(64))  # their id there
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    secret: Mapped[str | None] = mapped_column(Text, nullable=True)  # sealed (a token)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (UniqueConstraint("kind", "external_id", name="uq_user_login_kind"),)
 
 
 class ApiKey(IdMixin, VersionMixin, Base):

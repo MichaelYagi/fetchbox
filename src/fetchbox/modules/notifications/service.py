@@ -191,6 +191,14 @@ class NotificationsService:
         assert isinstance(p, NotifierProvider)
         return p
 
+    async def mailer(self) -> NotifierProvider | None:
+        """The mail server set up for email notifications (the first one that's on): other
+        emails (invites) go through it too. None: email isn't set up."""
+        for row in await self.all():
+            if row.kind == "email" and row.enabled:
+                return self._provider(row)
+        return None
+
     # ---- targets ------------------------------------------------------------------------------
 
     def kinds(self) -> list[str]:

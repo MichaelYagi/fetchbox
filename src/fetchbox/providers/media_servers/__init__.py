@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar, Literal
 from urllib.parse import urlsplit
 
@@ -108,6 +109,14 @@ class MediaLink(BaseModel):
     files: dict[str, tuple[int, int, int | None]] = {}
 
 
+class ServerUser(BaseModel):
+    """Someone on a media server: their id there, their name, and email when it says."""
+
+    id: str
+    name: str
+    email: str | None = None
+
+
 class MediaServerProvider(Provider):
     category: ClassVar[ProviderCategory] = "media_server"
 
@@ -140,6 +149,30 @@ class MediaServerProvider(Provider):
         """Every title of a kind (movie, series) the server has, as ids ("tmdb://603",
         "imdb://tt0133093", "tvdb://..."): what Add marks "In Plex". One pass, no search."""
         raise NotImplementedError
+
+    async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
+        """When this user finished the title ``link`` points at (a movie: watched; a show:
+        every episode the server has), or None: not yet, or the server can't say. Never
+        raises."""
+        return None
+
+    async def last_watched(self, link: MediaLink) -> datetime | None:
+        """When anyone last watched any of it, or None (never raises)."""
+        return None
+
+    async def machine_id(self) -> str | None:
+        """Plex: the server's own id. Others: None."""
+        return None
+
+    async def users(self) -> list[ServerUser]:
+        """The people who use this server (its owner too): who a requester can be linked
+        to. Empty: it can't say (never raises)."""
+        return []
+
+    async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
+        """A person's own account on the server: (their id, their name), or None when it
+        refuses (Jellyfin, Emby; Plex signs in on plex.tv instead)."""
+        return None
 
     async def aclose(self) -> None:
         return None

@@ -18,6 +18,17 @@ PUBLIC = {
     ("GET", "/api/v1/system/ping"),
     # Trades a one-time code (from the tray's sign-in link) for a session.
     ("POST", "/api/v1/auth/login-code"),
+    # Requesters (friends and family) signing in: which media servers they can sign in
+    # with; with Plex (a plex.tv PIN), Jellyfin or Emby (rate-limited as a login)
+    ("GET", "/api/v1/sign-in/options"),
+    ("POST", "/api/v1/sign-in/plex"),
+    ("POST", "/api/v1/sign-in/plex/finish"),
+    ("POST", "/api/v1/sign-in/media"),
+    # An invite link (a 24-byte token, 7 days): whose it is; using it
+    ("GET", "/api/v1/invites/{token}"),
+    ("POST", "/api/v1/invites/{token}/password"),
+    ("POST", "/api/v1/invites/{token}/media"),
+    ("POST", "/api/v1/invites/{token}/plex"),
 }
 
 

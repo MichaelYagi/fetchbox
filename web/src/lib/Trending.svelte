@@ -47,7 +47,8 @@
 		onsearch,
 		serverApp = '',
 		inServer = () => false,
-		statusOf = () => null
+		statusOf = () => null,
+		requesting = false
 	}: {
 		kind: string;
 		plural?: string;
@@ -57,6 +58,9 @@
 		inServer?: (tmdbId: number) => boolean; // a movie or show it has: "In Plex"
 		// one already added: what it is now (In library, Missing, Downloading, Not monitored)
 		statusOf?: (titleId: string) => { label: string; tone: string } | null;
+		// Discover (a requester): cards ask (onpick), even one already added (it may still
+		// be on its way); no title pages, no "Read now"
+		requesting?: boolean;
 	} = $props();
 
 	const SHOWN = 12;
@@ -234,7 +238,7 @@
 				{:else}What the world is watching or listening to.{/if}
 			{:else}
 				What other people are downloading most, from your indexers' newest releases{data?.updated_at ? ` · read ${ago(data.updated_at)}` : ''}.
-				{#if data && !data.reading}<button class="link small" onclick={readNow} disabled={reading}>{reading ? 'Reading…' : 'Read now'}</button>{/if}
+				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? 'Reading…' : 'Read now'}</button>{/if}
 			{/if}
 		</p>
 
@@ -271,9 +275,9 @@
 							link={c.link}
 							rank={n + 1}
 							{square}
-							href={c.titleId ? `/title/${c.titleId}` : null}
+							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `Add ${c.name}` : `Search for ${c.name}`}
+							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `${requesting ? 'Request' : 'Add'} ${c.name}` : `Search for ${c.name}`}
 						/>
 					</li>
 				{/each}
