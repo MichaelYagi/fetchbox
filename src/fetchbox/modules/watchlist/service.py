@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, NotFoundError, ProblemError
@@ -428,6 +428,8 @@ class WatchlistService:
                 q = q.where(WatchlistItem.state.in_(states))
             if account_id:
                 q = q.where(WatchlistItem.account_id == account_id)
+            else:  # (a requester's: their requests, under Settings > Users, not here)
+                q = q.where(or_(PlexAccount.user_id.is_(None), WatchlistItem.account_id.is_(None)))
             rows = (await s.execute(q)).all()
         return [
             {"id": i.id, "account": plex or trakt or "", "source": "trakt" if trakt else "plex",

@@ -302,3 +302,14 @@ async def test_added_from_plex_without_an_invite(
     async with server.client("") as anyone:
         r = await anyone.post("/sign-in/plex/finish", json={"pin_id": 7})
         assert r.status_code == 200 and r.json()["user"] == user["username"]
+
+
+async def test_the_owners_watchlist_card_still_loads_beside_requesters_watchlists(
+    admin: httpx.AsyncClient, plex: FakePlexTv, server: Running
+) -> None:
+    plex.watchlists["f-sam"] = [_item("m-dune", "Dune")]
+    sam = (await _people(admin))["sam"]
+    await admin.post("/users", json={"name": "Sam", "media_user": sam})
+    r = await admin.get("/watchlist/items")
+    assert r.status_code == 200 and r.json() == []  # (Sam's are requests, not here)
+    assert (await admin.get("/watchlist/accounts")).status_code == 200

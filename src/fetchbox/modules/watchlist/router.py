@@ -16,7 +16,7 @@ router = APIRouter(prefix="/watchlist", tags=["watchlist"])
 _read = [Depends(require("integrations:read"))]
 _write = [Depends(require("integrations:write"))]
 
-ItemState = Literal["added", "waiting", "in_library", "dismissed", "skipped"]
+ItemState = Literal["added", "waiting", "in_library", "dismissed", "skipped", "requested"]
 
 
 def _svc(request: Request) -> WatchlistService:

@@ -5050,7 +5050,8 @@
        "waiting",
        "in_library",
        "dismissed",
-       "skipped"
+       "skipped",
+       "requested"
       ],
       "title": "State",
       "type": "string"
@@ -31554,7 +31555,8 @@
            "waiting",
            "in_library",
            "dismissed",
-           "skipped"
+           "skipped",
+           "requested"
           ],
           "type": "string"
          },

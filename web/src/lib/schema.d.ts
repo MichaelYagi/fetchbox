@@ -6020,7 +6020,7 @@ export interface components {
              * @description added (and searched for), waiting (for approval), in_library (it was already there), dismissed, or skipped (reason says why)
              * @enum {string}
              */
-            state: "added" | "waiting" | "in_library" | "dismissed" | "skipped";
+            state: "added" | "waiting" | "in_library" | "dismissed" | "skipped" | "requested";
             /**
              * Title Id
              * @description Its title in the library, once there
@@ -19962,7 +19962,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these states */
-                state?: ("added" | "waiting" | "in_library" | "dismissed" | "skipped")[] | null;
+                state?: ("added" | "waiting" | "in_library" | "dismissed" | "skipped" | "requested")[] | null;
             };
             header?: never;
             path?: never;
