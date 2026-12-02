@@ -257,7 +257,7 @@
 	{/if}
 
 	<h3>Lists</h3>
-	<p class="muted small">Follow a public list the same way: an IMDb list, a Letterboxd list or watchlist, or a TMDB list or collection (TMDB needs your key).</p>
+	<p class="muted small">Follow a public list the same way: a Letterboxd list or watchlist, or a TMDB list or collection (TMDB needs your key). IMDb lists can't be read by apps: import one into a TMDB list first.</p>
 	{#each lists as l (l.id)}
 		<div class="spread account">
 			<div>
@@ -279,7 +279,7 @@
 		</div>
 	{/each}
 	<form class="row" onsubmit={(e) => (e.preventDefault(), act('list', async () => { await post('/watchlist/lists', { url: listUrl.trim() }); listUrl = ''; }, 'Following that list.'))}>
-		<input class="grow" placeholder="https://www.imdb.com/list/ls…  or  https://letterboxd.com/you/list/…" bind:value={listUrl} autocomplete="off" required />
+		<input class="grow" placeholder="https://letterboxd.com/you/list/…  or  https://www.themoviedb.org/list/…" bind:value={listUrl} autocomplete="off" required />
 		<button disabled={!!busy}>Follow</button>
 	</form>
 
