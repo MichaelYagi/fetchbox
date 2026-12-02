@@ -95,6 +95,8 @@ class RequestsService:
         self.discovery = discovery
         self.delivery: Any = None  # email and push, beside the bell (set at startup)
         self.existing: Any = None  # the library's rescan (Restore finds the files again)
+        self.storage: Any = None  # library folders (a request goes where they can see it)
+        self.watchlist: Any = None  # Plex people (what libraries each sees)
 
     # ---- notifications (the bell) -------------------------------------------------------
 
@@ -436,21 +438,28 @@ class RequestsService:
             else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
         )
         tmdb_id, mbid = req.tmdb_id or 0, req.mbid or ""  # (create() made sure of them)
+        dest = await self._where(req, kind)
+
+        async def folder() -> str | None:
+            return dest
+
+        where = folder if dest else None
         try:
             if kind == "series":
                 return await self.media.add_series(
                     tmdb_id, profile_id=profile_id, actor=actor, search_after=later,
-                    monitor_mode=options.get("monitor_mode") or rules.series_mode,
+                    monitor_mode=options.get("monitor_mode") or rules.series_mode, folder=where,
                 )  # fmt: skip
             if kind == "music":
                 return await self.music.add_artist(
                     mbid, profile_id=profile_id, actor=actor, search_after=later,
                     monitor_mode=options.get("artist_mode") or "all",
                     album_kinds=list(options.get("album_kinds") or rules.album_kinds),
+                    folder=where,
                 )  # fmt: skip
             return await self.media.add_movie(
                 tmdb_id, profile_id=profile_id, monitored=True, actor=actor,
-                search_after=later,
+                search_after=later, folder=where,
                 minimum_availability=options.get("minimum_availability")
                 or rules.minimum_availability,
             )  # fmt: skip
@@ -459,6 +468,50 @@ class RequestsService:
             if found is None:
                 raise
             return found
+
+    async def visible(self, user: AppUser) -> set[str] | None:
+        """The media-server libraries a requester sees (None: all, or it can't say)."""
+        if not user.media_kind or not user.media_user_id:
+            return None
+        try:
+            if user.media_kind == "plex":
+                if self.watchlist is None:
+                    return None
+                got: set[str] | None = await self.watchlist.libraries_for(user.id)
+                return got
+            seen: set[str] | None = await self.integrations.user_libraries(
+                user.media_kind, user.media_user_id
+            )
+            return seen
+        except Exception as exc:
+            log.info("requests.visible_failed", user=user.username, error=str(exc))
+            return None
+
+    async def _where(self, req: MediaRequest, kind: str) -> str | None:
+        """The library folder (destination id) for a request: the default for its kind,
+        unless the requester can't see that one in the media server and another folder
+        of its kind is in a library they can. None: the default (Settings decides)."""
+        if self.storage is None:
+            return None
+        user = await self._user(req.user_id)
+        seen = await self.visible(user)
+        if seen is None:
+            return None
+        folders = await self.storage.destinations(kind)
+        if not folders:
+            return None
+        libs = await self.integrations.folder_libraries(
+            user.media_kind or "", [d.path for d in folders]
+        )
+        for d in folders:  # (the default first)
+            if libs.get(d.path) in seen:
+                return None if d is folders[0] else str(d.id)
+        server = (user.media_kind or "the server").capitalize()
+        await self.notify(await self._admins(), "not_visible",
+                          f"{_who(user)} can't see the library {req.name} goes to "
+                          f"({folders[0].name}): share it with them in {server}",
+                          req=req)  # fmt: skip
+        return None
 
     async def decline(self, request_id: str, reason: str | None, actor: Actor) -> MediaRequest:
         req = await self.get(request_id)

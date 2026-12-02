@@ -247,6 +247,33 @@ class WatchlistService:
             ).all()
         return {str(state): int(n) for state, n in rows}
 
+    async def libraries_for(self, user_id: str) -> set[str] | None:
+        """The Plex libraries a linked requester sees on your server (their own token,
+        a Plex Home user's switched one, or your sharing settings for a friend). None:
+        every library, or it can't say."""
+        account = await self.linked(user_id)
+        if account is None:
+            return None
+        owner_got = await self._owner()
+        owner = owner_got[0] if owner_got else None
+        plex = await self._plex()
+        try:
+            if account.via == "friend":
+                if owner_got is None or not owner_got[1]:
+                    return None
+                for machine in owner_got[1]:
+                    shared = await plex.shared_sections(owner_got[0], machine)
+                    if account.username.casefold() in shared:
+                        return shared[account.username.casefold()]
+                return None
+            token = await self._token_for(plex, account, owner)
+        except PlexTvError:
+            return None
+        finally:
+            await plex.aclose()
+        got: set[str] | None = await self.integrations.user_libraries("plex", "", token)
+        return got
+
     async def _token_for(self, plex: PlexTv, account: PlexAccount, owner: str | None) -> str:
         """The token that reads this account's watchlist: theirs, or a Home user's from
         your token (friends: your token)."""

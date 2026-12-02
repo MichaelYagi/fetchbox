@@ -447,3 +447,47 @@ async def test_restore_puts_a_removed_request_back(
             await s.commit()
         r = await c.post(f"/requests/{req['id']}/restore")
         assert r.status_code == 409 and "recycle folder" in r.json()["detail"]
+
+
+async def test_a_request_goes_to_a_library_they_can_see(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    from types import SimpleNamespace
+
+    svc = server.app.state.requests
+    movies = SimpleNamespace(id="d-movies", name="Movies", path="/media/Movies")
+    kids = SimpleNamespace(id="d-kids", name="Kids", path="/media/Kids")
+
+    class Storage:
+        async def destinations(self, kind: str) -> list[Any]:
+            return [movies, kids]  # (the default first)
+
+    async def folder_libraries(kind: str, folders: list[str]) -> dict[str, str | None]:
+        return {"/media/Movies": "1", "/media/Kids": "2"}
+
+    seen: dict[str, set[str] | None] = {"now": {"2"}}
+
+    async def visible(user: Any) -> set[str] | None:
+        return seen["now"]
+
+    svc.storage, svc.visible = Storage(), visible
+    server.app.state.integrations.folder_libraries = folder_libraries
+    async with requester(server, c) as (sam, _):
+        req = (await sam.post("/requests", json=_ask())).json()
+        row = await svc.get(req["id"])
+        assert await svc._where(row, "movie") == "d-kids"  # they only see Kids
+        seen["now"] = {"1", "2"}
+        assert await svc._where(row, "movie") is None  # the default: they see it
+        seen["now"] = {"9"}
+        assert await svc._where(row, "movie") is None  # none they see: the default, and…
+        notes = [n["text"] for n in (await c.get("/notices")).json()["items"]]
+        assert notes == []  # (the bell is per user: the API key isn't one)
+        admins = [u for u in (await c.get("/users")).json() if u["role"] == "admin"]
+        async with server.app.state.fb.db.sessionmaker() as s:
+            from sqlalchemy import select
+
+            from fetchbox.modules.media_requests.models import UserNotice
+
+            texts = list((await s.execute(select(UserNotice.text).where(
+                UserNotice.user_id == admins[0]["id"]))).scalars())  # fmt: skip
+        assert any("can't see the library" in t for t in texts)

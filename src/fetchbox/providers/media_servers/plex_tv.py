@@ -197,6 +197,32 @@ class PlexTv:
             raise PlexTvError("auth", "Plex didn't switch to that Home user (their PIN?)")
         return str(got)
 
+    async def shared_sections(self, token: str, machine: str) -> dict[str, set[str]]:
+        """What the owner shares from one server, by friend: {username: library keys}
+        (plex.tv's sharing settings, XML). Empty when plex.tv doesn't say."""
+        import xml.etree.ElementTree as ET
+
+        try:
+            r = await self._http.get(f"{PLEX_TV}/api/servers/{machine}/shared_servers",
+                                     headers={"X-Plex-Token": token,
+                                              "Accept": "application/xml"})  # fmt: skip
+        except httpx.HTTPError:
+            return {}
+        if r.status_code != 200:
+            return {}
+        try:
+            root = ET.fromstring(r.text)
+        except ET.ParseError:
+            return {}
+        out: dict[str, set[str]] = {}
+        for srv in root.iter("SharedServer"):
+            who = (srv.get("username") or srv.get("email") or "").casefold()
+            keys = {str(sec.get("key")) for sec in srv.iter("Section")
+                    if sec.get("shared") == "1" and sec.get("key")}  # fmt: skip
+            if who:
+                out[who] = keys
+        return out
+
     async def servers(self, token: str) -> set[str]:
         """The Plex servers an account can see (their machine identifiers)."""
         rows = await self._get(f"{PLEX_TV}/api/v2/resources", token=token, includeHttps=1)
