@@ -116,7 +116,7 @@
 	{/if}
 
 	<div class="legend row small muted">
-		{#each TONES as [t, l] (t)}<span><span class="dot {t}"></span>{l}</span>{/each}<a class="small" href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/statuses.md" target="_blank" rel="noreferrer" title="What each status means">What do these mean?</a>
+		{#each TONES as [t, l] (t)}<span><span class="dot {t}"></span>{l}</span>{/each}
 	</div>
 </main>
 

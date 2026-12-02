@@ -142,7 +142,6 @@
 				<option value="upcoming">Not out yet</option>
 				<option value="unmonitored">Not monitored</option>
 			</select>
-			<a class="small" href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/statuses.md" target="_blank" rel="noreferrer" title="What each status means">What do these mean?</a>
 			<a class="button primary" href="/add">Add</a>
 		</div>
 	</div>
