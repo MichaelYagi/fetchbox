@@ -110,3 +110,8 @@ class DownloadClientProvider(Provider):
 
     async def recheck(self, ref: ClientRef) -> None:
         raise NotImplementedError
+
+    async def skip_files(self, ref: ClientRef, paths: list[str]) -> bool:
+        """Don't download these files of the torrent (its paths, as ``files`` lists them):
+        a song wanted from an album. False: the client can't (it all downloads)."""
+        return False

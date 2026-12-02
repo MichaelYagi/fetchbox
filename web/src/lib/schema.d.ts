@@ -1853,6 +1853,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/album": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Album
+         * @description An album on MusicBrainz: by its id (Trending's), or its name and artist (a search's).
+         */
+        get: operations["find_album_api_v1_music_album_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/artists": {
         parameters: {
             query?: never;
@@ -1873,6 +1893,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Music
+         * @description Songs, albums and artists: songs and albums from Deezer (popular first, with
+         *     covers), artists from MusicBrainz with photos.
+         */
+        get: operations["find_music_api_v1_music_find_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/search": {
         parameters: {
             query?: never;
@@ -1887,6 +1928,47 @@ export interface paths {
         get: operations["search_artists_api_v1_music_search_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Song
+         * @description A song (from /music/find) on MusicBrainz, and the release to download it from.
+         */
+        get: operations["find_song_api_v1_music_song_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/want": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Want Music
+         * @description Download one album, or one song of it, and nothing else of the artist's (who is
+         *     added first, wanting nothing more, when new). The artist is returned.
+         */
+        post: operations["want_music_api_v1_music_want_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4314,6 +4396,11 @@ export interface components {
             release_date: string | null;
             /** Secondary Types */
             secondary_types: string[];
+            /**
+             * Songs
+             * @description Only these songs of it are wanted (added on their own)
+             */
+            songs?: string[] | null;
             /** Tracks */
             tracks: components["schemas"]["TrackOut"][];
             wanted: components["schemas"]["WantedOut"];
@@ -4423,6 +4510,39 @@ export interface components {
             keep_days?: number | null;
             /** @default {} */
             options: components["schemas"]["RequestOptions"];
+        };
+        /** ArtistFound */
+        ArtistFound: {
+            /** Begin Year */
+            begin_year: number | null;
+            /** Country */
+            country: string | null;
+            /**
+             * Disambiguation
+             * @description What tells same-named artists apart: "UK band"
+             */
+            disambiguation: string;
+            /**
+             * In Library
+             * @description The title id, when already added
+             */
+            in_library: string | null;
+            /** Mbid */
+            mbid: string;
+            /** Name */
+            name: string;
+            /**
+             * Picture
+             * @description A photo (Deezer's), when there is one
+             */
+            picture: string | null;
+            /** Sort Name */
+            sort_name: string;
+            /**
+             * Type
+             * @description Person, Group, Orchestra, ...
+             */
+            type: string | null;
         };
         /** ArtistHit */
         ArtistHit: {
@@ -6866,6 +6986,26 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /** MusicFound */
+        MusicFound: {
+            /** Albums */
+            albums: components["schemas"]["RecordHit"][];
+            /** Artists */
+            artists: components["schemas"]["ArtistFound"][];
+            /**
+             * First
+             * @description Which group answers the search best (shown first)
+             * @enum {string}
+             */
+            first: "songs" | "albums" | "artists";
+            /**
+             * Problem
+             * @description A source that didn't answer (the rest still did)
+             */
+            problem: string | null;
+            /** Songs */
+            songs: components["schemas"]["SongHit"][];
+        };
         /** NamingIn */
         NamingIn: {
             /** Patterns */
@@ -7282,6 +7422,47 @@ export interface components {
             id: string;
             /** Words */
             words: string;
+        };
+        /**
+         * PickOut
+         * @description A song or album found on MusicBrainz: what adding it downloads.
+         */
+        PickOut: {
+            /**
+             * Album
+             * @description The release it's downloaded from (a song: its single, else the album it first came out on)
+             */
+            album: string;
+            /**
+             * Album Kind
+             * @description album, ep, single, live, compilation or other
+             */
+            album_kind: string;
+            /** Album Mbid */
+            album_mbid: string;
+            /** Artist */
+            artist: string;
+            /** Artist Mbid */
+            artist_mbid: string;
+            /** Cover */
+            cover: string;
+            /**
+             * Have
+             * @description Already in the library (all of the album, or this song), or on its way
+             */
+            have: ("album" | "song" | "wanted") | null;
+            /**
+             * Recording
+             * @description A song: its MusicBrainz recording
+             */
+            recording: string | null;
+            /**
+             * Title
+             * @description A song: its name
+             */
+            title: string | null;
+            /** Year */
+            year: number | null;
         };
         /** PinIn */
         PinIn: {
@@ -7846,6 +8027,22 @@ export interface components {
              * @description The read's job (none: one is already running)
              */
             job_id: string | null;
+        };
+        /** RecordHit */
+        RecordHit: {
+            /** Artist */
+            artist: string;
+            /** Cover */
+            cover: string | null;
+            /**
+             * Kind
+             * @description album, ep, single or compile (Deezer's word)
+             */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Tracks */
+            tracks: number | null;
         };
         /** RedownloadIn */
         RedownloadIn: {
@@ -8822,6 +9019,34 @@ export interface components {
             /** Preferred */
             preferred?: number | null;
         };
+        /** SongHit */
+        SongHit: {
+            /**
+             * Album
+             * @description An album it's on (Deezer's), to tell versions apart
+             */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** Cover */
+            cover: string | null;
+            /**
+             * Isrc
+             * @description The recording's code: which recording it is
+             */
+            isrc: string | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Title */
+            title: string;
+        };
+        /** SongIn */
+        SongIn: {
+            /** Recording */
+            recording: string;
+            /** Title */
+            title: string;
+        };
         /** StatusInfo */
         StatusInfo: {
             /** Database */
@@ -9793,6 +10018,26 @@ export interface components {
             python: string;
             /** Version */
             version: string;
+        };
+        /** WantIn */
+        WantIn: {
+            /** Album Mbid */
+            album_mbid: string;
+            /** Artist Mbid */
+            artist_mbid: string;
+            /** Folder */
+            folder?: string | null;
+            /** Profile Id */
+            profile_id?: string | null;
+            /**
+             * Search
+             * @description Search now; empty: the Download rules'
+             */
+            search?: boolean | null;
+            /** @description Just this song of it; empty: all of it */
+            song?: components["schemas"]["SongIn"] | null;
+            /** Title Folder */
+            title_folder?: string | null;
         };
         /** WantedOut */
         WantedOut: {
@@ -15084,6 +15329,60 @@ export interface operations {
             };
         };
     };
+    find_album_api_v1_music_album_get: {
+        parameters: {
+            query?: {
+                mbid?: string | null;
+                title?: string | null;
+                artist?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     add_artist_api_v1_music_artists_post: {
         parameters: {
             query?: never;
@@ -15128,6 +15427,37 @@ export interface operations {
             };
         };
     };
+    find_music_api_v1_music_find_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicFound"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_artists_api_v1_music_search_get: {
         parameters: {
             query: {
@@ -15165,6 +15495,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_song_api_v1_music_song_get: {
+        parameters: {
+            query: {
+                title: string;
+                artist: string;
+                isrc?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    want_music_api_v1_music_want_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

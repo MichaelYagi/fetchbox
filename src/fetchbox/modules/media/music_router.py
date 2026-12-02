@@ -151,6 +151,9 @@ class AlbumOut(BaseModel):
     editions: int = Field(description="How many editions MusicBrainz knows (0: not looked up)")
     wanted: WantedOut
     tracks: list[TrackOut]
+    songs: list[str] | None = Field(
+        default=None, description="Only these songs of it are wanted (added on their own)"
+    )
 
 
 @router.get(
@@ -177,6 +180,7 @@ async def list_albums(title_id: str, request: Request) -> list[AlbumOut]:
                 TrackOut(id=t.id, disc=t.disc, number=t.number, name=t.name, length_ms=t.length_ms)
                 for t in tracks
             ],
+            songs=[str(x.get("title") or "") for x in a.songs] if a.songs else None,
         )
         for a, w, tracks in await _music(request).albums(title_id)
     ]
@@ -225,3 +229,179 @@ async def choose_edition(album_id: str, body: EditionIn, request: Request) -> Re
     """Want this edition's track list (e.g. the deluxe one)."""
     await _music(request).choose_edition(album_id, body.edition_mbid)
     return Response(status_code=204)
+
+
+# ---- songs and albums on their own ----------------------------------------------------------
+
+
+class SongHit(BaseModel):
+    title: str
+    artist: str
+    album: str = Field(description="An album it's on (Deezer's), to tell versions apart")
+    isrc: str | None = Field(description="The recording's code: which recording it is")
+    cover: str | None
+    seconds: int | None
+
+
+class RecordHit(BaseModel):
+    title: str
+    artist: str
+    kind: str = Field(description="album, ep, single or compile (Deezer's word)")
+    tracks: int | None
+    cover: str | None
+
+
+class ArtistFound(ArtistHit):
+    picture: str | None = Field(description="A photo (Deezer's), when there is one")
+
+
+class MusicFound(BaseModel):
+    songs: list[SongHit]
+    albums: list[RecordHit]
+    artists: list[ArtistFound]
+    first: Literal["songs", "albums", "artists"] = Field(
+        description="Which group answers the search best (shown first)"
+    )
+    problem: str | None = Field(description="A source that didn't answer (the rest still did)")
+
+
+@router.get("/music/find", response_model=MusicFound, dependencies=_read)
+async def find_music(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
+    """Songs, albums and artists: songs and albums from Deezer (popular first, with
+    covers), artists from MusicBrainz with photos."""
+    music = _music(request)
+    got = await music.find(q)
+    have = {t.mbid: t.id for t in await music.artists()}
+    return MusicFound(
+        songs=[SongHit(**vars(s)) for s in got["songs"]],
+        albums=[RecordHit(**vars(r)) for r in got["albums"]],
+        artists=[
+            ArtistFound(
+                mbid=a.id,
+                name=a.name,
+                sort_name=a.sort_name,
+                type=a.type,
+                country=a.country,
+                disambiguation=a.disambiguation,
+                begin_year=a.begin_year,
+                in_library=have.get(a.id),
+                picture=pic,
+            )
+            for a, pic in got["artists"]
+        ],
+        first=got["first"],
+        problem=got["problem"],
+    )
+
+
+class PickOut(BaseModel):
+    """A song or album found on MusicBrainz: what adding it downloads."""
+
+    artist_mbid: str
+    artist: str
+    album_mbid: str
+    album: str = Field(description="The release it's downloaded from (a song: its single, "
+                       "else the album it first came out on)")  # fmt: skip
+    album_kind: str = Field(description="album, ep, single, live, compilation or other")
+    year: int | None
+    cover: str
+    recording: str | None = Field(description="A song: its MusicBrainz recording")
+    title: str | None = Field(description="A song: its name")
+    have: Literal["album", "song", "wanted"] | None = Field(
+        description="Already in the library (all of the album, or this song), or on its way"
+    )
+
+
+@router.get("/music/song", response_model=PickOut, dependencies=_read, responses=pr(404, 409))
+async def find_song(
+    request: Request,
+    title: str = Query(min_length=1, max_length=500),
+    artist: str = Query(min_length=1, max_length=500),
+    isrc: str | None = Query(default=None, max_length=20),
+) -> PickOut:
+    """A song (from /music/find) on MusicBrainz, and the release to download it from."""
+    from fetchbox.providers.metadata.musicbrainz import cover_url
+
+    music = _music(request)
+    p = await music.find_song(title, artist, isrc)
+    if p is None:
+        raise ProblemError(
+            404, "Not Found", f"{title} by {artist} isn't on MusicBrainz, so it can't be added"
+        )
+    return PickOut(
+        artist_mbid=p.artist.id, artist=p.artist.name, album_mbid=p.album.id,
+        album=p.album.title, album_kind=p.album.kind,
+        year=p.album.release_date.year if p.album.release_date else None,
+        cover=cover_url(p.album.id), recording=p.recording_id, title=p.title,
+        have=await music.have(p.artist.id, p.album.id, p.recording_id, p.title),
+    )  # fmt: skip
+
+
+@router.get("/music/album", response_model=PickOut, dependencies=_read, responses=pr(404, 409, 422))
+async def find_album(
+    request: Request,
+    mbid: str | None = Query(default=None, min_length=36, max_length=36),
+    title: str | None = Query(default=None, max_length=500),
+    artist: str | None = Query(default=None, max_length=500),
+) -> PickOut:
+    """An album on MusicBrainz: by its id (Trending's), or its name and artist (a search's)."""
+    from fetchbox.providers.metadata.musicbrainz import cover_url
+
+    if not mbid and not (title and artist):
+        raise ProblemError(422, "Validation Failed", "an album's mbid, or its title and artist")
+    music = _music(request)
+    got = await music.find_album(mbid=mbid, title=title, artist=artist)
+    if got is None:
+        raise ProblemError(
+            404, "Not Found", f"{title} by {artist} isn't on MusicBrainz, so it can't be added"
+        )
+    a, g = got
+    return PickOut(
+        artist_mbid=a.id, artist=a.name, album_mbid=g.id, album=g.title, album_kind=g.kind,
+        year=g.release_date.year if g.release_date else None, cover=cover_url(g.id),
+        recording=None, title=None, have=await music.have(a.id, g.id, None),
+    )  # fmt: skip
+
+
+class SongIn(BaseModel):
+    recording: str = Field(min_length=36, max_length=36)
+    title: str = Field(min_length=1, max_length=500)
+
+
+class WantIn(BaseModel):
+    artist_mbid: str = Field(min_length=36, max_length=36)
+    album_mbid: str = Field(min_length=36, max_length=36)
+    song: SongIn | None = Field(default=None, description="Just this song of it; empty: all of it")
+    profile_id: str | None = None
+    search: bool | None = Field(default=None, description="Search now; empty: the Download rules'")
+    folder: str | None = Field(default=None, max_length=4000)
+    title_folder: str | None = Field(default=None, max_length=255)
+
+
+@router.post(
+    "/music/want", status_code=201, response_model=TitleOut, dependencies=_write,
+    responses=pr(409, 422),
+)  # fmt: skip
+async def want_music(
+    body: WantIn, request: Request, response: Response, p: CurrentPrincipal
+) -> TitleOut:
+    """Download one album, or one song of it, and nothing else of the artist's (who is
+    added first, wanting nothing more, when new). The artist is returned."""
+    music = _music(request)
+    cfg = request.app.state.config.current
+    profile_id = body.profile_id or await default_profile_id(
+        request.app.state.profiles, cfg.rules, "music"
+    )
+    if profile_id is None:
+        raise ProblemError(422, "Validation Failed", "no quality profile for music")
+    search = cfg.rules.music.search_on_add if body.search is None else body.search
+    later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
+    t, _ = await music.want(
+        body.artist_mbid, body.album_mbid,
+        song=body.song.model_dump() if body.song else None,
+        profile_id=profile_id, actor=p.actor(), search_after=later,
+        folder=_folder(request, "music", body.folder, p),
+        title_folder=own_folder(body.title_folder),
+    )  # fmt: skip
+    response.status_code = 201
+    return await _one(request.app.state.media, t, response)

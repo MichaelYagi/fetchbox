@@ -48,7 +48,7 @@ export const CORE_KINDS: readonly (MediaKind & { key: CoreKind })[] = [
 		noun: 'music artist',
 		label: 'Music artist',
 		plural: 'music artists',
-		placeholder: 'Artist, e.g. Massive Attack',
+		placeholder: 'Song, album or artist, e.g. Song 2',
 		folder: 'Artist folder',
 		possessive: "artist's",
 		profileMedia: 'music',

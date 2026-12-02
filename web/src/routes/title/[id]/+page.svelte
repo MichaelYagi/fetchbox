@@ -456,6 +456,9 @@
 	const albumLen = (a: S['AlbumOut']) => fmtLen(a.tracks.reduce((n, t) => n + (t.length_ms ?? 0), 0));
 	const monitorAlbum = (a: S['AlbumOut'], on: boolean) =>
 		act('monitor', () => patch(`/wanted/${a.wanted.id}`, { monitored: on }, a.wanted.etag));
+	// an album wanted for some songs only: all of it from now on
+	const wantWhole = (a: S['AlbumOut']) =>
+		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), `All of ${a.name} is wanted now; it's searched for.`);
 	const searchAlbum = (a: S['AlbumOut']) =>
 		act('search', () => post(`/wanted/${a.wanted.id}/search`), `Searching for ${a.name}; the best release is grabbed automatically.`);
 	const chooseAlbum = (a: S['AlbumOut']) =>
@@ -1058,7 +1061,8 @@
 									<span class="a-name">{a.name}</span>
 								</button>
 								<span class="a-meta small">
-									<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>
+									<!-- some songs wanted, not all of it: that, instead of its year -->
+									{#if a.songs && a.wanted.monitored}<span class="muted nowrap" title="Only {a.songs.join(', ')} ({a.release_date?.slice(0, 4) ?? ''})">{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{:else}<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>{/if}
 									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not monitored</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
 									<input type="checkbox" title="Monitored" aria-label="{a.name} monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 								</span>
@@ -1076,6 +1080,12 @@
 									<div class="muted small">
 										{a.release_date ?? 'No date'}{a.tracks.length ? ` · ${a.tracks.length} tracks · ${albumLen(a)}` : ''}
 									</div>
+									{#if a.songs && a.wanted.monitored}
+										<div class="small">
+											Only {a.songs.join(', ')}: the rest isn't downloaded.
+											<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>Get the whole {a.kind === 'single' ? 'single' : 'album'}</button>
+										</div>
+									{/if}
 								</div>
 								<div class="row">
 									{#if a.wanted.state === 'missing' && !a.wanted.monitored}
@@ -1101,7 +1111,7 @@
 									<table class="tracks">
 										<tbody>
 											{#each a.tracks as t (t.id)}
-												<tr>
+												<tr class:other={!!a.songs && a.wanted.monitored && !a.songs.some((x) => x.toLowerCase() === t.name.toLowerCase())}>
 													<td class="num muted">{a.tracks.some((x) => x.disc > 1) ? `${t.disc}-` : ''}{t.number}</td>
 													<td>{t.name}</td>
 													<td class="muted small">{fmtLen(t.length_ms)}</td>
@@ -1343,6 +1353,12 @@
 </div>
 
 <style>
+	.nowrap {
+		white-space: nowrap;
+	}
+	tr.other td {
+		opacity: 0.5;
+	}
 	.sidecar {
 		display: flex;
 		flex-wrap: wrap;

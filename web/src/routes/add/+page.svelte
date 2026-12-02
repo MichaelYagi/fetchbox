@@ -27,7 +27,12 @@
 			.then((k) => (pluginKinds = k))
 			.catch(() => (pluginKinds = []));
 	});
-	let artists = $state<S['ArtistHit'][] | null>(null);
+	let artists = $state<S['ArtistFound'][] | null>(null);
+	// music: songs and albums too (Deezer's search), and which group answers it best
+	let songs = $state<S['SongHit'][]>([]);
+	let records = $state<S['RecordHit'][]>([]);
+	let musicFirst = $state<'songs' | 'albums' | 'artists'>('songs');
+	let musicProblem = $state<string | null>(null);
 	let artistMode = $state('future');
 	let albumKinds = $state<string[]>(['album']);
 	let addingArtist = $state<string | null>(null);
@@ -102,9 +107,55 @@
 		return own.choices.find((c) => c.files > 0 && ownPick === `use:${c.name}`) ?? null;
 	});
 	// What "Add" was clicked on: the dialog asks how before anything is added or downloaded.
+	// A song or an album on its own (music): what was clicked, then where MusicBrainz says it
+	// comes from (its single, else its album: what downloads)
+	type Release = {
+		what: 'song' | 'album';
+		name: string;
+		artist: string;
+		cover: string | null;
+		find: Record<string, string>; // what /music/song or /music/album is asked with
+		pick: S['PickOut'] | null;
+		problem: string | null;
+		token: number; // which click (a lookup answering late is for an earlier one)
+	};
 	let pending = $state<
-		{ kind: 'movie' | 'series'; r: S['TitleSummary'] } | { kind: 'music'; a: S['ArtistHit'] } | null
+		| { kind: 'movie' | 'series'; r: S['TitleSummary'] }
+		| { kind: 'music'; a: S['ArtistHit']; release?: Release }
+		| null
 	>(null);
+	const someone = (name: string): S['ArtistHit'] => ({
+		mbid: '',
+		name,
+		sort_name: name,
+		type: null,
+		country: null,
+		disambiguation: '',
+		begin_year: null,
+		in_library: null
+	});
+	let clicks = 0;
+	function askRelease(release: Omit<Release, 'pick' | 'problem' | 'token'>) {
+		const token = ++clicks;
+		const r: Release = { ...release, pick: null, problem: null, token };
+		ask({ kind: 'music', a: someone(release.artist), release: r });
+		searchNow = true; // (picked to download: now)
+		get<S['PickOut']>(release.what === 'song' ? '/music/song' : '/music/album', release.find)
+			.then((pick) => {
+				const p = pending;
+				if (p?.kind !== 'music' || p.release?.token !== token) return;
+				p.release.pick = pick;
+				p.a.mbid = pick.artist_mbid;
+				p.a.name = pick.artist;
+			})
+			.catch((err) => {
+				const p = pending;
+				if (p?.kind !== 'music' || p.release?.token !== token) return;
+				p.release.problem = err instanceof ApiError ? err.message : String(err);
+			});
+	}
+	const KIND_WORD: Record<string, string> = { album: 'album', ep: 'EP', single: 'single', live: 'live album', compilation: 'compilation', other: 'release' };
+	const minutes = (s: number | null | undefined) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 	let dialog = $state<HTMLDialogElement | null>(null);
 	// Library folders from Settings: the dialog's Folder starts at the default for the kind.
 	let folders = $state<S['DestinationOut'][]>([]);
@@ -272,7 +323,8 @@
 		e.preventDefault();
 		const p = pending;
 		if (!p) return;
-		if (p.kind === 'music') await addArtist(p.a);
+		if (p.kind === 'music' && p.release) await addRelease(p.release);
+		else if (p.kind === 'music') await addArtist(p.a);
 		else await add(p.r);
 		if (!error) close();
 	}
@@ -314,8 +366,14 @@
 		error = null;
 		try {
 			if (k === 'music') {
-				const a = await get<S['ArtistHit'][]>('/music/search', { q: query });
-				if (mine === seq) artists = a;
+				const f = await get<S['MusicFound']>('/music/find', { q: query });
+				if (mine === seq) {
+					artists = f.artists;
+					songs = f.songs;
+					records = f.albums;
+					musicFirst = f.first;
+					musicProblem = f.problem;
+				}
 			} else {
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
 				if (mine === seq) results = r;
@@ -336,6 +394,8 @@
 		seq++;
 		results = null;
 		artists = null;
+		songs = [];
+		records = [];
 		searched = '';
 		busy = false;
 		error = null;
@@ -382,6 +442,29 @@
 		}
 	}
 
+	async function addRelease(r: Release) {
+		const pick = r.pick;
+		if (!pick) return;
+		addingArtist = pick.artist_mbid;
+		error = null;
+		try {
+			const t = await post<Title>('/music/want', {
+				artist_mbid: pick.artist_mbid,
+				album_mbid: pick.album_mbid,
+				song: pick.recording && pick.title ? { recording: pick.recording, title: pick.title } : null,
+				profile_id: profile,
+				search: searchNow,
+				...folderChoice('music'),
+				...ownChoice()
+			});
+			await goto(`/title/${t.id}`);
+		} catch (err) {
+			error = err instanceof ApiError ? err : new ApiError(0, String(err));
+		} finally {
+			addingArtist = null;
+		}
+	}
+
 	async function add(r: S['TitleSummary']) {
 		adding = r.tmdb_id;
 		error = null;
@@ -410,7 +493,7 @@
 </script>
 
 <main>
-	<h1>{pluginKind ? `Add to ${pluginKind.name}` : `Add a ${noun}`}</h1>
+	<h1>{pluginKind ? `Add to ${pluginKind.name}` : kind === 'music' ? 'Add music' : `Add a ${noun}`}</h1>
 	<div class="tabs" role="tablist">
 		{#each CORE_KINDS as { key: k, tab: label } (k)}
 			<button
@@ -446,7 +529,7 @@
 			<button class="primary" disabled={!q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
 		</div>
 		{#if kind === 'music'}
-			<p class="muted small hint">Artists, albums and track lists come from MusicBrainz.</p>
+			<p class="muted small hint">A song or an album downloads just that; an artist, what you choose of theirs.</p>
 		{:else if !tmdbKey && (kind === 'movie' || kind === 'series')}
 			<p class="muted small hint">
 				{kind === 'series' ? 'Shows come from TVmaze' : 'Movies come from Wikidata and Wikipedia'}, no key needed. Not finding it, or want
@@ -467,10 +550,54 @@
 		</div>
 	{/if}
 
-	{#if artists !== null}
-		{#if artists.length === 0}
-			<p class="empty">No artists found for “{searched}”.</p>
-		{:else}
+	{#snippet songGroup()}
+		{#if songs.length}
+			<h2 class="group">Songs</h2>
+			<div class="results">
+				{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
+					{@const open = () =>
+						askRelease({ what: 'song', name: sg.title, artist: sg.artist, cover: sg.cover, find: { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) } })}
+					<ResultCard
+						poster={sg.cover}
+						square
+						compact
+						name={sg.title}
+						detail={sg.artist}
+						stat={minutes(sg.seconds)}
+						onopen={() => pickIf(addingArtist === null && !!profile, open)}
+						busy={addingArtist !== null || !profile}
+						chosen={pending?.kind === 'music' && pending.release?.what === 'song' && pending.release.name === sg.title && pending.release.artist === sg.artist}
+						label="Add the song {sg.title} by {sg.artist}"
+					/>
+				{/each}
+			</div>
+		{/if}
+	{/snippet}
+	{#snippet albumGroup()}
+		{#if records.length}
+			<h2 class="group">Albums</h2>
+			<div class="results">
+				{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
+					{@const open = () =>
+						askRelease({ what: 'album', name: rc.title, artist: rc.artist, cover: rc.cover, find: { title: rc.title, artist: rc.artist } })}
+					<ResultCard
+						poster={rc.cover}
+						square
+						name={rc.title}
+						detail={rc.artist}
+						stat={[KIND_WORD[rc.kind === 'compile' ? 'compilation' : rc.kind] ?? 'album', rc.tracks ? `${rc.tracks} track${rc.tracks === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase())}
+						onopen={() => pickIf(addingArtist === null && !!profile, open)}
+						busy={addingArtist !== null || !profile}
+						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
+						label="Add the album {rc.title} by {rc.artist}"
+					/>
+				{/each}
+			</div>
+		{/if}
+	{/snippet}
+	{#snippet artistGroup()}
+		{#if artists?.length}
+			<h2 class="group">Artists</h2>
 			<div class="results">
 				{#each artists as a (a.mbid)}
 					{@const open = () => ask({ kind: 'music', a })}
@@ -482,12 +609,16 @@
 						tabindex="0"
 						class="card result pick"
 						class:busy={!a.in_library && (addingArtist !== null || !profile)}
-						class:chosen={pending?.kind === 'music' && pending.a.mbid === a.mbid}
+						class:chosen={pending?.kind === 'music' && !pending.release && pending.a.mbid === a.mbid}
 						aria-label={a.in_library ? `${a.name}: ${status(a.in_library).label.replace('✓ ', '')}` : `Add ${a.name}`}
 						onclick={a.in_library ? undefined : () => pickIf(addingArtist === null && !!profile, open)}
 						onkeydown={a.in_library ? undefined : (e: KeyboardEvent) => pickKey(e, addingArtist === null && !!profile, open)}
 					>
-						<div class="avatar" aria-hidden="true">{a.name.slice(0, 1)}</div>
+						{#if a.picture}
+							<img class="avatar" src={a.picture} alt="" loading="lazy" />
+						{:else}
+							<div class="avatar" aria-hidden="true">{a.name.slice(0, 1)}</div>
+						{/if}
 						<div class="body">
 							<div class="spread">
 								<strong>{a.name}</strong>
@@ -506,6 +637,22 @@
 				{/each}
 			</div>
 		{/if}
+	{/snippet}
+
+	{#if artists !== null}
+		{#if !artists.length && !songs.length && !records.length}
+			<p class="empty">Nothing found for “{searched}”.</p>
+		{:else}
+			{#if musicProblem}<p class="muted small">{musicProblem}: search again to try again.</p>{/if}
+			<!-- the group that answers the search best first: "Blur" the band, "Song 2" the song -->
+			{#if musicFirst === 'artists'}
+				{@render artistGroup()}{@render albumGroup()}{@render songGroup()}
+			{:else if musicFirst === 'albums'}
+				{@render albumGroup()}{@render songGroup()}{@render artistGroup()}
+			{:else}
+				{@render songGroup()}{@render albumGroup()}{@render artistGroup()}
+			{/if}
+		{/if}
 	{/if}
 
 	{#if results === null && artists === null}
@@ -517,7 +664,10 @@
 			serverApp={server.app}
 			inServer={(id) => inServer(kind, id)}
 			onpick={(i) => {
-				if (i.artist) ask({ kind: 'music', a: i.artist });
+				// an album (or single): that, not all of the artist's music
+				if (i.artist && i.album?.mbid)
+					askRelease({ what: 'album', name: i.album.name, artist: i.artist.name, cover: `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, find: { mbid: i.album.mbid } });
+				else if (i.artist) ask({ kind: 'music', a: i.artist });
 				else if (i.summary) ask({ kind: kind as 'movie' | 'series', r: i.summary });
 			}}
 			onsearch={(text) => {
@@ -557,20 +707,36 @@
 	<dialog bind:this={dialog} onclose={closed} oncancel={cancelKey} aria-labelledby="add-title">
 		{#if pending}
 			{@const isMusic = pending.kind === 'music'}
-			{@const name = pending.kind === 'music' ? pending.a.name : `${pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
+			{@const rel = pending.kind === 'music' ? pending.release : undefined}
+			{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
 			<form method="dialog" class="stack" onsubmit={confirmAdd}>
 				<div class="head">
 					{#if pending.kind !== 'music'}
 						<Cover src={pending.r.poster_url} name={pending.r.name} width="56px" radius="6px" eager />
+					{:else if rel}
+						<Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager />
 					{/if}
 					<div>
 						<h2 id="add-title">Add {name}</h2>
 						<p class="muted small">
-							{kindOf(pending.kind).label} · nothing is
-							added or downloaded until you confirm
+							{#if rel}
+								{rel.what === 'song' ? 'Song' : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? 'album').replace(/^./, (c) => c.toUpperCase())}
+								by {rel.pick?.artist ?? rel.artist}{rel.what === 'album' && rel.pick?.year ? ` · ${rel.pick.year}` : ''}
+							{:else}
+								{kindOf(pending.kind).label} · nothing is added or downloaded until you confirm
+							{/if}
 						</p>
 						<!-- to be sure it's the right one before anything downloads -->
-						{#if pending.kind === 'music'}
+						{#if rel}
+							{#if rel.pick}
+								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
+								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
+									<span class="have-badge small">In your library</span>
+								{:else if rel.pick.have === 'wanted'}
+									<span class="have-badge small">On its way</span>
+								{/if}
+							{/if}
+						{:else if pending.kind === 'music'}
 							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
 						{:else}
 							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
@@ -583,6 +749,21 @@
 						{/if}
 					</div>
 				</div>
+				<!-- a song or an album: what downloads (only that) -->
+				{#if rel}
+					{#if rel.problem}
+						<p class="notice error small">{rel.problem}</p>
+					{:else if !rel.pick}
+						<p class="muted small">Finding it on MusicBrainz…</p>
+					{:else if rel.what === 'song'}
+						<p class="small about">
+							From the {KIND_WORD[rel.pick.album_kind] ?? 'release'} <strong>{rel.pick.album}</strong>{rel.pick.year ? ` (${rel.pick.year})` : ''}.
+							Only this song is downloaded{rel.pick.album_kind === 'single' ? '' : ', not the rest of the album'}.
+						</p>
+					{:else}
+						<p class="small about">Only this {KIND_WORD[rel.pick.album_kind] ?? 'album'} is downloaded, not the rest of {rel.pick.artist}'s music.</p>
+					{/if}
+				{/if}
 				<!-- what it's about: to be sure it's the right one (search results and Trending) -->
 				{#if pending.kind !== 'music' && pending.r.overview}
 					<p class="small about">{pending.r.overview}</p>
@@ -624,7 +805,7 @@
 							{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 						</select>
 					</label>
-				{:else if pending.kind === 'music'}
+				{:else if pending.kind === 'music' && !rel}
 					<label class="field">
 						Download
 						<select bind:value={artistMode}>
@@ -637,7 +818,7 @@
 							<label class="inline check small"><input type="checkbox" value={v} bind:group={albumKinds} /> {l}</label>
 						{/each}
 					</fieldset>
-				{:else}
+				{:else if pending.kind !== 'music'}
 					<label class="field">
 						Start searching
 						<select bind:value={availability}>
@@ -694,7 +875,7 @@
 					</fieldset>
 				{/if}
 
-				{#if !(pending.kind !== 'movie' && (isMusic ? artistMode : monitorMode) === 'none')}
+				{#if rel || !(pending.kind !== 'movie' && (isMusic ? artistMode : monitorMode) === 'none')}
 					<label class="inline check">
 						<input type="checkbox" bind:checked={searchNow} /> Search for it right away
 					</label>
@@ -702,6 +883,8 @@
 				<p class="muted small hint">
 					{#if pending.kind === 'series' && monitorMode === 'future'}
 						Episodes that have already aired aren't downloaded; new ones are, as they air.
+					{:else if rel}
+						You can change this later on {rel.pick?.artist ?? rel.artist}'s page.
 					{:else if pending.kind === 'music' && artistMode === 'future'}
 						Albums already out aren't downloaded; new ones are, when they're released.
 					{:else if pending.kind === 'movie'}
@@ -717,7 +900,7 @@
 					<button type="button" onclick={close} disabled={adding !== null || addingArtist !== null}>Cancel</button>
 					<button
 						class="primary"
-						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && albumKinds.length === 0)}
+						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !rel.pick)}
 					>
 						{#if adding !== null || addingArtist !== null}
 							{isMusic ? 'Adding… (asking MusicBrainz)' : 'Adding…'}
@@ -1036,10 +1219,16 @@
 		flex: 1;
 		min-width: 0;
 	}
+	h2.group {
+		margin: 1.4rem 0 -0.4rem;
+		font-size: 0.95rem;
+		color: var(--muted);
+	}
 	.avatar {
 		width: 56px;
 		height: 56px;
 		border-radius: 50%;
+		object-fit: cover;
 		background: var(--surface-2);
 		display: grid;
 		place-items: center;

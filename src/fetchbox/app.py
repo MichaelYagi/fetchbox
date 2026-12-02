@@ -249,6 +249,7 @@ def create_app(
         )
         downloads.register_jobs()
         app.state.downloads = downloads
+        downloads.choose_files = music.skip_for  # songs wanted from an album: their files only
         releases.protocols = downloads.protocols
         storage = StorageService(
             db,

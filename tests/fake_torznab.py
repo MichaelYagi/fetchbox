@@ -43,6 +43,7 @@ class Item:
     extra: dict[str, str] = field(default_factory=dict)
     nzb: bool = False  # a Usenet post: its enclosure is an NZB
     published: str = "Wed, 18 Nov 2026 10:00:00 +0000"  # its pubDate (RFC 822)
+    torrent: bytes | None = None  # the .torrent its link downloads (else a stand-in)
 
     def xml(self, n: int) -> str:
         attrs = {"category": str(self.category), **self.extra}
@@ -107,6 +108,12 @@ class FakeTorznab:
             n = req.url.path.rsplit("/", 1)[1]
             if n == "redirect":
                 return httpx.Response(302, headers={"location": "magnet:?xt=urn:btih:" + "c" * 40})
+            if n.isdigit() and int(n) < len(self.items) and self.items[int(n)].torrent:
+                return httpx.Response(
+                    200,
+                    content=self.items[int(n)].torrent,
+                    headers={"content-type": "application/x-bittorrent"},
+                )
             if any(i.nzb for i in self.items):
                 return httpx.Response(
                     200, content=NZB, headers={"content-type": "application/x-nzb"}

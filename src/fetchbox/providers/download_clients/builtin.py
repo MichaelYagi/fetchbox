@@ -702,6 +702,21 @@ class BuiltinClient(DownloadClientProvider):
         h.save_resume_data(lt.save_resume_flags_t.save_info_dict)
         self._pending_saves += 1
 
+    async def skip_files(self, ref: ClientRef, paths: list[str]) -> bool:
+        h = self._handle(ref)
+        ti = h.torrent_file()
+        if ti is None:
+            return False
+        fs = ti.layout() if hasattr(ti, "layout") else ti.files()
+        skip = set(paths)
+        names = self._renamed.get(ref, {})
+        prios = list(h.get_file_priorities())
+        for i in range(fs.num_files()):
+            if (names.get(i) or fs.file_path(i)) in skip:
+                prios[i] = 0
+        h.prioritize_files(prios)
+        return True
+
     async def recheck(self, ref: ClientRef) -> None:
         self._handle(ref).force_recheck()
 

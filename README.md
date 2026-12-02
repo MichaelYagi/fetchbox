@@ -24,6 +24,10 @@ What it does:
 - **Movies, TV and music**, one workflow: find a title, choose its quality, and it's
   searched for, grabbed, downloaded, imported, renamed and filed. New episodes and albums
   are picked up as they're announced, and the Calendar shows what's coming.
+- **A song, an album, or an artist:** search finds songs ("Song 2"), albums and artists.
+  Adding a song downloads just that song: its single when there was one, else the album
+  with only that track's file downloaded (torrents skip the rest). An album adds just
+  that album; an artist, what you choose of theirs.
 - **Straight into Plex:** downloads go into the library folder itself and are filed in
   place, named the way Plex, Jellyfin and Emby match best, and the media server rescans just
   the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,
@@ -213,6 +217,7 @@ both recommended: a **TMDB key** and **Prowlarr**.
 | Movie and show information | Finding titles, their years, episodes, cast and dates | Nothing: built in. Shows from [TVmaze](https://www.tvmaze.com), movies from [Wikidata](https://www.wikidata.org) and Wikipedia, no key needed |
 | **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Sources → Movie and show information. Remove it there any time to go back to the built-in sources |
 | MusicBrainz | Music: artists, albums and tracks | Nothing: built in, no key needed |
+| Deezer search | Music search: songs, albums and artists ranked by popularity, with covers and artist photos (what's added still comes from MusicBrainz) | Nothing: built in, no key; only the words you search for are sent |
 | TheTVDB key | Optional: anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Sources |
 | **Prowlarr** (or Jackett, recommended) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Sources → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
 | Usenet (optional) | Releases from Usenet, alongside torrents | A Usenet indexer (add it as **Newznab**, or in Prowlarr) and a news server account, set up in **SABnzbd** or **NZBGet**; add that client in Settings → Sources → Download clients. Fetchbox sends it each NZB, files the finished download, then removes it from the client |

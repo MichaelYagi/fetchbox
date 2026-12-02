@@ -23,7 +23,12 @@
 	import { ago, ApiError, get, post, type S } from './api.ts';
 	import ResultCard from './ResultCard.svelte';
 
-	export type Pick = { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; hit?: S['TrendingHit'] | null };
+	export type Pick = {
+		summary?: S['TitleSummary'] | null;
+		artist?: S['TrendingArtist'] | null;
+		album?: S['TrendingAlbum'] | null; // music: the album (or single) itself is what's added
+		hit?: S['TrendingHit'] | null;
+	};
 	type Card = {
 		key: string;
 		name: string;
@@ -169,8 +174,8 @@
 				overview: i.summary?.overview ?? '',
 				tags: [],
 				poster: i.poster_url,
-				titleId: i.title_id,
-				pick: i.summary || i.artist ? { summary: i.summary, artist: i.artist } : null,
+				titleId: i.album?.mbid ? null : i.title_id, // (an album: its dialog says if it is here)
+				pick: i.summary || i.artist ? { summary: i.summary, artist: i.artist, album: i.album } : null,
 				search: i.name,
 				link: away(i.summary, i.album),
 				rating: i.summary?.rating,
@@ -187,8 +192,8 @@
 			overview: i.summary?.overview ?? i.hit?.overview ?? '',
 			tags: i.qualities,
 			poster: i.poster_url,
-			titleId: i.title_id,
-			pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, hit: i.hit } : null,
+			titleId: i.album?.mbid ? null : i.title_id,
+			pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, album: i.album, hit: i.hit } : null,
 			search: i.search,
 			link: away(i.summary, i.album),
 			rating: i.summary?.rating,
@@ -277,7 +282,7 @@
 							{square}
 							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `${requesting ? 'Request' : 'Add'} ${c.name}` : `Search for ${c.name}`}
+							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `${requesting ? 'Request' : 'Add'} ${square && c.detail ? `${c.detail} by ${c.name}` : c.name}` : `Search for ${c.name}`}
 						/>
 					</li>
 				{/each}

@@ -19,6 +19,7 @@
 		link = null,
 		rank = null,
 		square = false,
+		compact = false,
 		href = null,
 		onopen = () => {},
 		busy = false,
@@ -37,6 +38,7 @@
 		link?: [string, string] | null; // [address, site]
 		rank?: number | null;
 		square?: boolean; // album covers
+		compact?: boolean; // a song: a smaller row
 		href?: string | null;
 		onopen?: () => void;
 		busy?: boolean;
@@ -57,7 +59,7 @@
 	}
 </script>
 
-<div class="card result" class:busy class:chosen role="button" tabindex="0" aria-label={label} onclick={open} onkeydown={key}>
+<div class="card result" class:busy class:chosen class:compact role="button" tabindex="0" aria-label={label} onclick={open} onkeydown={key}>
 	<div class="art" class:square>
 		<Cover src={poster} name={name} width="100%" ratio={square ? '1' : '2 / 3'} radius="6px" />
 		{#if rank}<span class="rank" aria-hidden="true">{rank}</span>{/if}
@@ -116,6 +118,13 @@
 	}
 	.art.square {
 		width: 84px;
+	}
+	.compact {
+		padding: 0.5rem 0.75rem;
+		align-items: center;
+	}
+	.compact .art.square {
+		width: 52px;
 	}
 	.rank {
 		position: absolute;
