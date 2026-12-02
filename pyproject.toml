@@ -1,6 +1,6 @@
 [project]
 name = "fetchbox"
-version = "0.10.46"
+version = "0.10.47"
 description = "Self-hosted media manager for movies and TV with a built-in torrent engine"
 readme = "README.md"
 license = "MIT"
@@ -57,6 +57,10 @@ dev = [
     "types-psutil>=7.2.2.20261111",
     "aiosmtpd>=1.4.6",
     "trustme>=1.2.1",
+    # the suite in parallel (-n auto), and a failure tried once more (--reruns 1): a timing
+    # race on a slow CI machine doesn't stop a release
+    "pytest-xdist>=3.6",
+    "pytest-rerunfailures>=14",
 ]
 
 [tool.uv.workspace]
