@@ -8,6 +8,7 @@
 	import { loadTitles } from '#lib/libraryIndex.ts';
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
+	import CastList from '#lib/CastList.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
 	let q = $state('');
@@ -117,17 +118,22 @@
 	$effect(() => {
 		if (pending && dialog && !dialog.open) dialog.showModal();
 	});
-	// A few scenes from the movie or show (TMDB backdrops), to tell it apart from others
-	// with the same name. Shown when TMDB has some; the dialog never waits for them.
+	// A few scenes from the movie or show (TMDB backdrops), and its cast (as on its page),
+	// to tell it apart from others with the same name. Shown when TMDB has them; the dialog
+	// never waits for them.
 	let shots = $state<string[]>([]);
+	let cast = $state<S['CastMember'][]>([]);
 	$effect(() => {
 		const p = pending;
 		shots = [];
+		cast = [];
 		if (!p || p.kind === 'music') return;
 		const path = p.kind === 'movie' ? `/discovery/movies/${p.r.tmdb_id}` : `/discovery/series/${p.r.tmdb_id}`;
 		get<S['MovieDetail'] | S['SeriesDetail']>(path)
 			.then((d) => {
-				if (pending === p) shots = (d.backdrop_urls ?? []).slice(0, 4);
+				if (pending !== p) return;
+				shots = (d.backdrop_urls ?? []).slice(0, 4);
+				cast = d.cast ?? [];
 			})
 			.catch(() => {});
 	});
@@ -589,6 +595,12 @@
 						{/each}
 					</div>
 				{/if}
+				{#if cast.length}
+					<div class="cast-row">
+						<span class="small muted">Cast</span>
+						<CastList {cast} />
+					</div>
+				{/if}
 
 				<details class="change">
 				<summary>
@@ -734,6 +746,11 @@
 </main>
 
 <style>
+	.cast-row {
+		display: grid;
+		gap: 0.3rem;
+		min-width: 0;
+	}
 	.shots {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
