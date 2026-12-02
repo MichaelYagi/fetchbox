@@ -1,0 +1,10 @@
+# release name                                          | title          | issues | year | quality
+Frank Herbert - Dune (1965) [EPUB]                      | Dune           | 1      | 1965 | EPUB
+Herbert, Frank - Dune.epub                              | Dune           | 1      |      | EPUB
+Dune by Frank Herbert (retail) (azw3)                   | Dune           | 1      |      | AZW3
+Ursula K. Le Guin - The Left Hand of Darkness (1969).mobi | The Left Hand of Darkness | 1 | 1969 | MOBI
+Andy Weir - Project Hail Mary (2021) (Retail) (PDF)     | Project Hail Mary | 1   | 2021 | PDF
+Andy Weir - Project Hail Mary                           | Project Hail Mary | 1   |      |
+Andy Weir - Project Hail Mary (Unabridged) (MP3)        | -
+Frank Herbert - Dune Audiobook                          | -
+Dune                                                    | -
