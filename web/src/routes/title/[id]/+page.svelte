@@ -1072,8 +1072,8 @@
 			<h2>{pluginItems.length} {itemWord}{pluginItems.length === 1 ? '' : 's'}</h2>
 			<div class="table-wrap">
 				<table class="episodes">
-					<colgroup>
-						<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" style:--act-width={actWidth} /><col class="c-rest" />
+					<colgroup style:--act-width={actWidth}>
+						<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" /><col class="c-rest" />
 					</colgroup>
 					<thead>
 						<!-- every item at once, lined up with theirs: wanted, and Search for all missing -->
@@ -1113,8 +1113,8 @@
 					<!-- the season's line shares the episodes' columns: its checkbox above theirs, its Search above theirs -->
 					<div class="table-wrap">
 						<table class="episodes">
-							<colgroup>
-								<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" style:--act-width={actWidth} /><col class="c-rest" />
+							<colgroup style:--act-width={actWidth}>
+								<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" /><col class="c-rest" />
 							</colgroup>
 							<thead>
 								<tr class="season-head">
@@ -1150,7 +1150,10 @@
 											{/each}
 										</div>
 									</td>
+									<!-- the whole season's tick box and Search, over its episodes' own: shown with
+									     them (collapsed, there's nothing for them to line up with) -->
 									<td>
+										{#if open[x.number]}
 										<!-- what its episodes are: all ticked, none, or some (–); clicking ticks or
 										     unticks them all (a season with none listed yet: its own setting) -->
 										<input
@@ -1162,8 +1165,9 @@
 											onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
 											disabled={!!busy}
 										/>
+										{/if}
 									</td>
-									<td class="act"><button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title="Search for the season's missing episodes">Search</button></td>
+									<td class="act">{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title="Search for the season's missing episodes">Search</button>{/if}</td>
 									<td class="rest"></td>
 								</tr>
 							</thead>
@@ -1360,16 +1364,18 @@
 		background-image:
 			linear-gradient(
 				to bottom,
-				color-mix(in srgb, var(--bg) 30%, transparent) 0%,
-				color-mix(in srgb, var(--bg) 55%, transparent) 60%,
+				transparent 0%,
+				color-mix(in srgb, var(--bg) 25%, transparent) 65%,
 				var(--bg) 100%
 			),
 			linear-gradient(
 				to right,
-				color-mix(in srgb, var(--bg) 93%, transparent) 0%,
-				color-mix(in srgb, var(--bg) 90%, transparent) 50%,
-				color-mix(in srgb, var(--bg) 70%, transparent) 75%,
-				transparent 95%
+				color-mix(in srgb, var(--bg) 84%, transparent) 0%,
+				/* where the text is, measured from the left of the page's 1200px column (so the
+				   same on any screen width): shaded, the picture soft behind it; then clear */
+				color-mix(in srgb, var(--bg) 80%, transparent) calc(max(0px, (100% - 1200px) / 2) + 960px),
+				color-mix(in srgb, var(--bg) 35%, transparent) calc(max(0px, (100% - 1200px) / 2) + 1120px),
+				transparent calc(max(0px, (100% - 1200px) / 2) + 1320px)
 			),
 			var(--backdrop);
 		background-size: cover;
@@ -1876,8 +1882,8 @@
 			background-image:
 				linear-gradient(
 					to bottom,
-					color-mix(in srgb, var(--bg) 60%, transparent) 0%,
-					color-mix(in srgb, var(--bg) 92%, transparent) 42%,
+					color-mix(in srgb, var(--bg) 35%, transparent) 0%,
+					color-mix(in srgb, var(--bg) 85%, transparent) 45%,
 					var(--bg) 100%
 				),
 				var(--backdrop);
@@ -2002,13 +2008,21 @@
 		table-layout: fixed;
 		width: 100%;
 	}
+	/* the box the columns must fit in (cqw, for the name's width below) */
+	:global(.table-wrap):has(> .episodes) {
+		container-type: inline-size;
+	}
 	/* The columns, for the season's line and its episodes alike */
 	.episodes .c-num {
 		width: 3.5rem;
 	}
 	/* the name as wide as it needs, up to a point; the spare room after the buttons */
+	/* (never so wide that the columns overflow the season's box: then it gives way) */
 	.episodes .c-name {
-		width: min(26rem, 40vw);
+		width: max(
+			8rem,
+			min(26rem, 40vw, calc(100cqw - 3.75rem - 7rem - 10rem - 2.5rem - var(--act-width, 5.5rem)))
+		);
 	}
 	.episodes td.rest {
 		padding: 0;
@@ -2078,7 +2092,9 @@
 			overflow: hidden;
 			font-size: 0;
 		}
-		.episodes td.state > * {
+		/* (the badge is its own component: :global, or the page's scoped style misses it and
+		   Safari shows it twice) */
+		.episodes td.state > :global(*) {
 			display: none;
 		}
 		.phone-state {
