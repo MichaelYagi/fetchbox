@@ -31,7 +31,7 @@
 	const STATE: Record<string, [string, string]> = {
 		added: ['ok', 'Added'],
 		waiting: ['warn', 'Waiting'],
-		in_library: ['', 'Already here'],
+		in_library: ['', 'Already in Fetchbox'],
 		dismissed: ['', 'Dismissed'],
 		skipped: ['warn', 'Skipped']
 	};

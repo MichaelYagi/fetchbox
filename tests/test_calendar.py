@@ -34,6 +34,10 @@ async def test_calendar_lists_episodes_and_movie_dates(c: httpx.AsyncClient, fak
     assert films == [("2022-01-14", "cinema"), ("2022-02-01", "digital")]
     assert all(x["title_id"] == movie["id"] and x["state"] == "missing"
                for x in rows if x["kind"] == "movie")  # fmt: skip
+    # each movie date says when the movie counts as out (its minimum availability: here
+    # released, so the digital date): a passed cinema date before then is "Not out yet"
+    assert {x["available_from"] for x in rows if x["kind"] == "movie"} == {"2022-02-01"}
+    assert all(x["available_from"] is None for x in rows if x["kind"] == "episode")
     first = rows[0]
     assert first["episode_name"] == "Ep 1" and first["monitored"]
 

@@ -249,6 +249,11 @@ to record what holds the database: write transactions held over a second, a task
 its own write, and any moment the server's event loop is blocked for over half a second,
 each with the code responsible. Attach that file to a bug report.
 
+## Statuses
+
+What *In library*, *Missing*, *Not out yet*, *Not monitored*, *In Plex*, *Held* and the
+rest mean, and the Monitored tick box: [Statuses](docs/statuses.md).
+
 ## Plugins
 
 Plugins add to Fetchbox without changing it: subtitles, a new kind of thing to collect,

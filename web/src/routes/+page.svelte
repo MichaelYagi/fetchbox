@@ -9,7 +9,7 @@
 	let coming = $state<S['CalendarEntry'][]>([]);
 	let error = $state('');
 	let filter = $state('');
-	let show = $state<'all' | 'missing' | 'acquired' | 'active'>('all');
+	let show = $state<'all' | 'missing' | 'acquired' | 'active' | 'upcoming' | 'unmonitored'>('all');
 	// A tab per media kind in the library, with how many: Movies, TV, Music, and a plugin's
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
@@ -92,6 +92,8 @@
 				if (show === 'missing') return s === 'missing';
 				if (show === 'acquired') return s === 'acquired';
 				if (show === 'active') return s === 'downloading';
+				if (show === 'upcoming') return s === 'upcoming';
+				if (show === 'unmonitored') return s === 'unmonitored';
 				return true;
 			})
 			.sort((a, b) =>
@@ -137,7 +139,10 @@
 				<option value="acquired">In library</option>
 				<option value="active">Downloading</option>
 				<option value="missing">Missing</option>
+				<option value="upcoming">Not out yet</option>
+				<option value="unmonitored">Not monitored</option>
 			</select>
+			<a class="small" href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/statuses.md" target="_blank" rel="noreferrer" title="What each status means">What do these mean?</a>
 			<a class="button primary" href="/add">Add</a>
 		</div>
 	</div>

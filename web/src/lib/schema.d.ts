@@ -3871,6 +3871,11 @@ export interface components {
              */
             album?: string | null;
             /**
+             * Available From
+             * @description Movies: when it counts as out (by its minimum availability); null: now
+             */
+            available_from?: string | null;
+            /**
              * Date
              * Format: date
              */

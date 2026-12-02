@@ -1150,6 +1150,19 @@
       "description": "Music: the album (name is the artist)",
       "title": "Album"
      },
+     "available_from": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies: when it counts as out (by its minimum availability); null: now",
+      "title": "Available From"
+     },
      "date": {
       "format": "date",
       "title": "Date",

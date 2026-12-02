@@ -3,6 +3,8 @@
 	import { ApiError, get, post, type S } from './api.ts';
 	import Cover from './Cover.svelte';
 	import Trending from './Trending.svelte';
+	import { statusOf } from './PosterCard.svelte';
+	import { loadTitles } from './libraryIndex.ts';
 
 	// Adding a title of a plugin's media kind (a comic series): the kind's own search, the
 	// same clickable results and an Add dialog asking which of its items to want.
@@ -15,6 +17,15 @@
 	let busy = $state(false);
 	let error = $state('');
 	let pending = $state<Hit | null>(null);
+	// each added title's state, for its card (In library, Missing, Downloading, Not monitored)
+	let titles = $state(new Map<string, S['TitleOut']>());
+	$effect(() => {
+		loadTitles().then((t) => (titles = t)).catch(() => {});
+	});
+	const status = (id: string) => {
+		const t = titles.get(id);
+		return t ? statusOf(t) : { label: '✓ In library', tone: 'acquired' };
+	};
 	let monitor = $state<'all' | 'future' | 'none'>('all');
 	let adding = $state(false);
 	let dialog = $state<HTMLDialogElement | null>(null);
@@ -103,6 +114,7 @@
 	<Trending
 		kind={kind.id}
 		plural="{kind.name.toLowerCase()} titles"
+		statusOf={(id) => status(id)}
 		onpick={(i) => {
 			if (i.hit) pending = i.hit;
 		}}
@@ -120,10 +132,10 @@
 		<div class="results">
 			{#each hits as h (h.ref)}
 				{#if h.title_id}
-					<a class="card result pick" href="/title/{h.title_id}" aria-label="{h.name}: in your library">
+					<a class="card result pick" href="/title/{h.title_id}" aria-label="{h.name}: {status(h.title_id).label.replace('✓ ', '')}">
 						<Cover src={h.poster_url} name={h.name} width="72px" radius="6px" />
 						<div class="body">
-							<div class="spread"><strong>{h.name} {h.year ? `(${h.year})` : ''}</strong><span class="owned small">In library</span></div>
+							<div class="spread"><strong>{h.name} {h.year ? `(${h.year})` : ''}</strong><span class="owned small {status(h.title_id).tone}">{status(h.title_id).label}</span></div>
 							<p class="muted small overview">{h.overview}</p>
 						</div>
 					</a>
@@ -195,6 +207,21 @@
 		border-radius: 999px;
 		border: 1px solid var(--border);
 		color: var(--muted);
+		white-space: nowrap;
+	}
+	/* as the Library poster's chip */
+	.owned.acquired {
+		color: var(--ok);
+		border-color: currentColor;
+	}
+	.owned.missing {
+		color: var(--warn);
+		border-color: currentColor;
+	}
+	.owned.downloading,
+	.owned.upcoming {
+		color: var(--accent);
+		border-color: currentColor;
 	}
 	.field {
 		display: grid;

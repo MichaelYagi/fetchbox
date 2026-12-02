@@ -4,6 +4,8 @@
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
+	import { statusOf } from '#lib/PosterCard.svelte';
+	import { loadTitles } from '#lib/libraryIndex.ts';
 	import Trending from '#lib/Trending.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
@@ -63,6 +65,12 @@
 	// what's in the library already, by "movie:438631" / "series:95396" (TMDB numbers movies
 	// and shows separately: the same number can be both)
 	let owned = $state(new Map<string, string>());
+	// each one's state, for its card (In library, Missing, Downloading, Not monitored)
+	let titles = $state(new Map<string, Title>());
+	const status = (id: string) => {
+		const t = titles.get(id);
+		return t ? statusOf(t) : { label: '✓ In library', tone: 'acquired' as const };
+	};
 	// what Plex (or Jellyfin, Emby) has, by "movie:438631": marked "In Plex", and adding one
 	// leaves "Search now" off (nothing downloads that the server already has)
 	let server = $state<{ app: string; ids: Set<string> }>({ app: '', ids: new Set() });
@@ -270,18 +278,15 @@
 		get<S['DestinationOut'][]>('/destinations').then((d) => (folders = d));
 	});
 	$effect(() => {
-		// every title, page by page (a library can have more than one page of them)
-		(async () => {
-			const all = new Map<string, string>();
-			let cursor: string | null = null;
-			for (let n = 0; n < 200; n++) {
-				const page: S['TitlePage'] = await get<S['TitlePage']>('/titles', { limit: 500, ...(cursor ? { cursor } : {}) });
-				for (const t of page.items) if (t.tmdb_id) all.set(`${t.kind}:${t.tmdb_id}`, t.id);
-				cursor = page.next_cursor;
-				if (!cursor) break;
-			}
-			owned = all;
-		})().catch(() => {});
+		// every title (all its pages), by id and by "movie:438631"
+		loadTitles()
+			.then((byId) => {
+				const all = new Map<string, string>();
+				for (const t of byId.values()) if (t.tmdb_id) all.set(`${t.kind}:${t.tmdb_id}`, t.id);
+				owned = all;
+				titles = byId;
+			})
+			.catch(() => {});
 	});
 
 	// Movies and TV search as you type (TMDB is quick, and the server caches); music only on
@@ -467,7 +472,7 @@
 						class="card result pick"
 						class:busy={!a.in_library && (addingArtist !== null || !profile)}
 						class:chosen={pending?.kind === 'music' && pending.a.mbid === a.mbid}
-						aria-label={a.in_library ? `${a.name}: in your library` : `Add ${a.name}`}
+						aria-label={a.in_library ? `${a.name}: ${status(a.in_library).label.replace('✓ ', '')}` : `Add ${a.name}`}
 						onclick={a.in_library ? undefined : () => pickIf(addingArtist === null && !!profile, open)}
 						onkeydown={a.in_library ? undefined : (e: KeyboardEvent) => pickKey(e, addingArtist === null && !!profile, open)}
 					>
@@ -475,7 +480,7 @@
 						<div class="body">
 							<div class="spread">
 								<strong>{a.name}</strong>
-								{#if a.in_library}<span class="owned small">In library</span>{/if}
+								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small {st.tone}">{st.label}</span>{/if}
 							</div>
 							<div class="muted small">
 								{[a.type, a.country, a.begin_year ? `since ${a.begin_year}` : null]
@@ -497,6 +502,7 @@
 		<Trending
 			{kind}
 			plural={info.plural}
+			statusOf={(id) => status(id)}
 			serverApp={server.app}
 			inServer={(id) => inServer(kind, id)}
 			onpick={(i) => {
@@ -527,7 +533,7 @@
 						class="card result pick"
 						class:busy={!mine && (adding !== null || !profile)}
 						class:chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
-						aria-label={mine ? `${r.name}: in your library` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
+						aria-label={mine ? `${r.name}: ${status(mine).label.replace('✓ ', '')}` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
 						onclick={mine ? undefined : () => pickIf(adding === null && !!profile, open)}
 						onkeydown={mine ? undefined : (e: KeyboardEvent) => pickKey(e, adding === null && !!profile, open)}
 					>
@@ -535,7 +541,7 @@
 						<div class="body">
 							<div class="spread">
 								<strong>{r.name} {r.year ? `(${r.year})` : ''}{#if r.rating}<span class="star" title="Viewers' rating">★ {r.rating.toFixed(1)}</span>{/if}</strong>
-								{#if mine}<span class="owned small">In library</span>{:else if inServer(r.kind, r.tmdb_id)}<span class="inplex small">In {server.app}</span>{/if}
+								{#if mine}{@const st = status(mine)}<span class="owned small {st.tone}">{st.label}</span>{:else if inServer(r.kind, r.tmdb_id)}<span class="inplex small">In {server.app}</span>{/if}
 							</div>
 							{#if r.original_name && r.original_name !== r.name}
 								<div class="muted small">{r.original_name}</div>
@@ -988,6 +994,20 @@
 		border: 1px solid var(--border);
 		color: var(--muted);
 		white-space: nowrap;
+	}
+	/* as the Library poster's chip: in the library, missing, downloading */
+	.owned.acquired {
+		color: var(--ok);
+		border-color: currentColor;
+	}
+	.owned.missing {
+		color: var(--warn);
+		border-color: currentColor;
+	}
+	.owned.downloading,
+	.owned.upcoming {
+		color: var(--accent);
+		border-color: currentColor;
 	}
 	/* (screenshots: see .shots and .stage) */
 	img {

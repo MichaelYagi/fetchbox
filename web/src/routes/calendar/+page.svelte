@@ -60,17 +60,21 @@
 		if (e.kind === 'item') return [e.episode !== null ? `#${e.episode}` : '', e.episode_name ?? ''].filter(Boolean).join(' ');
 		return e.kind === 'episode' ? `S${pad(e.season)}E${pad(e.episode)}` : RELEASE[e.release ?? ''] ?? '';
 	}
+	// as everywhere: a file there is In library (ticked or not); then Not monitored; a movie
+	// is out once its "start searching" day comes (a passed cinema date when you wait for
+	// digital is still Not out yet)
 	function tone(e: Entry): string {
-		if (!e.monitored) return 'off';
 		if (e.state === 'acquired') return 'ok';
+		if (!e.monitored) return 'off';
 		if (['grabbed', 'downloading', 'importing', 'searching'].includes(e.state)) return 'busy';
+		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
 		return e.date <= today ? 'missing' : 'upcoming';
 	}
 	const TONES: [string, string][] = [
-		['ok', 'Downloaded'],
+		['ok', 'In library'],
 		['busy', 'Downloading'],
-		['missing', 'Out, not downloaded yet'],
-		['upcoming', 'Coming up'],
+		['missing', 'Missing'],
+		['upcoming', 'Not out yet'],
 		['off', 'Not monitored']
 	];
 </script>
@@ -112,7 +116,7 @@
 	{/if}
 
 	<div class="legend row small muted">
-		{#each TONES as [t, l] (t)}<span><span class="dot {t}"></span>{l}</span>{/each}
+		{#each TONES as [t, l] (t)}<span><span class="dot {t}"></span>{l}</span>{/each}<a class="small" href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/statuses.md" target="_blank" rel="noreferrer" title="What each status means">What do these mean?</a>
 	</div>
 </main>
 

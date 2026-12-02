@@ -262,7 +262,7 @@
 			searchNote = '';
 			const r = await post<S['PluginSearchOut']>(`/plugins/titles/${id}/search`, itemIds ? { item_ids: itemIds } : {});
 			searchNote = !r.searched
-				? `Nothing to search: no released ${itemWord} is wanted and missing`
+				? `Nothing to search: no released ${itemWord} is monitored and missing`
 				: r.grabbed
 					? `Searched ${plural(r.searched, itemWord)}: grabbed ${plural(r.grabbed, 'release')} (see Queue)`
 					: r.results
@@ -380,11 +380,14 @@
 		act('mode', () => patch(`/titles/${id}`, { monitor_mode: mode }, title!.etag));
 	const setAvailability = (v: string) =>
 		act('availability', () => patch(`/titles/${id}`, { minimum_availability: v }, title!.etag));
+	// anything monitored that isn't released yet (movie, episode, album, item): one wording
+	const notOut = (date?: string | null) => (date ? `Not out yet (${date})` : 'Not out yet');
+	const todayIso = () => new Date().toISOString().slice(0, 10);
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
 	// Missing only when wanted (ticked), out and not here; unticked and not here: not wanted
 	function epState(e: S['EpisodeOut']): string {
-		if (e.wanted.state === 'missing' && !e.wanted.monitored) return 'Not wanted';
-		if (e.wanted.state === 'missing' && !aired(e)) return e.air_date ? `Airs ${e.air_date}` : 'Not aired';
+		if (e.wanted.state === 'missing' && !e.wanted.monitored) return 'Not monitored';
+		if (e.wanted.state === 'missing' && !aired(e)) return notOut(e.air_date);
 		return '';
 	}
 	function seasonCount(x: S['SeasonOut']): string {
@@ -569,10 +572,13 @@
 		const out: [string, string][] = [];
 		const total = files.reduce((n, f) => n + f.size, 0);
 		const c = title.episodes ?? title.albums ?? title.items ?? null;
-		if (c && c.monitored) {
+		if (c) {
+			// files there count, ticked or not; "x of all its episodes" (as the poster's bar)
 			if (!c.acquired) return out;
-			out.push(['check', c.missing ? `${c.acquired} of ${c.monitored} ${title.episodes ? 'episodes' : title.albums ? 'albums' : 'items'}` : 'In your library']);
-		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In your library']);
+			const all = title.episodes?.episodes ?? title.albums?.albums ?? title.items?.items ?? c.acquired;
+			const noun = title.episodes ? 'episodes' : title.albums ? 'albums' : 'items';
+			out.push(['check', c.missing ? `${c.acquired} of ${all} ${noun}` : 'In library']);
+		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In library']);
 		else return out;
 		const f = files[0];
 		if (f && files.length === 1) {
@@ -729,7 +735,7 @@
 					{/if}
 				</div>
 				{#if strip.length}
-					<div class="strip" aria-label="In your library">
+					<div class="strip" aria-label="In library">
 						{#each strip as [icon, text], i (i)}
 							<span class="strip-item" class:ok={icon === 'check'}>
 								<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -780,7 +786,9 @@
 				{/if}
 				{#if wanted}
 					<div class="row">
-						<Badge state={wanted.state} monitored={wanted.monitored} />
+						{#if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
+							<span class="muted small">{notOut(title.available_from)}</span>
+						{:else}<Badge state={wanted.state} monitored={wanted.monitored} />{/if}
 						{#if wanted.lock}<span class="badge" title="Automatic search leaves it alone">Locked</span>{/if}
 						{#if wanted.state === 'acquired'}
 							<span class="badge {wanted.cutoff_met ? 'ok' : 'warn'}">
@@ -850,7 +858,7 @@
 						<div class="row small">
 							<span class="badge ok">{title.albums.acquired} downloaded</span>
 							{#if title.albums.missing}<span class="badge warn">{title.albums.missing} missing</span>{/if}
-							<span class="muted">{title.albums.monitored} of {title.albums.albums} albums wanted</span>
+							<span class="muted">{title.albums.monitored} of {title.albums.albums} albums monitored</span>
 						</div>
 					{/if}
 					<div class="row">
@@ -871,7 +879,7 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every wanted, released album still to get">Search all missing</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every monitored, released album still to get">Search all missing</button>{/if}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
@@ -930,7 +938,7 @@
 					{#if pluginItems.length}
 						<div class="row small">
 							<span class="badge ok">{pluginItems.filter((i) => i.state === 'acquired').length} downloaded</span>
-							<span class="muted">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} wanted</span>
+							<span class="muted">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} monitored</span>
 						</div>
 					{/if}
 					{#if pq}
@@ -948,7 +956,7 @@
 					<div class="row small">{@render sizes()}</div>
 					{@render refusedNote()}
 					<div class="row actions">
-						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every wanted, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
+						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every monitored, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
@@ -999,8 +1007,8 @@
 								</button>
 								<span class="a-meta small">
 									<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>
-									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not wanted</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">Not out</span>{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title="Wanted" aria-label="{a.name} wanted" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not monitored</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
+									<input type="checkbox" title="Monitored" aria-label="{a.name} monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 								</span>
 							</div>
 						{/each}
@@ -1019,11 +1027,11 @@
 								</div>
 								<div class="row">
 									{#if a.wanted.state === 'missing' && !a.wanted.monitored}
-										<span class="muted small">Not wanted</span>
+										<span class="muted small">Not monitored</span>
 									{:else if a.wanted.state === 'missing' && !released(a)}
-										<span class="muted small">{a.release_date ? `Out ${a.release_date}` : 'Not out yet'}</span>
+										<span class="muted small">{notOut(a.release_date)}</span>
 									{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title="Wanted" aria-label="Wanted" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									<input type="checkbox" title="Monitored" aria-label="Monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 									<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>Search</button>
 									<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>Choose a release</button>
 								</div>
@@ -1069,11 +1077,11 @@
 					<thead>
 						<!-- every item at once, lined up with theirs: wanted, and Search for all missing -->
 						<tr class="season-head">
-							<td colspan="4"><strong>All {itemWord}s</strong> <span class="muted small">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} wanted</span></td>
+							<td colspan="4"><strong>All {itemWord}s</strong> <span class="muted small">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} monitored</span></td>
 							<td>
-								<input type="checkbox" title="Every {itemWord} wanted, or none" aria-label="All {itemWord}s wanted" checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
+								<input type="checkbox" title="Every {itemWord} monitored, or none" aria-label="All {itemWord}s monitored" checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
 							</td>
-							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title="Every wanted, released {itemWord} still to get">Search</button></td>
+							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title="Every monitored, released {itemWord} still to get">Search</button></td>
 							<td class="rest"></td>
 						</tr>
 					</thead>
@@ -1083,8 +1091,8 @@
 								<td class="num muted">{i.number ?? ''}</td>
 								<td>{i.name ?? `#${i.number ?? ''}`}</td>
 								<td class="muted small date">{i.released ?? ''}</td>
-								<td><Badge state={i.state} monitored={i.monitored} />{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}</td>
-								<td><input type="checkbox" title="Wanted" aria-label="Wanted" checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
+								<td>{#if i.state === 'missing' && i.monitored && (!i.released || i.released > todayIso())}<span class="muted small">{notOut(i.released)}</span>{:else}<Badge state={i.state} monitored={i.monitored} />{/if}{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}</td>
+								<td><input type="checkbox" title="Monitored" aria-label="Monitored" checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
 								<td class="act">
 									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title="Search for this {itemWord} and grab the best release">Search</button>
 									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{a.label}</button>{/if}{/each}
@@ -1147,7 +1155,7 @@
 										<input
 											type="checkbox"
 											title={x.episodes.length ? 'Want every episode of this season, or none' : 'Want this season’s episodes when they’re listed'}
-											aria-label="Whole season wanted"
+											aria-label="Whole season monitored"
 											checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
 											indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
 											onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}

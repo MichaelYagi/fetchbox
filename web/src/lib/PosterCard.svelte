@@ -1,18 +1,28 @@
 <script lang="ts" module>
 	import type { Title } from './api.ts';
 
-	export type Stage = 'acquired' | 'missing' | 'downloading' | 'unmonitored';
+	export type Stage = 'acquired' | 'missing' | 'downloading' | 'unmonitored' | 'upcoming';
 
-	/** Where a title stands, for its poster's chip. */
+	const today = () => new Date().toISOString().slice(0, 10);
+
+	/** Where a title stands, for its poster's chip (and every card about it). */
 	export function stageOf(t: Title, downloading: boolean): Stage {
 		if (downloading) return 'downloading';
 		const c = counts(t);
-		if (c) return c.monitored === 0 ? 'unmonitored' : c.missing > 0 ? 'missing' : 'acquired';
+		if (c) {
+			// nothing ticked: In library when files are there anyway (as a movie), else not monitored
+			if (c.monitored === 0) return c.acquired > 0 ? 'acquired' : 'unmonitored';
+			if (c.missing > 0) return 'missing'; // (missing counts only what's out)
+			// nothing missing: complete, or nothing out yet (monitored, none here, none out)
+			return c.acquired === 0 ? 'upcoming' : 'acquired';
+		}
 		const w = t.wanted[0];
 		if (!w) return 'missing';
 		if (!w.monitored && w.state !== 'acquired') return 'unmonitored';
 		if (['grabbed', 'downloading', 'importing'].includes(w.state)) return 'downloading';
-		return w.state === 'acquired' ? 'acquired' : 'missing';
+		if (w.state === 'acquired') return 'acquired';
+		// a movie before it's out (by when you said to start searching: cinemas, digital, disc)
+		return t.available_from && t.available_from > today() ? 'upcoming' : 'missing';
 	}
 
 	/** A show's, artist's or plugin title's counts (a movie has none). */
@@ -23,6 +33,25 @@
 		return null;
 	}
 
+	/** What a card says about a title already added (search results, Trending): as its
+	 *  poster's chip and its page say, not just "added". */
+	export function statusOf(t: Title): { label: string; tone: Stage } {
+		const stage = stageOf(t, false);
+		const c = counts(t);
+		const label =
+			stage === 'acquired'
+				? '✓ In library'
+				: stage === 'downloading'
+					? 'Downloading'
+					: stage === 'unmonitored'
+						? 'Not monitored'
+						: stage === 'upcoming'
+							? 'Not out yet'
+							: c && c.acquired > 0
+							? `Missing ${c.noun}`
+							: 'Missing';
+		return { label, tone: stage };
+	}
 	// (the generated poster lives in Cover.svelte; re-exported for older imports)
 	export { generated } from './Cover.svelte';
 </script>
@@ -39,7 +68,6 @@
 
 	const stage = $derived(stageOf(title, progress != null));
 	const c = $derived(counts(title));
-	const CHIP: Record<Stage, string> = { acquired: 'In your library', missing: 'Missing', downloading: 'Downloading', unmonitored: 'Not wanted' };
 	const away = $derived<[string, string] | null>(
 		(title.kind === 'movie' || title.kind === 'series') && title.tmdb_id
 			? [`https://www.themoviedb.org/${title.kind === 'movie' ? 'movie' : 'tv'}/${title.tmdb_id}`, 'TMDB']
@@ -47,6 +75,8 @@
 				? [`https://musicbrainz.org/artist/${title.mbid}`, 'MusicBrainz']
 				: null
 	);
+	// as search results and Trending say it (Missing episodes when some are there)
+	const chipLabel = $derived(statusOf(title).label.replace('✓ ', ''));
 	const ring = $derived(progress == null ? 0 : Math.max(0.02, Math.min(progress, 1)));
 </script>
 
@@ -57,13 +87,13 @@
 	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
 	<div class="art">
 		<Cover src={title.poster_url} name={title.name} fill radius="0" />
-		<span class="chip {stage}" title={CHIP[stage]} aria-label={CHIP[stage]}>
+		<span class="chip {stage}" title={chipLabel} aria-label={chipLabel}>
 			{#if stage === 'downloading'}
 				<svg viewBox="0 0 20 20" aria-hidden="true">
 					<circle cx="10" cy="10" r="7.5" class="track" />
 					<circle cx="10" cy="10" r="7.5" class="fill" style:stroke-dasharray="{ring * 47.1} 47.1" />
 				</svg>
-			{:else if stage === 'acquired'}✓{:else if stage === 'missing'}!{:else}–{/if}
+			{:else if stage === 'acquired'}✓{:else if stage === 'missing'}!{:else if stage === 'upcoming'}…{:else}–{/if}
 		</span>
 		{#if c && c.total > 0}
 			<span class="bar" title="{c.acquired} of {c.total} {c.noun} in your library" aria-label="{c.acquired} of {c.total} {c.noun} in your library">
@@ -167,6 +197,9 @@
 	}
 	.chip.unmonitored {
 		color: var(--muted);
+	}
+	.chip.upcoming {
+		color: var(--accent);
 	}
 	.chip svg {
 		width: 1.2rem;

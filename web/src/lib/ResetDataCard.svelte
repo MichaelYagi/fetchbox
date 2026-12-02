@@ -37,7 +37,7 @@
 
 <div class="card zone">
 	<p>
-		Deletes your movies, shows, artists and albums, the wanted list, history, the queue, the blocklist and the
+		Deletes your movies, shows, artists and albums, what's monitored, history, the queue, the blocklist and the
 		activity log. Downloads in progress are stopped and their unfinished data deleted.
 	</p>
 	<p>
