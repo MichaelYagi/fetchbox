@@ -4,6 +4,7 @@ and how long what they asked for is kept."""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -349,3 +350,45 @@ async def test_media_server_sign_in_is_off_unless_turned_on(
         assert (await anyone.post("/sign-in/plex")).status_code == 403
         r = await anyone.post("/sign-in/media", json={"username": "sam", "password": "x"})
         assert r.status_code == 403
+
+
+async def test_their_notifications_are_emailed_and_pushed(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    class Mailer:
+        async def send_to(self, to: str, subject: str, body: str, *, sender_name: str) -> None:
+            sent.append(("email", f"{to}|{subject}|{body.splitlines()[0]}"))
+
+    async def mailer() -> Mailer:
+        return Mailer()
+
+    def ntfy(req: httpx.Request) -> httpx.Response:
+        sent.append(("push", f"{req.url}|{req.headers['title']}|{req.content.decode()}"))
+        return httpx.Response(200)
+
+    server.app.state.notifications.mailer = mailer
+    delivery = server.app.state.requests.delivery
+    delivery.transport = httpx.MockTransport(ntfy)
+    async with requester(server, c) as (sam, user):
+        r = await c.patch(f"/users/{user['id']}", json={
+            "email": "sam@example.com", "notify_email": True,
+            "ntfy_url": "https://ntfy.sh/sam-fetchbox"})  # fmt: skip
+        assert r.json()["notify_email"] and r.json()["ntfy_url"]
+        assert (await c.post(f"/users/{user['id']}/notify-test")).json() == {
+            "email": "ok", "push": "ok"}  # fmt: skip
+        sent.clear()
+        req = (await sam.post("/requests", json=_ask())).json()
+        await c.post(f"/requests/{req['id']}/decline", json={"reason": "not tonight"})
+        for _ in range(50):
+            if len(sent) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        assert (
+            "email",
+            "sam@example.com|Fetchbox: Declined|Dune was declined: not tonight",
+        ) in sent
+        assert any(k == "push" and "Declined" in v for k, v in sent)
+        bad = await c.patch(f"/users/{user['id']}", json={"ntfy_url": "not a url"})
+        assert bad.status_code == 422

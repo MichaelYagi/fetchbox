@@ -3710,6 +3710,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/notify-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Notify Test
+         * @description Send them a test notification, by email and push (whichever is set).
+         */
+        post: operations["notify_test_api_v1_users__user_id__notify_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/sign-out": {
         parameters: {
             query?: never;
@@ -8862,6 +8882,19 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** TestSent */
+        TestSent: {
+            /**
+             * Email
+             * @description Emailed: ok, or why not (null: not set)
+             */
+            email: string | null;
+            /**
+             * Push
+             * @description Pushed: ok, or why not (null: not set)
+             */
+            push: string | null;
+        };
         /** Tier */
         Tier: {
             /** Name */
@@ -9443,6 +9476,17 @@ export interface components {
              */
             name: string;
             /**
+             * Notify Email
+             * @description Their notifications are emailed
+             * @default false
+             */
+            notify_email: boolean;
+            /**
+             * Ntfy Url
+             * @description Their notifications are pushed here
+             */
+            ntfy_url?: string | null;
+            /**
              * Requests
              * @description Their requests, every state
              * @default 0
@@ -9527,6 +9571,17 @@ export interface components {
              */
             name: string;
             /**
+             * Notify Email
+             * @description Their notifications are emailed
+             * @default false
+             */
+            notify_email: boolean;
+            /**
+             * Ntfy Url
+             * @description Their notifications are pushed here
+             */
+            ntfy_url?: string | null;
+            /**
              * Requests
              * @description Their requests, every state
              * @default 0
@@ -9575,6 +9630,13 @@ export interface components {
             media_user?: components["schemas"]["MediaUser"] | null;
             /** Name */
             name?: string | null;
+            /** Notify Email */
+            notify_email?: boolean | null;
+            /**
+             * Ntfy Url
+             * @description https://ntfy.sh/their-topic (empty: none)
+             */
+            ntfy_url?: string | null;
             /** Role */
             role?: ("admin" | "requester") | null;
         };
@@ -19409,6 +19471,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    notify_test_api_v1_users__user_id__notify_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSent"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

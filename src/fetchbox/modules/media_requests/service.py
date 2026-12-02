@@ -93,6 +93,7 @@ class RequestsService:
         self.library = library
         self.integrations = integrations
         self.discovery = discovery
+        self.delivery: Any = None  # email and push, beside the bell (set at startup)
 
     # ---- notifications (the bell) -------------------------------------------------------
 
@@ -110,6 +111,11 @@ class RequestsService:
         for uid in set(user_ids):
             await self.bus.emit("requests.notice", subject=Subject(type="user", id=uid),
                                 kind=kind)  # fmt: skip
+            if self.delivery is not None:
+                async with self.db.sessionmaker() as s:
+                    user = await s.get(AppUser, uid)
+                if user is not None and user.enabled:
+                    self.delivery.send(user, kind, text)
 
     async def _admins(self) -> list[str]:
         async with self.db.sessionmaker() as s:

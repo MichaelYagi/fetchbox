@@ -38,6 +38,10 @@ class AppUser(IdMixin, Base):
     media_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     media_user_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)  # (invites)
+    # their notifications (the bell) also reach them: by email (to ``email``), and pushed
+    # to an ntfy topic (https://ntfy.sh/their-topic, or your own ntfy server)
+    notify_email: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    ntfy_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class UserLogin(IdMixin, Base):

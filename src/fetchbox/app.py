@@ -406,6 +406,9 @@ def create_app(
         )  # fmt: skip
         app.state.requests = requests
         watchlist.requests = requests
+        from fetchbox.modules.media_requests.delivery import Delivery
+
+        requests.delivery = Delivery(app.state.notifications, config)
 
         @state.jobs.handler(TICK_JOB, queue="net", max_attempts=1)
         async def _tick_requests(ctx: Any) -> dict[str, Any]:

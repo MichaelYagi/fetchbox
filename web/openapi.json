@@ -11780,6 +11780,40 @@
     "title": "TestResult",
     "type": "object"
    },
+   "TestSent": {
+    "properties": {
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Emailed: ok, or why not (null: not set)",
+      "title": "Email"
+     },
+     "push": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pushed: ok, or why not (null: not set)",
+      "title": "Push"
+     }
+    },
+    "required": [
+     "email",
+     "push"
+    ],
+    "title": "TestSent",
+    "type": "object"
+   },
    "Tier": {
     "properties": {
      "name": {
@@ -13342,6 +13376,24 @@
       "title": "Name",
       "type": "string"
      },
+     "notify_email": {
+      "default": false,
+      "description": "Their notifications are emailed",
+      "title": "Notify Email",
+      "type": "boolean"
+     },
+     "ntfy_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their notifications are pushed here",
+      "title": "Ntfy Url"
+     },
      "requests": {
       "default": 0,
       "description": "Their requests, every state",
@@ -13527,6 +13579,24 @@
       "title": "Name",
       "type": "string"
      },
+     "notify_email": {
+      "default": false,
+      "description": "Their notifications are emailed",
+      "title": "Notify Email",
+      "type": "boolean"
+     },
+     "ntfy_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their notifications are pushed here",
+      "title": "Ntfy Url"
+     },
      "requests": {
       "default": 0,
       "description": "Their requests, every state",
@@ -13682,6 +13752,30 @@
        }
       ],
       "title": "Name"
+     },
+     "notify_email": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notify Email"
+     },
+     "ntfy_url": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "https://ntfy.sh/their-topic (empty: none)",
+      "title": "Ntfy Url"
      },
      "role": {
       "anyOf": [
@@ -30541,6 +30635,71 @@
      }
     ],
     "summary": "Email Invite",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}/notify-test": {
+   "post": {
+    "description": "Send them a test notification, by email and push (whichever is set).",
+    "operationId": "notify_test_api_v1_users__user_id__notify_test_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TestSent"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Notify Test",
     "tags": [
      "requests"
     ]
