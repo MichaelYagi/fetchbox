@@ -978,9 +978,10 @@
 			<h2>Cast</h2>
 			<div class="cast">
 				{#each extra.cast as m, i (i)}
-					<!-- each opens their IMDb page (TMDB's when IMDb has none) -->
-					{@const href = m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : m.tmdb_id ? `https://www.themoviedb.org/person/${m.tmdb_id}` : null}
-					<svelte:element this={href ? 'a' : 'div'} class="person" {href} target={href ? '_blank' : null} rel={href ? 'noreferrer' : null} title={href ? `${m.name} on ${m.imdb_id ? 'IMDb' : 'TMDB'}` : null}>
+					<!-- each opens their TMDB page, as titles do (it links on to IMDb); IMDb's only
+					     when there's no TMDB page (a movie's cast from Wikidata, without a TMDB key) -->
+					{@const href = m.tmdb_id ? `https://www.themoviedb.org/person/${m.tmdb_id}` : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null}
+					<svelte:element this={href ? 'a' : 'div'} class="person" {href} target={href ? '_blank' : null} rel={href ? 'noreferrer' : null} title={href ? `${m.name} on ${m.tmdb_id ? 'TMDB' : 'IMDb'}` : null}>
 						{#if m.photo_url}<img src={m.photo_url} alt="" loading="lazy" />{:else}<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{/if}
 						<span class="who">{m.name}</span>
 						{#if m.character}<span class="muted small role">{m.character}</span>{/if}
