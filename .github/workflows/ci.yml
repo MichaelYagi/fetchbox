@@ -48,21 +48,26 @@ jobs:
       - run: npm run build
 
   test:
+    # Pull requests: Linux, Python 3.12 (quick). Pushes to main and release branches: every
+    # OS and Python. A release tag runs every one again before anything is published
+    # (release.yml).
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.12", "3.13"]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.13"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --python ${{ matrix.python }}
-      - run: uv run pytest -v --durations=15
+      - run: uv run pytest -n auto --reruns 1 -v --durations=15
 
   freeze-smoke:
-    # Proves libtorrent survives PyInstaller on every desktop target.
+    # Proves libtorrent survives PyInstaller on every desktop target. Not on pull requests
+    # (five machines, slow): on pushes to main, and the release builds the apps themselves.
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:

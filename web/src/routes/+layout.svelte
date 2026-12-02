@@ -10,8 +10,11 @@
 	import Bell from '#lib/Bell.svelte';
 	import { isAdmin } from '#lib/signIn.ts';
 	import { showFullTextOnHover } from '#lib/fullText.ts';
+	import { letGoAfterDialogs } from '#lib/dialogFocus.ts';
 	// text cut short anywhere shows in full on hover
 	$effect(() => showFullTextOnHover());
+	// a dialog closed with Escape leaves no highlight on the row that opened it
+	$effect(() => letGoAfterDialogs());
 
 	let { children } = $props();
 

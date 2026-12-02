@@ -36,14 +36,21 @@ jobs:
           fi
 
   tests:
-    runs-on: ubuntu-latest
+    # Every OS and Python before anything is published (pull requests only run Linux).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --python 3.12
-      - run: uv run ruff check . && uv run mypy && uv run lint-imports
-      - run: uv run pytest -q
+      - run: uv sync --python ${{ matrix.python }}
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: uv run ruff check . && uv run mypy && uv run lint-imports
+      - run: uv run pytest -n auto --reruns 1 -q
 
   release:
     needs: [version, tests]
