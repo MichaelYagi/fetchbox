@@ -7,6 +7,7 @@
 	import { statusOf } from '#lib/PosterCard.svelte';
 	import { loadTitles } from '#lib/libraryIndex.ts';
 	import Trending from '#lib/Trending.svelte';
+	import ResultCard from '#lib/ResultCard.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
 	let q = $state('');
@@ -524,34 +525,21 @@
 				{#each results as r (r.tmdb_id)}
 					{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
 					{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
-					<div class="hit">
-					<svelte:element
-						this={mine ? 'a' : 'div'}
-						href={mine ? `/title/${mine}` : undefined}
-						role={mine ? undefined : 'button'}
-						tabindex="0"
-						class="card result pick"
-						class:busy={!mine && (adding !== null || !profile)}
-						class:chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
-						aria-label={mine ? `${r.name}: ${status(mine).label.replace('✓ ', '')}` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
-						onclick={mine ? undefined : () => pickIf(adding === null && !!profile, open)}
-						onkeydown={mine ? undefined : (e: KeyboardEvent) => pickKey(e, adding === null && !!profile, open)}
-					>
-						<Cover src={r.poster_url} name={r.name} width="72px" radius="6px" />
-						<div class="body">
-							<div class="spread">
-								<strong>{r.name} {r.year ? `(${r.year})` : ''}{#if r.rating}<span class="star" title="Viewers' rating">★ {r.rating.toFixed(1)}</span>{/if}</strong>
-								{#if mine}{@const st = status(mine)}<span class="owned small {st.tone}">{st.label}</span>{:else if inServer(r.kind, r.tmdb_id)}<span class="inplex small">In {server.app}</span>{/if}
-							</div>
-							{#if r.original_name && r.original_name !== r.name}
-								<div class="muted small">{r.original_name}</div>
-							{/if}
-							<p class="muted small overview">{r.overview}</p>
-						</div>
-					</svelte:element>
-					<!-- its TMDB page (which links on to IMDb), to read about it first -->
-					<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer" title="{r.name} on TMDB">TMDB ↗</a>
-					</div>
+					<ResultCard
+						poster={r.poster_url}
+						name={r.name}
+						year={r.year}
+						rating={r.rating}
+						original={r.original_name}
+						status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: `In ${server.app}`, tone: 'inplex' } : null}
+						overview={r.overview}
+						link={[`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`, 'TMDB']}
+						href={mine ? `/title/${mine}` : null}
+						onopen={() => pickIf(adding === null && !!profile, open)}
+						busy={!mine && (adding !== null || !profile)}
+						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
+						label={mine ? `${r.name}: ${status(mine).label.replace('✓ ', '')}` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
+					/>
 				{/each}
 			</div>
 		{/if}
@@ -588,6 +576,10 @@
 						{/if}
 					</div>
 				</div>
+				<!-- what it's about: to be sure it's the right one (search results and Trending) -->
+				{#if pending.kind !== 'music' && pending.r.overview}
+					<p class="small about">{pending.r.overview}</p>
+				{/if}
 				{#if shots.length}
 					<div class="shots">
 						{#each shots as url, i (url)}
@@ -925,6 +917,12 @@
 	}
 	.inserver {
 		margin: 0.4rem 0 0;
+	}
+	.about {
+		margin: 0;
+		max-height: 7.5em;
+		overflow-y: auto;
+		line-height: 1.5;
 	}
 	.verify {
 		display: inline-block;

@@ -273,3 +273,59 @@ async def test_popular_from_trakt_and_listenbrainz(server: Running) -> None:
             "/rg-1/front-250"
         )
     assert "api.trakt.tv/movies/trending" in seen and "api.trakt.tv/shows/watched/weekly" in seen
+
+
+async def test_most_downloaded_uses_the_indexers_ids(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """A release the indexer says is a given title (Torznab imdbid / tmdbid) is that title,
+    whatever its name (another language's, romanised): no guessing from the name."""
+    items = [
+        Item("Kokurojo.2021.1080p.WEB-DL-GRP", seeders=50, peers=90, published=_ago(2),
+             extra={"tmdbid": "438631"}),  # Dune, under a name TMDB wouldn't match
+        Item("Duna.Prima.Parte.2021.1080p.ITA-GRP", seeders=10, peers=12, published=_ago(2),
+             extra={"imdbid": "1160419"}),  # Dune again, by its IMDb id (as indexers write it)
+    ]  # fmt: skip
+    await _indexer(c, fakes, "one", items)
+    trending = server.app.state.trending
+    await trending.sync()
+    got = (await c.get("/trending", params={"kind": "movie"})).json()["items"]
+    matched = {i["search"]: (i["summary"] or {}).get("tmdb_id") for i in got}
+    assert matched == {"Kokurojo": 438631, "Duna Prima Parte": 438631}, matched
+
+
+def _stub_discovery(hits: list[Any], details: dict[int, list[str]]) -> Any:
+    from fetchbox.providers.metadata import TitleSummary
+
+    class Stub:
+        async def search(self, q: str, kind: str, year: int | None) -> list[Any]:
+            return [TitleSummary(kind=kind, **h) for h in hits]  # type: ignore[arg-type]
+
+        async def movie(self, tmdb_id: int) -> Any:
+            return SimpleNamespace(alt_titles=details.get(tmdb_id, []))
+
+        series = movie
+
+    return Stub()
+
+
+async def test_matching_by_name_other_names_and_short_names() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    # the release's name is one of TMDB's other names for it (romanised Japanese)
+    svc.discovery = _stub_discovery(
+        [{"tmdb_id": 1, "name": "The Samurai and the Prisoner", "original_name": "黒牢城",
+          "year": 2026}], {1: ["Kokurojo", "Black Jail Castle"]})  # fmt: skip
+    hit = await svc._by_name("movie", Group("kokurojo|2026", "Kokurojo", 2026))
+    assert hit is not None and hit.tmdb_id == 1
+    # a one-word name: its year must agree, and only one title of that name
+    svc.discovery = _stub_discovery([{"tmdb_id": 2, "name": "Tony", "year": 2025},
+                                     {"tmdb_id": 3, "name": "Tony", "year": 2019}], {})  # fmt: skip
+    assert await svc._by_name("movie", Group("tony|", "Tony", None)) is None  # no year: unsure
+    hit = await svc._by_name("movie", Group("tony|2019", "Tony", 2019))
+    assert hit is not None and hit.tmdb_id == 3
+    # a long name that's none of the hits' names (nor their other names): unmatched
+    svc.discovery = _stub_discovery([{"tmdb_id": 2, "name": "Tony", "year": 2025}], {2: []})
+    g = Group("tonydiariodiungiovanecuoco|2025", "Tony Diario Di Un Giovane Cuoco", 2025)
+    assert await svc._by_name("movie", g) is None

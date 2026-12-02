@@ -6914,6 +6914,8 @@ export interface components {
             grabs?: number | null;
             /** Guid */
             guid?: string | null;
+            /** Imdb Id */
+            imdb_id?: string | null;
             /**
              * Indexer Flags
              * @default []
@@ -6956,6 +6958,10 @@ export interface components {
             source_name: string;
             /** Title */
             title: string;
+            /** Tmdb Id */
+            tmdb_id?: number | null;
+            /** Tvdb Id */
+            tvdb_id?: number | null;
         };
         /** ReleaseFileOut */
         ReleaseFileOut: {

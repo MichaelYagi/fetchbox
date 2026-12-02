@@ -33,6 +33,10 @@ class TrendingRelease(IdMixin, Base):
     leechers: Mapped[int] = mapped_column(Integer, default=0)  # the most seen
     seeders: Mapped[int] = mapped_column(Integer, default=0)
     grabs: Mapped[int] = mapped_column(Integer, default=0)
+    # which title it is, when the indexer says (more sure than its name)
+    imdb_id: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tvdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

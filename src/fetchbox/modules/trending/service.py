@@ -28,6 +28,7 @@ from fetchbox.modules.releases.music import match_album, norm
 from fetchbox.modules.trending.models import TrendingMatch, TrendingRelease
 from fetchbox.modules.trending.names import Read, read_music, read_video
 from fetchbox.providers.indexers import IndexerError, ReleaseCandidate
+from fetchbox.providers.metadata import TitleSummary
 
 if TYPE_CHECKING:
     from fetchbox.modules.discovery.service import DiscoveryService
@@ -44,6 +45,7 @@ FEED_TIMEOUT = 60.0
 MATCH_TOP = 40  # titles matched per type each run (the ones shown)
 MATCH_MUSIC = 25  # MusicBrainz allows one request a second
 RETRY_UNMATCHED = timedelta(days=1)
+ALT_CHECKS = 3  # search hits whose other names (TMDB's alternative titles) are checked
 WINDOWS = {"day": timedelta(days=1), "week": timedelta(days=7)}
 
 
@@ -77,10 +79,20 @@ class Group:
     newest: datetime | None = None
     sample: str = ""  # its busiest release's name
     _busiest: int = -1
+    # the ids indexers gave its releases ("tmdb:603", "imdb:tt0133093"), most given first
+    ids: Counter[str] = field(default_factory=Counter)
 
     @property
     def score(self) -> int:
         return self.leechers + self.seeders + self.grabs
+
+
+MATCHER = 2  # 2: indexers' ids, TMDB's other names, one-word names need their year
+
+
+def _before_ids(m: TrendingMatch) -> bool:
+    """Unmatched by the matcher before ids and other names (0.10.41): tried again, once."""
+    return not m.matched and (m.found or {}).get("matcher") != MATCHER
 
 
 def _before_ratings(m: TrendingMatch) -> bool:
@@ -212,6 +224,9 @@ class TrendingService:
                         published_at=c.published_at, first_seen=now,
                     )  # fmt: skip
                     s.add(row)
+                row.imdb_id = row.imdb_id or c.imdb_id
+                row.tmdb_id = row.tmdb_id or c.tmdb_id
+                row.tvdb_id = row.tvdb_id or c.tvdb_id
                 row.leechers = max(row.leechers or 0, c.leechers or 0)
                 row.seeders = max(row.seeders or 0, c.seeders or 0)
                 row.grabs = max(row.grabs or 0, c.grabs or 0)
@@ -246,6 +261,9 @@ class TrendingService:
             if r.detail:
                 g.details[r.detail] += r.leechers + r.seeders + r.grabs + 1
             g.year = g.year or r.year
+            for tag, v in (("tmdb", r.tmdb_id), ("imdb", r.imdb_id), ("tvdb", r.tvdb_id)):
+                if v:
+                    g.ids[f"{tag}:{v}"] += 1
             if (busy := r.leechers + r.seeders + r.grabs) > g._busiest:
                 g._busiest, g.sample = busy, r.name
             when = _when(r)
@@ -276,6 +294,7 @@ class TrendingService:
             if g.key not in done
             or (not done[g.key].matched and done[g.key].tried_at < now - RETRY_UNMATCHED)
             or _before_ratings(done[g.key])
+            or _before_ids(done[g.key])
         ]  # fmt: skip
         matched = 0
         for g in todo:
@@ -292,7 +311,9 @@ class TrendingService:
                         )
                     )
                 ).scalar_one_or_none() or TrendingMatch(kind=kind, key=g.key)
-                row.matched, row.found, row.tried_at = found is not None, found, utcnow()
+                # (an unmatched one notes it was tried by this matcher: see _before_ids)
+                row.matched, row.tried_at = found is not None, utcnow()
+                row.found = found if found is not None else {"matcher": MATCHER}
                 s.add(row)
                 await s.commit()
             matched += found is not None
@@ -301,15 +322,8 @@ class TrendingService:
     async def _find(self, kind: str, g: Group) -> dict[str, Any] | None:
         if kind in ("movie", "series"):
             video: Literal["movie", "series"] = "movie" if kind == "movie" else "series"
-            hits = await self.discovery.search(g.label, video, g.year if video == "movie" else None)
-            for h in hits:
-                names = {title_key(h.name), title_key(h.original_name or "")}
-                if title_key(g.label) not in names:
-                    continue
-                if kind == "movie" and g.year and h.year and abs(h.year - g.year) > 1:
-                    continue
-                return {"summary": h.model_dump(mode="json")}
-            return None
+            title = await self._by_ids(video, g) or await self._by_name(video, g)
+            return {"summary": title.model_dump(mode="json")} if title else None
         if kind == "music":
             album_name = g.details.most_common(1)[0][0] if g.details else ""
             mb = self.music.client()
@@ -338,6 +352,58 @@ class TrendingService:
             return None
         hit = await self.plugins.find(kind, g.label, g.year)
         return {"hit": hit} if hit else None
+
+    async def _by_ids(self, video: Literal["movie", "series"], g: Group) -> TitleSummary | None:
+        """Which title the indexers said its releases are (their ids): no guessing."""
+        for tag_id, _n in g.ids.most_common():
+            tag, _, value = tag_id.partition(":")
+            try:
+                if tag == "tmdb":
+                    d = await (self.discovery.movie(int(value)) if video == "movie"
+                               else self.discovery.series(int(value)))  # fmt: skip
+                    hit: TitleSummary | None = TitleSummary.model_validate(
+                        d.model_dump(include=set(TitleSummary.model_fields))
+                    )
+                else:
+                    hit = await self.discovery.provider().find_by_external_id(tag, value)  # type: ignore[arg-type]
+            except Exception as exc:  # not found, not answered: the next id, then names
+                log.info("trending.id_lookup_failed", id=tag_id, error=str(exc))
+                continue
+            if hit is not None and hit.kind == video:
+                return hit
+        return None
+
+    async def _by_name(self, video: Literal["movie", "series"], g: Group) -> TitleSummary | None:
+        """By its name: the title, its original title or one of TMDB's other names for it
+        (Kokurojo is The Samurai and the Prisoner); a one-word name needs its year and a
+        single title of that name (else unmatched, never a guess)."""
+        key = title_key(g.label)
+        one_word = " " not in g.label.strip()
+        hits = await self.discovery.search(g.label, video, g.year if video == "movie" else None)
+
+        def year_ok(h: TitleSummary) -> bool:
+            if not (g.year and h.year):
+                return not (one_word and video == "movie")  # a one-word movie: its year
+            return abs(h.year - g.year) <= 1
+
+        def same(h: TitleSummary) -> bool:
+            return key in {title_key(h.name), title_key(h.original_name or "")}
+
+        named = [h for h in hits if same(h) and year_ok(h)]
+        if named:
+            return named[0] if not one_word or len(named) == 1 else None
+        # TMDB's other names for the closest few (a release in another language)
+        for h in hits[:ALT_CHECKS]:
+            if not year_ok(h):
+                continue
+            try:
+                d = await (self.discovery.movie(h.tmdb_id) if video == "movie"
+                           else self.discovery.series(h.tmdb_id))  # fmt: skip
+            except Exception:
+                continue
+            if key in {title_key(a) for a in d.alt_titles or []}:
+                return h
+        return None
 
     async def matches(self, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
         if not keys:

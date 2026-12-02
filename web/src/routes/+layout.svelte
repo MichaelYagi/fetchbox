@@ -7,6 +7,9 @@
 	import ThemePicker from '#lib/ThemePicker.svelte';
 	import Dialogs from '#lib/Dialogs.svelte';
 	import Chooser from '#lib/Chooser.svelte';
+	import { showFullTextOnHover } from '#lib/fullText.ts';
+	// text cut short anywhere shows in full on hover
+	$effect(() => showFullTextOnHover());
 
 	let { children } = $props();
 

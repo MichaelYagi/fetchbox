@@ -597,31 +597,52 @@
 		</div>
 		<form class="card stack add" onsubmit={addIndexer}>
 			<strong>Add an indexer</strong>
-			<div class="row">
-				<select bind:value={newIndexer.kind} aria-label="Kind">
-					<option value="prowlarr">Prowlarr (all its indexers)</option>
-					<option value="torznab">Torznab feed (Jackett, one Prowlarr indexer…)</option>
-					<option value="newznab">Newznab (a Usenet indexer)</option>
-					<option value="definition">Built-in definition</option>
-				</select>
-				{#if newIndexer.kind === 'definition'}
-					<select bind:value={newIndexer.definition} aria-label="Definition" required>
-						<option value="" disabled>Choose…</option>
-						{#each definitions as d (d.slug)}<option value={d.slug}>{d.name}</option>{/each}
+			<!-- labelled fields on a grid: the kind and the address across, name and key side by side -->
+			<div class="add-grid">
+				<label class="field across">
+					<span>Kind</span>
+					<select bind:value={newIndexer.kind}>
+						<option value="prowlarr">Prowlarr (all its indexers)</option>
+						<option value="torznab">Torznab feed (Jackett, one Prowlarr indexer…)</option>
+						<option value="newznab">Newznab (a Usenet indexer)</option>
+						<option value="definition">Built-in definition</option>
 					</select>
+				</label>
+				{#if newIndexer.kind === 'definition'}
+					<label class="field across">
+						<span>Definition</span>
+						<select bind:value={newIndexer.definition} required>
+							<option value="" disabled>Choose…</option>
+							{#each definitions as d (d.slug)}<option value={d.slug}>{d.name}</option>{/each}
+						</select>
+					</label>
 				{/if}
-				<input placeholder="Name" bind:value={newIndexer.name} />
-				{#if newIndexer.kind === 'prowlarr'}
-					<input class="grow" placeholder="Prowlarr address, e.g. http://192.168.1.10:9696" bind:value={newIndexer.url} required />
-				{:else if newIndexer.kind === 'torznab'}
-					<input class="grow" placeholder="Torznab URL" bind:value={newIndexer.url} required />
-				{:else if newIndexer.kind === 'newznab'}
-					<input class="grow" placeholder="Indexer address, e.g. https://api.nzbgeek.info" bind:value={newIndexer.url} required />
-				{/if}
+				<label class="field">
+					<span>Name</span>
+					<input placeholder="e.g. Prowlarr" bind:value={newIndexer.name} />
+				</label>
 				{#if FEEDS.includes(newIndexer.kind) || needsKey}
-					<input type="password" placeholder="API key" bind:value={newIndexer.api_key} autocomplete="off" />
+					<label class="field">
+						<span>API key</span>
+						<input type="password" bind:value={newIndexer.api_key} autocomplete="off" />
+					</label>
 				{/if}
-				<button class="primary" disabled={busy === 'add-indexer'}>Add</button>
+				{#if newIndexer.kind === 'prowlarr'}
+					<label class="field across">
+						<span>Address</span>
+						<input placeholder="e.g. http://192.168.1.10:9696" bind:value={newIndexer.url} required />
+					</label>
+				{:else if newIndexer.kind === 'torznab'}
+					<label class="field across">
+						<span>Torznab URL</span>
+						<input bind:value={newIndexer.url} required />
+					</label>
+				{:else if newIndexer.kind === 'newznab'}
+					<label class="field across">
+						<span>Address</span>
+						<input placeholder="e.g. https://api.nzbgeek.info" bind:value={newIndexer.url} required />
+					</label>
+				{/if}
 			</div>
 			{#if newIndexer.kind === 'prowlarr'}
 				<p class="muted small">
@@ -637,6 +658,9 @@
 				</p>
 			{/if}
 			{#if defn}<p class="muted small">{defn.description}</p>{/if}
+			<div class="row add-end">
+				<button class="primary" disabled={busy === 'add-indexer'}>Add indexer</button>
+			</div>
 		</form>
 	</section>
 
@@ -1211,5 +1235,36 @@
 	}
 	.warn-text {
 		color: var(--warn, #d9a441);
+	}
+	/* Add an indexer: labelled fields, two columns (one on phones) */
+	.add-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.6rem 0.8rem;
+	}
+	.add-grid .across {
+		grid-column: 1 / -1;
+	}
+	.add-grid .field {
+		display: grid;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.add-grid .field > span {
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+	.add-grid input,
+	.add-grid select {
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.add-end {
+		justify-content: flex-end;
+	}
+	@media (max-width: 560px) {
+		.add-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>

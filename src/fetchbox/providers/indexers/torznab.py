@@ -112,6 +112,14 @@ def parse_caps(root: ET.Element) -> Caps:
     return caps
 
 
+def _imdb(v: str | None) -> str | None:
+    """An IMDb id as indexers give it ("0133093", "tt0133093", "133093"): "tt0133093"."""
+    digits = (v or "").strip().lower().removeprefix("tt")
+    if not digits.isdigit() or int(digits) == 0:
+        return None
+    return f"tt{int(digits):07d}"
+
+
 def _int(v: str | None) -> int | None:
     try:
         return int(float(v)) if v not in (None, "") else None
@@ -222,6 +230,9 @@ def parse_item(
         indexer_flags=frozenset(flags),
         protocol=protocol,
         grabs=_int(attr("grabs")),
+        imdb_id=_imdb(attr("imdbid") or attr("imdb")),
+        tmdb_id=_int(attr("tmdbid")) or None,
+        tvdb_id=_int(attr("tvdbid")) or None,
     )
 
 
