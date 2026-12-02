@@ -94,6 +94,7 @@ class RequestsService:
         self.integrations = integrations
         self.discovery = discovery
         self.delivery: Any = None  # email and push, beside the bell (set at startup)
+        self.existing: Any = None  # the library's rescan (Restore finds the files again)
 
     # ---- notifications (the bell) -------------------------------------------------------
 
@@ -653,9 +654,14 @@ class RequestsService:
                 row.expires_at = utcnow() + RECENTLY
                 await s.commit()
             return await self.get(req.id)
-        if req.title_id:
-            await self._recycle(req.title_id, actor)
+        snap = await self._recycle(req.title_id, actor) if req.title_id else None
         ended = await self._end(req, "removed")
+        if snap is not None:
+            async with self.db.sessionmaker() as s:
+                row = await s.get(MediaRequest, req.id)
+                assert row is not None
+                row.restore = snap
+                await s.commit()
         for r, _ in await self.find(states=["approved"], title_id=req.title_id):
             await self._end(r, "removed")
             await self.notify([r.user_id], "removed", f"{r.name} was removed", req=r)
@@ -664,10 +670,18 @@ class RequestsService:
                             actor=actor, name=req.name)  # fmt: skip
         return ended
 
-    async def _recycle(self, title_id: str, actor: Actor) -> None:
-        """Its files to the recycle folder, then the title out of the library."""
+    async def _recycle(self, title_id: str, actor: Actor) -> dict[str, Any]:
+        """Its files to the recycle folder, then the title out of the library. Returns what
+        Restore needs: the title's settings, and each file (recycled from where)."""
         from fetchbox.modules.library.models import MediaFileItem
 
+        title = await self.media.get_title(title_id)
+        snap: dict[str, Any] = {
+            "kind": title.kind, "tmdb_id": title.tmdb_id, "mbid": title.mbid,
+            "profile_id": title.profile_id, "monitor_mode": title.monitor_mode,
+            "minimum_availability": title.minimum_availability,
+            "destination_id": title.destination_id, "folder": title.folder, "files": [],
+        }  # fmt: skip
         async with self.db.sessionmaker() as s:
             files = set(
                 (
@@ -680,8 +694,77 @@ class RequestsService:
             )
         for file_id in files:
             try:
-                await self.library.delete_file(file_id, delete_from_disk=True, actor=actor)
+                moved = await self.library.delete_file(file_id, delete_from_disk=True, actor=actor)
             except NotFoundError:
                 continue
+            if moved:
+                snap["files"].append({"to": moved[0], "from": moved[1]})
         with contextlib.suppress(NotFoundError):
             await self.media.delete_title(title_id, if_match=None, actor=actor)
+        return snap
+
+    async def restore(self, request_id: str, actor: Actor) -> MediaRequest:
+        """A removed request, back: its files out of the recycle folder (while it still has
+        them), its title added again (not searched for: its files are back) and found in
+        its folder; kept as asked, from now."""
+        import asyncio
+        import shutil
+        from pathlib import Path
+
+        req = await self.get(request_id)
+        snap = req.restore
+        if req.state != "removed" or not snap:
+            raise ConflictError("Only a removed request can be restored")
+        back = 0
+        for f in snap.get("files") or []:
+            src, dst = Path(f["from"]), Path(f["to"])
+            if not await asyncio.to_thread(src.exists) or await asyncio.to_thread(dst.exists):
+                continue
+            await asyncio.to_thread(dst.parent.mkdir, parents=True, exist_ok=True)
+            await asyncio.to_thread(shutil.move, str(src), str(dst))
+            back += 1
+        if snap.get("files") and not back:
+            raise ConflictError("Its files are no longer in the recycle folder (emptied after "
+                                "the days set in Settings): request it again instead")  # fmt: skip
+        title = await self._title(req.kind, req.tmdb_id, req.mbid)
+        if title is None:
+            title = await self._re_add(req, snap, actor)
+        if self.existing is not None:
+            try:
+                await self.existing.rescan(title.id, actor=actor)
+            except Exception as exc:
+                log.warning("requests.restore_rescan_failed", title=title.id, error=str(exc))
+        async with self.db.sessionmaker() as s:
+            row = await s.get(MediaRequest, req.id)
+            assert row is not None
+            row.state, row.title_id, row.ended_at, row.restore = "approved", title.id, None, None
+            row.available_at, row.watched_at, row.warned_at = utcnow(), None, None
+            row.keep_asked = False
+            row.expires_at = self._deadline(row)
+            await s.commit()
+            await s.refresh(row)
+        await self.notify([row.user_id], "available", f"{row.name} is back", req=row)
+        return row
+
+    async def _re_add(self, req: MediaRequest, snap: dict[str, Any], actor: Actor) -> Title:
+        later = utcnow() + timedelta(days=3650)  # (its files are back: no search)
+        dest = snap.get("destination_id")
+
+        async def folder() -> str | None:
+            return str(dest) if dest else None
+
+        kw: dict[str, Any] = {"profile_id": snap["profile_id"], "actor": actor,
+                              "search_after": later, "folder": folder if dest else None,
+                              "title_folder": snap.get("folder")}  # fmt: skip
+        if req.kind == "series":
+            return await self.media.add_series(req.tmdb_id or 0,
+                                               monitor_mode=snap.get("monitor_mode") or "all",
+                                               **kw)  # fmt: skip
+        if req.kind == "music":
+            return await self.music.add_artist(req.mbid or "",
+                                               monitor_mode=snap.get("monitor_mode") or "all",
+                                               **kw)  # fmt: skip
+        return await self.media.add_movie(
+            req.tmdb_id or 0, monitored=True,
+            minimum_availability=snap.get("minimum_availability") or "released", **kw,
+        )  # fmt: skip

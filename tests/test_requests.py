@@ -8,6 +8,7 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -392,3 +393,57 @@ async def test_their_notifications_are_emailed_and_pushed(
         assert any(k == "push" and "Declined" in v for k, v in sent)
         bad = await c.patch(f"/users/{user['id']}", json={"ntfy_url": "not a url"})
         assert bad.status_code == 422
+
+
+async def test_restore_puts_a_removed_request_back(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, tmp_path: Path
+) -> None:
+    await standard_hd(c)
+    rescanned: list[str] = []
+
+    class Existing:
+        async def rescan(self, title_id: str, *, actor: Any) -> dict[str, Any]:
+            rescanned.append(title_id)
+            return {}
+
+    server.app.state.requests.existing = Existing()
+    async with requester(server, c, auto_approve=True) as (sam, _):
+        req = (await sam.post("/requests", json=_ask(keep="days", keep_days=30))).json()
+        await _arrive(server, req["title_id"])
+        svc = server.app.state.requests
+        await svc.tick()
+        await _age(server, req["id"], expires_at=utcnow() - timedelta(minutes=1))
+        await svc.tick()
+        assert (await c.get("/titles")).json()["items"] == []
+        gone = (await c.get("/requests", params={"state": "removed"})).json()[0]
+        assert gone["restorable"]
+        # (its file, recycled: as Fetchbox's recycle folder keeps it)
+        recycled, home = tmp_path / "recycle" / "Dune.mkv", tmp_path / "Movies" / "Dune.mkv"
+        recycled.parent.mkdir(parents=True)
+        recycled.write_bytes(b"x")
+        snap = {**gone, **{}}  # (the request's own snapshot, plus that file)
+        async with server.app.state.fb.db.sessionmaker() as s:
+            row = await s.get(MediaRequest, req["id"])
+            assert row is not None and row.restore is not None
+            row.restore = {**row.restore, "files": [{"from": str(recycled), "to": str(home)}]}
+            await s.commit()
+        r = await c.post(f"/requests/{req['id']}/restore")
+        assert r.status_code == 200, r.text
+        back = r.json()
+        assert back["state"] == "approved" and back["available_at"] and back["expires_at"]
+        assert home.exists() and not recycled.exists()
+        assert [t["name"] for t in (await c.get("/titles")).json()["items"]] == ["Dune"]
+        assert rescanned == [back["title_id"]]
+        assert any("is back" in n["text"] for n in (await sam.get("/notices")).json()["items"])
+        assert snap["id"]
+        # removed again, and the recycle folder emptied: Restore says so
+        await _age(server, req["id"], expires_at=utcnow() - timedelta(minutes=1))
+        await svc.tick()
+        async with server.app.state.fb.db.sessionmaker() as s:
+            row = await s.get(MediaRequest, req["id"])
+            assert row is not None
+            row.restore = {**(row.restore or {}), "files": [{"from": str(recycled),
+                                                              "to": str(home)}]}  # fmt: skip
+            await s.commit()
+        r = await c.post(f"/requests/{req['id']}/restore")
+        assert r.status_code == 409 and "recycle folder" in r.json()["detail"]

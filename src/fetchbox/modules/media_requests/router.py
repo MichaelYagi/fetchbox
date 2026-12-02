@@ -713,6 +713,7 @@ class RequestOut(BaseModel):
     expires_at: datetime | None = Field(description="When it's removed (null: not set)")
     keep_asked: bool
     ended_at: datetime | None
+    restorable: bool = Field(default=False, description="Removed, and Restore can try")
     title: TitleState | None = Field(default=None, description="Where its title is now")
 
 
@@ -808,6 +809,7 @@ async def _outs(request: Request, rows: list[tuple[MediaRequest, AppUser]]) -> l
             },
             user=u.display_name or u.username,
             title=states.get(r.title_id) if r.title_id and r.state == "approved" else None,
+            restorable=r.state == "removed" and bool(r.restore),
         )
         for r, u in rows
     ]
@@ -919,6 +921,17 @@ async def decline(
     request_id: str, body: DeclineIn, request: Request, p: CurrentPrincipal
 ) -> RequestOut:
     return await _one(request, await _svc(request).decline(request_id, body.reason, p.actor()))
+
+
+@router.post(
+    "/requests/{request_id}/restore",
+    response_model=RequestOut,
+    dependencies=_admin,
+    responses=pr(404, 409),
+)
+async def restore(request_id: str, request: Request, p: CurrentPrincipal) -> RequestOut:
+    """Put a removed request's title back (while the recycle folder still has its files)."""
+    return await _one(request, await _svc(request).restore(request_id, p.actor()))
 
 
 @router.post(

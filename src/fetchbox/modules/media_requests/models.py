@@ -51,6 +51,8 @@ class MediaRequest(IdMixin, Base):
     warned_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     keep_asked: Mapped[bool] = mapped_column(Boolean, default=False)  # "Ask to keep"
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # removed: what Restore needs (the title's settings; each file, recycled from where)
+    restore: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (Index("ix_media_request_state", "state"),)
 

@@ -282,6 +282,8 @@
 											<button class="small danger" disabled={busy === r.id} onclick={() => remove(r)}>Remove now</button>
 										{:else if r.state === 'declined'}
 											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'approve')}>Approve after all</button>
+										{:else if r.restorable}
+											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'restore')} title="Put it back from the recycle folder (while it still has the files)">Restore</button>
 										{/if}
 									{:else}
 										{#if r.state === 'pending'}

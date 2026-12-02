@@ -9890,6 +9890,12 @@
       "description": "Declined: why",
       "title": "Reason"
      },
+     "restorable": {
+      "default": false,
+      "description": "Removed, and Restore can try",
+      "title": "Restorable",
+      "type": "boolean"
+     },
      "source": {
       "description": "discover, or watchlist (their Plex watchlist)",
       "title": "Source",
@@ -27326,6 +27332,82 @@
      }
     ],
     "summary": "Keep",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/{request_id}/restore": {
+   "post": {
+    "description": "Put a removed request's title back (while the recycle folder still has its files).",
+    "operationId": "restore_api_v1_requests__request_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Restore",
     "tags": [
      "requests"
     ]

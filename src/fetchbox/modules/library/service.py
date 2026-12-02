@@ -1698,9 +1698,12 @@ class LibraryService:
                 failed.append(suffix)
         return failed
 
-    async def delete_file(self, file_id: str, *, delete_from_disk: bool, actor: Actor) -> None:
+    async def delete_file(
+        self, file_id: str, *, delete_from_disk: bool, actor: Actor
+    ) -> tuple[str, str] | None:
         """Forget the file (and recycle it when asked). Its items stay locked: deleting a
-        file is not a request to download again (that is redownload / unlock)."""
+        file is not a request to download again (that is redownload / unlock). Returns
+        (where it was, where it's recycled to) when it went to a recycle folder."""
         f, items = await self.file(file_id)
         recycled = None
         if delete_from_disk and f.destination_id:
@@ -1750,6 +1753,9 @@ class LibraryService:
             from_disk=delete_from_disk,
             **({"folders": [where]} if where else {}),
         )
+        if recycled and where:
+            return str(Path(where) / Path(f.relative_path).name), recycled
+        return None
 
     # ---- naming templates ---------------------------------------------------------------------
 

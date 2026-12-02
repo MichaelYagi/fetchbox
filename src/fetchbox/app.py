@@ -409,6 +409,7 @@ def create_app(
         from fetchbox.modules.media_requests.delivery import Delivery
 
         requests.delivery = Delivery(app.state.notifications, config)
+        requests.existing = app.state.existing
 
         @state.jobs.handler(TICK_JOB, queue="net", max_attempts=1)
         async def _tick_requests(ctx: Any) -> dict[str, Any]:
