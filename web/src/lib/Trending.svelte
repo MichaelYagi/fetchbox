@@ -30,6 +30,7 @@
 		year?: number | null;
 		detail?: string | null;
 		line: string;
+		overview?: string;
 		tags: string[];
 		poster?: string | null;
 		titleId?: string | null;
@@ -161,6 +162,7 @@
 				year: i.year,
 				detail: i.detail,
 				line: i.stat ?? '',
+				overview: i.summary?.overview ?? '',
 				tags: [],
 				poster: i.poster_url,
 				titleId: i.title_id,
@@ -178,6 +180,7 @@
 			year: i.year,
 			detail: i.detail,
 			line: people(i),
+			overview: i.summary?.overview ?? i.hit?.overview ?? '',
 			tags: i.qualities,
 			poster: i.poster_url,
 			titleId: i.title_id,
@@ -274,6 +277,8 @@
 							{#if c.line || c.tags.length}
 								<span class="stat">{[c.line, short(c.tags)].filter(Boolean).join(' · ')}</span>
 							{/if}
+							<!-- what it's about, to tell it from others of that name (full text on hover) -->
+							{#if c.overview}<span class="about muted">{c.overview}</span>{/if}
 						</svelte:element>
 						{#if c.link}
 							<a class="away" href={c.link[0]} target="_blank" rel="noreferrer" title="{c.name} on {c.link[1]}" aria-label="{c.name} on {c.link[1]}">↗</a>
@@ -364,11 +369,15 @@
 		display: block;
 		border-radius: 8px;
 		box-shadow: var(--shadow, 0 2px 10px rgb(0 0 0 / 0.25));
-		transition: transform 0.15s ease;
 	}
+	/* as the Library's posters: outlined in the accent, not moved */
 	.pick:hover .art,
 	.pick:focus-visible .art {
-		transform: translateY(-3px);
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.pick:focus-visible {
+		outline: none;
 	}
 	.rank {
 		position: absolute;
@@ -486,11 +495,19 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.art {
-			transition: none;
-		}
 		.ghost {
 			animation: none;
 		}
+	}
+	.about {
+		margin-top: 0.15rem;
+		font-size: 0.75rem;
+		line-height: 1.35;
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		overflow-wrap: anywhere;
 	}
 </style>

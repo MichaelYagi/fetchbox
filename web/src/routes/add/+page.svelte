@@ -588,6 +588,10 @@
 						{/if}
 					</div>
 				</div>
+				<!-- what it's about: to be sure it's the right one (search results and Trending) -->
+				{#if pending.kind !== 'music' && pending.r.overview}
+					<p class="small about">{pending.r.overview}</p>
+				{/if}
 				{#if shots.length}
 					<div class="shots">
 						{#each shots as url, i (url)}
@@ -925,6 +929,12 @@
 	}
 	.inserver {
 		margin: 0.4rem 0 0;
+	}
+	.about {
+		margin: 0;
+		max-height: 7.5em;
+		overflow-y: auto;
+		line-height: 1.5;
 	}
 	.verify {
 		display: inline-block;

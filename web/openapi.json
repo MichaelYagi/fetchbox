@@ -8514,6 +8514,17 @@
       ],
       "title": "Guid"
      },
+     "imdb_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Imdb Id"
+     },
      "indexer_flags": {
       "default": [],
       "items": {
@@ -8628,6 +8639,28 @@
      "title": {
       "title": "Title",
       "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     },
+     "tvdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tvdb Id"
      }
     },
     "required": [

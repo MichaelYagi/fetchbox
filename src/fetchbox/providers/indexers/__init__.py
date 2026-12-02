@@ -65,6 +65,10 @@ class ReleaseCandidate(BaseModel):
     # torrent (magnet / .torrent) or usenet (an NZB, for SABnzbd or NZBGet)
     protocol: Literal["torrent", "usenet"] = "torrent"
     grabs: int | None = None  # usenet: how often it was downloaded (its "seeders")
+    # what the indexer says it is, when it says (Torznab's imdbid / tmdbid / tvdbid)
+    imdb_id: str | None = None  # "tt0133093"
+    tmdb_id: int | None = None
+    tvdb_id: int | None = None
 
 
 @dataclass(frozen=True)
