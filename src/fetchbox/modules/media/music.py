@@ -36,11 +36,20 @@ from fetchbox.providers.metadata.musicbrainz import (
     EditionResult,
     MusicBrainzClient,
     MusicBrainzError,
+    _group,
+    _same,
     cover_url,
     pick_edition,
 )
 
 log = structlog.get_logger(__name__)
+
+
+def _key(text: str) -> str:
+    import re
+
+    return re.sub(r"[^a-z0-9]+", "", text.casefold())
+
 
 ArtistMode = Literal["all", "future", "latest", "none"]
 ARTIST_MODES: tuple[str, ...] = ("all", "future", "latest", "none")
@@ -89,6 +98,7 @@ class MusicService:
         self.jobs = jobs
         self.media = media
         self.transport: Any = None  # tests: a fake MusicBrainz
+        self.deezer_transport: Any = None  # tests: a fake Deezer
         self.interval: float | None = None  # tests: no 1 s spacing
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -131,6 +141,134 @@ class MusicService:
             return await mb.search_artists(query)
         finally:
             await mb.aclose()
+
+    def deezer(self) -> Any:
+        from fetchbox.providers.metadata.deezer import Deezer
+
+        return Deezer(transport=self.deezer_transport)
+
+    async def find(self, query: str) -> dict[str, Any]:
+        """Songs, albums and artists for a search: songs and albums from Deezer (ranked by
+        popularity, with covers), artists from MusicBrainz (what's added) with Deezer's
+        photos. ``first``: which group answers the search best."""
+        from fetchbox.providers.metadata.deezer import DeezerError
+
+        dz = self.deezer()
+        mb = self.client()
+
+        async def deezer() -> Any:
+            try:
+                return await dz.search(query)
+            except DeezerError as exc:
+                return exc
+
+        async def artists() -> Any:
+            try:
+                return await mb.search_artists(query)
+            except MusicBrainzError as exc:
+                return exc
+
+        try:
+            found, people = await asyncio.gather(deezer(), artists())
+        finally:
+            await dz.aclose()
+            await mb.aclose()
+        problems = []
+        if isinstance(people, Exception):
+            problems.append("MusicBrainz didn't answer, so no artists")
+        if isinstance(found, Exception):
+            problems.append("Deezer didn't answer, so no songs or albums")
+        songs, records, dz_artists = ([], [], []) if isinstance(found, Exception) else found
+        people = [] if isinstance(people, Exception) else people
+        photos = {_key(a.name): a.picture for a in dz_artists if a.picture}
+        # MusicBrainz's matches, the Deezer-known (popular) ones and exact names first
+        known: dict[str, int] = {}
+        for i, a in enumerate(dz_artists):
+            known.setdefault(_key(a.name), i)  # (two of one name: the more popular one's place)
+        people = [a for a in people if a.score >= 60]
+        people.sort(key=lambda a: (_key(a.name) != _key(query), known.get(_key(a.name), 99),
+                                   -a.score))  # fmt: skip
+        q = _key(query)
+        first = "songs"
+        if people and _key(people[0].name) == q and known.get(q, 99) == 0:
+            first = "artists"
+        elif records and _key(records[0].title) == q and not (songs and _key(songs[0].title) == q):
+            first = "albums"
+        return {
+            "songs": songs,
+            "albums": records,
+            "artists": [(a, photos.get(_key(a.name))) for a in people[:8]],
+            "first": first,
+            "problem": "; ".join(problems) or None,
+        }
+
+    async def find_song(self, title: str, artist: str, isrc: str | None) -> Any:
+        from fetchbox.providers.metadata.musicbrainz import find_song
+
+        mb = self.client()
+        try:
+            return await find_song(mb, title, artist, isrc)
+        except MusicBrainzError as exc:
+            raise ConflictError(exc.message) from None
+        finally:
+            await mb.aclose()
+
+    async def find_album(
+        self, *, mbid: str | None = None, title: str | None = None, artist: str | None = None
+    ) -> tuple[ArtistResult, AlbumResult] | None:
+        """An album (release group) and its artist: by its MusicBrainz id, or its name and
+        the artist's (an edition's extras, "Deluxe", left out)."""
+        from fetchbox.providers.metadata.deezer import plain
+
+        mb = self.client()
+        try:
+            if mbid:
+                g = await mb._get(f"/release-group/{mbid}", inc="artists")
+                credit = [c.get("artist") for c in g.get("artist-credit") or [] if c.get("artist")]
+                if not credit:
+                    return None
+                a = credit[0]
+                return (ArtistResult(id=a["id"], name=a.get("name") or "?",
+                                     sort_name=a.get("sort-name") or a.get("name") or "?",
+                                     type=a.get("type"), country=a.get("country"),
+                                     disambiguation=a.get("disambiguation") or "",
+                                     begin_year=None), _group(g))  # fmt: skip
+            if title and artist:
+                return await mb.find_album(artist, plain(title), min_score=85)
+            return None
+        except MusicBrainzError as exc:
+            raise ConflictError(exc.message) from None
+        finally:
+            await mb.aclose()
+
+    async def have(self, artist_mbid: str, album_mbid: str, recording: str | None,
+                   song_title: str | None = None) -> str | None:  # fmt: skip
+        """What of it the library has or wants: "album" (all of it), "song" (that song),
+        "wanted" (on its way), or None."""
+        async with self.db.sessionmaker() as s:
+            row = (
+                await s.execute(
+                    select(Album, WantedItem)
+                    .join(Title, Title.id == Album.title_id)
+                    .join(WantedItem, WantedItem.album_id == Album.id)
+                    .where(
+                        Title.kind == "music", Title.mbid == artist_mbid, Album.mbid == album_mbid
+                    )
+                )
+            ).first()
+        if row is None:
+            return None
+        album, w = row
+        covered = album.songs is None or any(
+            (recording is not None and x.get("recording") == recording)
+            or (song_title is not None and _same(x.get("title") or "", song_title))
+            for x in album.songs
+        )
+        if not w.monitored or not covered:
+            return None
+        if w.state != "acquired":
+            return "wanted"
+        return "album" if album.songs is None else "song"
 
     async def artists(self) -> list[Title]:
         async with self.db.sessionmaker() as s:
@@ -227,6 +365,152 @@ class MusicService:
         await self.media._emit("title.added", title, actor, albums=len(albums))
         await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
         return title
+
+    async def want(
+        self,
+        artist_mbid: str,
+        album_mbid: str,
+        *,
+        song: dict[str, str] | None = None,
+        profile_id: str,
+        actor: Actor,
+        search_after: datetime | None = None,
+        folder: Callable[[], Awaitable[str | None]] | None = None,
+        title_folder: str | None = None,
+    ) -> tuple[Title, Album]:
+        """One album, or one song of it (``{"recording", "title"}``), and nothing else of the
+        artist's: the artist is added first when new, with nothing else wanted."""
+        async with self.db.sessionmaker() as s:
+            title = (
+                await s.execute(
+                    select(Title).where(Title.kind == "music", Title.mbid == artist_mbid)
+                )
+            ).scalar_one_or_none()
+        if title is None:
+            try:
+                title = await self.add_artist(
+                    artist_mbid, profile_id=profile_id, monitor_mode="none", actor=actor,
+                    search_after=search_after, folder=folder, title_folder=title_folder,
+                )  # fmt: skip
+            except ConflictError:  # added meanwhile
+                async with self.db.sessionmaker() as s:
+                    title = (
+                        await s.execute(
+                            select(Title).where(Title.kind == "music", Title.mbid == artist_mbid)
+                        )
+                    ).scalar_one()
+        async with self.db.sessionmaker() as s:
+            album = (
+                await s.execute(
+                    select(Album).where(Album.title_id == title.id, Album.mbid == album_mbid)
+                )
+            ).scalar_one_or_none()
+        if album is None:  # (credited to someone else too: not in the artist's own list)
+            mb = self.client()
+            try:
+                g = await mb._get(f"/release-group/{album_mbid}")
+            except MusicBrainzError as exc:
+                raise ConflictError(exc.message) from None
+            finally:
+                await mb.aclose()
+            async with self.db.sessionmaker() as s:
+                await self._add_album(s, title, _group(g), False, search_after)
+                await s.commit()
+                album = (
+                    await s.execute(
+                        select(Album).where(Album.title_id == title.id, Album.mbid == album_mbid)
+                    )
+                ).scalar_one()
+        lock = self._locks.setdefault(album.id, asyncio.Lock())
+        async with lock:
+            async with self.db.sessionmaker() as s:
+                album = await s.get(Album, album.id)
+                assert album is not None
+                w = (
+                    await s.execute(select(WantedItem).where(WantedItem.album_id == album.id))
+                ).scalar_one()
+                whole_wanted = album.songs is None and w.monitored
+                if song is None:
+                    album.songs = None
+                elif not whole_wanted:
+                    have = list(album.songs or [])
+                    if not any(x.get("recording") == song["recording"] for x in have):
+                        have.append({"recording": song["recording"], "title": song["title"]})
+                    album.songs = have
+                    if w.state == "acquired" and w.lock == "acquired":
+                        # another song of an album already here: downloaded again for it
+                        w.state, w.lock = "missing", None
+                w.monitored = True
+                w.next_search_at = search_after
+                await s.commit()
+                songs = album.songs
+                edition = album.edition_mbid
+            if songs:
+                await self._edition_with(album.id, songs, edition)
+        if not songs and edition is None:
+            await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
+        await self.media._emit("album.wanted", title, actor, album=album.name,
+                               album_id=album.id,
+                               songs=[x["title"] for x in songs or []])  # fmt: skip
+        return title, await self._album(album.id)
+
+    async def skip_for(self, grab_id: str, paths: list[str]) -> list[str] | str:
+        """A torrent's files to skip, for songs wanted from an album (else none)."""
+        from fetchbox.modules.library import music_files as mfiles
+        from fetchbox.modules.releases.models import GrabItem
+
+        async with self.db.sessionmaker() as s:
+            albums = list(
+                (
+                    await s.execute(
+                        select(Album)
+                        .join(WantedItem, WantedItem.album_id == Album.id)
+                        .join(GrabItem, GrabItem.wanted_item_id == WantedItem.id)
+                        .where(GrabItem.grab_id == grab_id)
+                    )
+                ).scalars()
+            )
+            if len(albums) != 1 or not albums[0].songs:
+                return []
+            album = albums[0]
+            rows = list(
+                (
+                    await s.execute(
+                        select(Track)
+                        .where(Track.album_id == album.id)
+                        .order_by(Track.disc, Track.number)
+                    )
+                ).scalars()
+            )
+        every = [mfiles.WantedTrack(t.id, t.disc, t.number, t.name, t.length_ms) for t in rows]
+        songs = mfiles.only_songs(every, rows, album.songs)
+        if not songs:
+            return []
+        return mfiles.files_to_skip(paths, every, songs)
+
+    async def _edition_with(
+        self, album_id: str, songs: list[dict[str, str]], edition: str | None
+    ) -> None:
+        """An edition whose track list has every wanted song (the chosen one if it does)."""
+
+        def has(tracks: list[tuple[str | None, str]]) -> bool:
+            return all(any(r == x["recording"] or _same(n, x["title"]) for r, n in tracks)
+                       for x in songs)  # fmt: skip
+
+        if edition is not None:
+            async with self.db.sessionmaker() as s:
+                rows = (
+                    await s.execute(
+                        select(Track.recording_mbid, Track.name).where(Track.album_id == album_id)
+                    )
+                ).all()
+            if rows and has([(r, n) for r, n in rows]):
+                return
+        eds = await self.editions(album_id)
+        fits = [e for e in eds if has([(t.recording_id, t.title) for t in e.tracks])]
+        chosen = pick_edition(fits or eds)
+        if chosen is not None:
+            await self._choose(album_id, chosen.id, False)
 
     async def _add_album(
         self, s: Any, title: Title, a: AlbumResult, monitored: bool, search_after: datetime | None

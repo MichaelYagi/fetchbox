@@ -296,6 +296,16 @@ class QbittorrentClient(_External):
     async def recheck(self, ref: ClientRef) -> None:
         await self._api("POST", "torrents/recheck", data={"hashes": await self._qid(ref)})
 
+    async def skip_files(self, ref: ClientRef, paths: list[str]) -> bool:
+        qid = await self._qid(ref)
+        rows = (await self._api("GET", "torrents/files", params={"hash": qid})).json()
+        skip = set(paths)
+        ids = [str(f.get("index", i)) for i, f in enumerate(rows) if f["name"] in skip]
+        if ids:
+            await self._api("POST", "torrents/filePrio",
+                            data={"hash": qid, "id": "|".join(ids), "priority": 0})  # fmt: skip
+        return True
+
 
 # ---- Transmission (RPC) -------------------------------------------------------------------------
 
@@ -426,6 +436,13 @@ class TransmissionClient(_External):
             )
             for f in files
         ]
+
+    async def skip_files(self, ref: ClientRef, paths: list[str]) -> bool:
+        skip = set(paths)
+        idx = [i for i, f in enumerate(await self.files(ref)) if f.path in skip]
+        if idx:
+            await self._rpc("torrent-set", ids=[ref], **{"files-unwanted": idx})
+        return True
 
     async def set_limits(self, ref: ClientRef | None, limits: TransferLimits) -> None:
         down, up = _kib(limits.download), _kib(limits.upload)
@@ -590,6 +607,17 @@ class DelugeClient(_External):
             ClientFile(path=f["path"], size=int(f["size"]), progress=float(p))
             for f, p in zip(files, progress, strict=False)
         ]
+
+    async def skip_files(self, ref: ClientRef, paths: list[str]) -> bool:
+        t = await self._rpc("core.get_torrent_status", ref, ["files", "file_priorities"]) or {}
+        files = t.get("files") or []
+        prios = list(t.get("file_priorities") or [1] * len(files))
+        skip = set(paths)
+        for i, f in enumerate(files):
+            if f["path"] in skip and i < len(prios):
+                prios[i] = 0
+        await self._rpc("core.set_torrent_options", [ref], {"file_priorities": prios})
+        return True
 
     async def set_limits(self, ref: ClientRef | None, limits: TransferLimits) -> None:
         down = _kib(limits.download) or -1  # -1 = unlimited in Deluge

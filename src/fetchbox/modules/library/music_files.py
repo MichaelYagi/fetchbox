@@ -169,6 +169,70 @@ def _from_name(f: AudioFile) -> tuple[int | None, int | None]:
     return disc, track
 
 
+def only_songs(
+    every: list[WantedTrack], rows: list[Any], songs: list[dict[str, str]] | None
+) -> list[WantedTrack]:
+    """The tracks to file: every one, or (some songs wanted, not the album) the songs'
+    (by MusicBrainz recording, else by name). ``rows``: the Track rows, as ``every``."""
+    if songs is None:
+        return every
+    recs = {x.get("recording") for x in songs}
+    names = {norm(x.get("title") or "") for x in songs}
+    ids = {r.id for r in rows if (r.recording_mbid and r.recording_mbid in recs)
+           or norm(r.name) in names}  # fmt: skip
+    return [t for t in every if t.id in ids]
+
+
+def _stem_title(rel: str) -> str:
+    """A file name's song title: "02 - Blur - Song 2.flac" -> "song 2"."""
+    stem = PurePosixPath(rel).stem
+    stem = re.sub(r"^\s*(\d{1,2}[-.])?\d{1,3}\s*[-._)\]]*\s*", "", stem)  # 02 - / 1-02.
+    return norm(stem.rsplit(" - ", 1)[-1])
+
+
+def match_songs(files: list[AudioFile], tracks: list[WantedTrack]) -> TrackMatch:
+    """Pair songs (not a whole album) with files: by title first (an edition with another
+    order must not hand over the wrong song by its number), then as ``match`` does."""
+    out = TrackMatch()
+    left = list(files)
+    for t in tracks:
+        want = norm(t.name)
+        hits = [f for f in left if want and (norm(f.title or "") == want
+                                             or _stem_title(f.rel) == want)]  # fmt: skip
+        if len(hits) == 1:
+            out.pairs[t.id] = hits[0]
+            left.remove(hits[0])
+    rest = [t for t in tracks if t.id not in out.pairs]
+    if rest:
+        more = match(left, rest)
+        out.pairs.update(more.pairs)
+        left = more.extra
+    out.missing = [t for t in tracks if t.id not in out.pairs]
+    out.extra = left
+    return out
+
+
+def files_to_skip(
+    paths: list[str], every: list[WantedTrack], songs: list[WantedTrack]
+) -> list[str] | str:
+    """Before a download: which of its audio files to skip, when only ``songs`` of the album
+    are wanted. A reason (str) when it can't be done: the album is one file. Unsure which
+    file a song is: nothing skipped (it's filed by its tags afterwards)."""
+    audio = [p for p in paths if is_audio(p)]
+    if len(audio) == 1 and len(every) > 1 and len(songs) < len(every):
+        return "the whole album is one file: a song can't be taken out of it"
+    keep: set[str] = set()
+    for t in songs:
+        want = norm(t.name)
+        hits = [p for p in audio if want and _stem_title(p) == want]
+        if len(hits) != 1:
+            hits = [p for p in audio if want and want in norm(PurePosixPath(p).stem)]
+        if len(hits) != 1:
+            return []  # not sure: download it all
+        keep.add(hits[0])
+    return [p for p in audio if p not in keep]
+
+
 def match(files: list[AudioFile], tracks: list[WantedTrack]) -> TrackMatch:
     """Pair every wanted track with one file."""
     out = TrackMatch()

@@ -22,7 +22,7 @@ import contextlib
 import os
 import re
 import shutil
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
@@ -293,6 +293,10 @@ class DownloadsService:
         # (tests: a transport per source address, for the IP check)
         self.ip_transport: Callable[[str | None], httpx.AsyncBaseTransport] | None = None
         self.provider_kwargs: dict[str, Any] = {}  # tests inject a mock transport
+        # Which of a torrent's files not to download (a grab id and its file paths -> the
+        # paths to skip, or why the torrent can't be used): songs wanted from an album
+        self.choose_files: Callable[[str, list[str]], Awaitable[list[str] | str]] | None = None
+        self._chosen: set[str] = set()  # downloads whose files were chosen (this run)
 
     # ---- lifecycle ----------------------------------------------------------------------------
 
@@ -876,6 +880,8 @@ class DownloadsService:
         if t.state == "error":
             await self.fail(d.id, t.error or "download client error")
             return
+        if d.status == "downloading" and await self._choose_files(d, t, client):
+            return  # (failed: its files can't give what's wanted)
         event: str | None = None
         if d.status == "downloading" and t.state == "seeding":
             changes.update(
@@ -906,6 +912,33 @@ class DownloadsService:
             await self._emit(
                 "download.progress", d, progress=t.progress, rate=t.download_rate, eta=t.eta_seconds
             )
+
+    async def _choose_files(
+        self, d: Download, t: ClientTorrent, client: DownloadClientProvider
+    ) -> bool:
+        """Once its file list is known: skip what isn't wanted (other tracks of an album,
+        for a song). True when the download was failed instead (it can't be used)."""
+        if (
+            self.choose_files is None
+            or d.id in self._chosen
+            or d.media_kind != "music"
+            or client.protocol != "torrent"
+            or t.size is None  # no metadata yet (a magnet link: once it has it)
+        ):
+            return False
+        self._chosen.add(d.id)
+        try:
+            files = await client.files(d.client_ref)
+            skip = await self.choose_files(d.grab_id, [f.path for f in files])
+            if isinstance(skip, str):
+                await self.fail(d.id, skip)
+                return True
+            if skip and await client.skip_files(d.client_ref, skip):
+                log.info("downloads.files_skipped", download=d.id, skipped=len(skip))
+        except DownloadClientError as exc:
+            self._chosen.discard(d.id)  # (tried again next time)
+            log.warning("downloads.choose_files_failed", download=d.id, error=exc.message)
+        return False
 
     async def _seed(
         self,
@@ -1040,6 +1073,11 @@ class DownloadsService:
         )
         slots = self.policy(row).max_active - len(running)
         for d in waiting[: max(slots, 0)]:
+            # its files chosen before it starts, when they're known (a .torrent file):
+            # nothing it won't keep is downloaded
+            t = self.live.get(d.id)
+            if t is not None and await self._choose_files(d, t, client):
+                continue
             try:
                 await client.resume(d.client_ref)
             except DownloadClientError as exc:

@@ -115,6 +115,9 @@ class Album(IdMixin, Base):
     # The edition (MusicBrainz release) whose track list is wanted; null until chosen
     edition_mbid: Mapped[str | None] = mapped_column(String(36), nullable=True)
     meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict)
+    # Only some of its songs wanted (songs added on their own): [{"recording", "title"}];
+    # null: the whole album
+    songs: Mapped[list[dict[str, str]] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("title_id", "mbid", name="uq_album_title_id_mbid"),

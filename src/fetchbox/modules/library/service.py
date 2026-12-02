@@ -642,7 +642,11 @@ class LibraryService:
                     )
                 ).scalars()
             )
-        audio_files = [f for f in await self._files(d) if mfiles.is_audio(f.path)]
+        audio_files = [
+            f for f in await self._files(d)
+            # (a file the download skipped, for a song wanted on its own: not there)
+            if mfiles.is_audio(f.path) and f.progress >= 0.99
+        ]  # fmt: skip
         if not audio_files:
             raise ImportProblem("no audio files in the download", retry=False)
         if not rows:
@@ -654,8 +658,15 @@ class LibraryService:
         for f in audio_files:
             src = await self._on_disk(d, f)
             audio.append(await asyncio.to_thread(mfiles.read, src, f.path))
-        tracks = [mfiles.WantedTrack(t.id, t.disc, t.number, t.name, t.length_ms) for t in rows]
-        m = mfiles.match(audio, tracks)
+        every = [mfiles.WantedTrack(t.id, t.disc, t.number, t.name, t.length_ms) for t in rows]
+        # some songs wanted, not the album: only theirs are filed
+        tracks = mfiles.only_songs(every, rows, album.songs)
+        if not tracks:
+            raise ImportProblem(
+                "the wanted song isn't on this edition of the album: choose the edition "
+                "that has it", retry=False,
+            )  # fmt: skip
+        m = mfiles.match_songs(audio, tracks) if album.songs else mfiles.match(audio, tracks)
         if m.missing:
             names = ", ".join(f"{t.number}. {t.name}" for t in m.missing[:5])
             more = f" and {len(m.missing) - 5} more" if len(m.missing) > 5 else ""
@@ -666,7 +677,7 @@ class LibraryService:
                 retry=False,
             )
         quality = mfiles.album_quality(list(m.pairs.values()))
-        discs = max(t.disc for t in tracks)
+        discs = max(t.disc for t in every)
         year = album.release_date.year if album.release_date else None
         old_paths = {
             str(Path(dest.path) / of.relative_path): of
@@ -709,7 +720,7 @@ class LibraryService:
                 year=year,
                 title=t.name,
                 track=t.number,
-                tracks=sum(1 for x in tracks if x.disc == t.disc),
+                tracks=sum(1 for x in every if x.disc == t.disc),
                 disc=t.disc,
                 discs=discs,
                 artist_mbid=title.mbid,

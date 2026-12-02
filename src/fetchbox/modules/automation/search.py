@@ -130,7 +130,7 @@ class AutoSearch:
 
     async def start(self) -> None:
         await self.recover()
-        sub = self.bus.subscribe("title.added", "download.failed", "source.added")
+        sub = self.bus.subscribe("title.added", "album.wanted", "download.failed", "source.added")
 
         async def wake() -> None:
             async for _ in sub:

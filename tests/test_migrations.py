@@ -151,7 +151,9 @@ def _fill_every_table(conn: Any) -> dict[str, str]:
             if t == "album":
                 values["kind"] = "album"
             if "id" in cols:
-                values.setdefault("id", f"{t[:18]}-{uuid4().hex[:6]}")
+                # (a number id, as compat_id's: the next one; others are text)
+                numeric = "INT" in str(cols["id"][2]).upper()
+                values.setdefault("id", 1 if numeric else f"{t[:18]}-{uuid4().hex[:6]}")
             try:
                 with conn.begin_nested():
                     _insert(conn, t, **values)

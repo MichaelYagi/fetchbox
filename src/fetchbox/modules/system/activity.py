@@ -65,6 +65,7 @@ MESSAGES: dict[str, str] = {
     "{files} media files deleted); backup {backup}",
     "title.added": "Added {name} ({year})",
     "title.updated": "Updated {name} ({year})",
+    "album.wanted": "Wanted {album} by {name}",
     "title.refreshed": "Refreshed metadata for {name} ({year})",
     "title.removed": "Removed {name} ({year})",
     "wanted.updated": "Monitoring for {name} set to {monitored}",

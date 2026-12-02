@@ -325,6 +325,21 @@
       "title": "Secondary Types",
       "type": "array"
      },
+     "songs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only these songs of it are wanted (added on their own)",
+      "title": "Songs"
+     },
      "tracks": {
       "items": {
        "$ref": "#/components/schemas/TrackOut"
@@ -710,6 +725,98 @@
      }
     },
     "title": "ApproveIn",
+    "type": "object"
+   },
+   "ArtistFound": {
+    "properties": {
+     "begin_year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Begin Year"
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "disambiguation": {
+      "description": "What tells same-named artists apart: \"UK band\"",
+      "title": "Disambiguation",
+      "type": "string"
+     },
+     "in_library": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The title id, when already added",
+      "title": "In Library"
+     },
+     "mbid": {
+      "title": "Mbid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "picture": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A photo (Deezer's), when there is one",
+      "title": "Picture"
+     },
+     "sort_name": {
+      "title": "Sort Name",
+      "type": "string"
+     },
+     "type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Person, Group, Orchestra, ...",
+      "title": "Type"
+     }
+    },
+    "required": [
+     "mbid",
+     "name",
+     "sort_name",
+     "type",
+     "country",
+     "disambiguation",
+     "begin_year",
+     "in_library",
+     "picture"
+    ],
+    "title": "ArtistFound",
     "type": "object"
    },
    "ArtistHit": {
@@ -6882,6 +6989,62 @@
     "title": "MovieDetail",
     "type": "object"
    },
+   "MusicFound": {
+    "properties": {
+     "albums": {
+      "items": {
+       "$ref": "#/components/schemas/RecordHit"
+      },
+      "title": "Albums",
+      "type": "array"
+     },
+     "artists": {
+      "items": {
+       "$ref": "#/components/schemas/ArtistFound"
+      },
+      "title": "Artists",
+      "type": "array"
+     },
+     "first": {
+      "description": "Which group answers the search best (shown first)",
+      "enum": [
+       "songs",
+       "albums",
+       "artists"
+      ],
+      "title": "First",
+      "type": "string"
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A source that didn't answer (the rest still did)",
+      "title": "Problem"
+     },
+     "songs": {
+      "items": {
+       "$ref": "#/components/schemas/SongHit"
+      },
+      "title": "Songs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "songs",
+     "albums",
+     "artists",
+     "first",
+     "problem"
+    ],
+    "title": "MusicFound",
+    "type": "object"
+   },
    "NamingIn": {
     "properties": {
      "patterns": {
@@ -7779,6 +7942,103 @@
      "words"
     ],
     "title": "PermissionOut",
+    "type": "object"
+   },
+   "PickOut": {
+    "description": "A song or album found on MusicBrainz: what adding it downloads.",
+    "properties": {
+     "album": {
+      "description": "The release it's downloaded from (a song: its single, else the album it first came out on)",
+      "title": "Album",
+      "type": "string"
+     },
+     "album_kind": {
+      "description": "album, ep, single, live, compilation or other",
+      "title": "Album Kind",
+      "type": "string"
+     },
+     "album_mbid": {
+      "title": "Album Mbid",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "artist_mbid": {
+      "title": "Artist Mbid",
+      "type": "string"
+     },
+     "cover": {
+      "title": "Cover",
+      "type": "string"
+     },
+     "have": {
+      "anyOf": [
+       {
+        "enum": [
+         "album",
+         "song",
+         "wanted"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library (all of the album, or this song), or on its way",
+      "title": "Have"
+     },
+     "recording": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A song: its MusicBrainz recording",
+      "title": "Recording"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A song: its name",
+      "title": "Title"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "artist_mbid",
+     "artist",
+     "album_mbid",
+     "album",
+     "album_kind",
+     "year",
+     "cover",
+     "recording",
+     "title",
+     "have"
+    ],
+    "title": "PickOut",
     "type": "object"
    },
    "PinIn": {
@@ -9100,6 +9360,54 @@
      "job_id"
     ],
     "title": "ReadOut",
+    "type": "object"
+   },
+   "RecordHit": {
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "cover": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover"
+     },
+     "kind": {
+      "description": "album, ep, single or compile (Deezer's word)",
+      "title": "Kind",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "tracks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tracks"
+     }
+    },
+    "required": [
+     "title",
+     "artist",
+     "kind",
+     "tracks",
+     "cover"
+    ],
+    "title": "RecordHit",
     "type": "object"
    },
    "RedownloadIn": {
@@ -11454,6 +11762,89 @@
      "min"
     ],
     "title": "SizeLimit",
+    "type": "object"
+   },
+   "SongHit": {
+    "properties": {
+     "album": {
+      "description": "An album it's on (Deezer's), to tell versions apart",
+      "title": "Album",
+      "type": "string"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "cover": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover"
+     },
+     "isrc": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The recording's code: which recording it is",
+      "title": "Isrc"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "artist",
+     "album",
+     "isrc",
+     "cover",
+     "seconds"
+    ],
+    "title": "SongHit",
+    "type": "object"
+   },
+   "SongIn": {
+    "properties": {
+     "recording": {
+      "maxLength": 36,
+      "minLength": 36,
+      "title": "Recording",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "recording",
+     "title"
+    ],
+    "title": "SongIn",
     "type": "object"
    },
    "StatusInfo": {
@@ -14033,6 +14424,86 @@
     "title": "VersionInfo",
     "type": "object"
    },
+   "WantIn": {
+    "properties": {
+     "album_mbid": {
+      "maxLength": 36,
+      "minLength": 36,
+      "title": "Album Mbid",
+      "type": "string"
+     },
+     "artist_mbid": {
+      "maxLength": 36,
+      "minLength": 36,
+      "title": "Artist Mbid",
+      "type": "string"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Id"
+     },
+     "search": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Search now; empty: the Download rules'",
+      "title": "Search"
+     },
+     "song": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SongIn"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Just this song of it; empty: all of it"
+     },
+     "title_folder": {
+      "anyOf": [
+       {
+        "maxLength": 255,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Folder"
+     }
+    },
+    "required": [
+     "artist_mbid",
+     "album_mbid"
+    ],
+    "title": "WantIn",
+    "type": "object"
+   },
    "WantedOut": {
     "properties": {
      "album_id": {
@@ -14614,7 +15085,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.10.47"
+  "version": "0.10.48"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -23212,6 +23683,126 @@
     ]
    }
   },
+  "/api/v1/music/album": {
+   "get": {
+    "description": "An album on MusicBrainz: by its id (Trending's), or its name and artist (a search's).",
+    "operationId": "find_album_api_v1_music_album_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "mbid",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 36,
+         "minLength": 36,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mbid"
+      }
+     },
+     {
+      "in": "query",
+      "name": "title",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Title"
+      }
+     },
+     {
+      "in": "query",
+      "name": "artist",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Artist"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Find Album",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/artists": {
    "post": {
     "description": "Add an artist with all their albums; the chosen kinds are wanted per the mode.",
@@ -23272,6 +23863,62 @@
      }
     ],
     "summary": "Add Artist",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/find": {
+   "get": {
+    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz with photos.",
+    "operationId": "find_music_api_v1_music_find_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicFound"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Find Music",
     "tags": [
      "music"
     ]
@@ -23343,6 +23990,177 @@
      }
     ],
     "summary": "Search Artists",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/song": {
+   "get": {
+    "description": "A song (from /music/find) on MusicBrainz, and the release to download it from.",
+    "operationId": "find_song_api_v1_music_song_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "title",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "minLength": 1,
+       "title": "Title",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "minLength": 1,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "isrc",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 20,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Isrc"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Find Song",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/want": {
+   "post": {
+    "description": "Download one album, or one song of it, and nothing else of the artist's (who is\nadded first, wanting nothing more, when new). The artist is returned.",
+    "operationId": "want_music_api_v1_music_want_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WantIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TitleOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Want Music",
     "tags": [
      "music"
     ]

@@ -14,9 +14,9 @@ version's file names), with pytest for the test kit:
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.47
+R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.48
 pip install "$R/fetchbox_plugin_api-1.2.0-py3-none-any.whl" \
-            "$R/fetchbox-0.10.47-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
+            "$R/fetchbox-0.10.48-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 
 fetchbox plugin new hello             # fetchbox-hello/: an add-on that already works
 cd fetchbox-hello
@@ -119,7 +119,7 @@ class Subtitles(Addon):
 
 - **`@on(*events)`** runs for each of these events, for titles of the kinds in `applies_to`. Each run is a background job, after the event's own work is done, so a slow or failing add-on never delays an import. A failure is retried like any job and never stops another add-on.
 - **`@action(label, on="title" | "group" | "item")`** is a job run on request, given the title, group or item it was asked for. **`on="library"`** (Fetchbox 0.10.4 or later) is one button on your plugin's card in Settings > Plugins, for the whole library: `async def m(self, ctx)`. Return `{"message": "..."}` and the card shows it when the job ends.
-- **`@chooser(label, apply="method", on="title" | "group" | "item")`** (API 1.2, Fetchbox 0.10.47) is a button that opens a list to choose from: `async def m(self, ctx, item) -> Choices`. Fetchbox shows it in a dialog, with a checkbox per row and your `filters` (tags) and groups as filter chips; the rows ticked go to the `apply` method, `async def a(self, ctx, item, ids)`, run as a job like an action. `Choices(columns, items, filters=[], intro="", note="", confirm="Download", empty="")`; each `Choice(id, cells, tags=[], group="", mark="")` (`mark`: "Downloaded").
+- **`@chooser(label, apply="method", on="title" | "group" | "item")`** (API 1.2, Fetchbox 0.10.48) is a button that opens a list to choose from: `async def m(self, ctx, item) -> Choices`. Fetchbox shows it in a dialog, with a checkbox per row and your `filters` (tags) and groups as filter chips; the rows ticked go to the `apply` method, `async def a(self, ctx, item, ids)`, run as a job like an action. `Choices(columns, items, filters=[], intro="", note="", confirm="Download", empty="")`; each `Choice(id, cells, tags=[], group="", mark="")` (`mark`: "Downloaded").
 - **`min_fetchbox = "0.10.4"`** on your `Plugin` says which Fetchbox it needs at least; an older one refuses it and says so.
 - **`@every(days=, hours=, minutes=)`** is a schedule, run at most every 5 minutes. It's listed with your plugin's name; people can change its interval or run it now.
 - Each job has a 10 minute time limit. A job may return a dict: it's kept as the job's result.

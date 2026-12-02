@@ -301,6 +301,96 @@ class MusicBrainzClient:
                 return out
 
 
+@dataclass
+class SongPick:
+    """A song found on MusicBrainz, and the release it comes from: its single when it had
+    one, else the album it first came out on."""
+
+    recording_id: str
+    title: str
+    artist: ArtistResult
+    album: AlbumResult
+
+
+def _same(a: str, b: str) -> bool:
+    import re
+
+    def k(x: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", x.casefold())
+
+    return k(a) == k(b)
+
+
+def _group(g: dict[str, Any]) -> AlbumResult:
+    return AlbumResult(
+        id=g["id"],
+        title=g.get("title") or "?",
+        primary_type=g.get("primary-type"),
+        secondary_types=list(g.get("secondary-types") or []),
+        release_date=_date(g.get("first-release-date")),
+        disambiguation=g.get("disambiguation") or "",
+    )
+
+
+def _q(text: str) -> str:
+    return '"' + text.replace("\\", " ").replace('"', " ").strip() + '"'
+
+
+async def find_song(
+    mb: MusicBrainzClient, title: str, artist: str, isrc: str | None = None
+) -> SongPick | None:
+    """The song ``title`` by ``artist`` (its ISRC, when known, says which recording), and
+    the release to download it from: its single (not a remix's), else the earliest studio
+    album it's on, else an EP, else whatever release has it."""
+    rec: dict[str, Any] | None = None
+    if isrc:
+        try:
+            d = await mb._get(f"/isrc/{isrc}", inc="artists")
+            rec = next(iter(d.get("recordings") or []), None)
+        except MusicBrainzError:
+            rec = None
+    if rec is None:
+        d = await mb._get("/recording", query=f"recording:{_q(title)} AND artist:{_q(artist)}",
+                          limit=10)  # fmt: skip
+        rec = next((r for r in d.get("recordings") or [] if int(r.get("score") or 0) >= 90
+                    and _same(r.get("title") or "", title)), None)  # fmt: skip
+    if rec is None:
+        return None
+    credit = [c.get("artist") for c in rec.get("artist-credit") or [] if c.get("artist")]
+    if not credit:
+        return None
+    a = credit[0]
+    who = ArtistResult(id=a["id"], name=a.get("name") or artist,
+                       sort_name=a.get("sort-name") or a.get("name") or artist,
+                       type=a.get("type"), country=a.get("country"),
+                       disambiguation=a.get("disambiguation") or "", begin_year=None)  # fmt: skip
+    name = rec.get("title") or title
+    # its single: a release group of the artist's, called the song, a single, nothing else
+    d = await mb._get("/release-group",
+                      query=f"releasegroup:{_q(name)} AND arid:{who.id} AND primarytype:single",
+                      limit=10)  # fmt: skip
+    for g in d.get("release-groups") or []:
+        if _same(g.get("title") or "", name) and not g.get("secondary-types"):
+            return SongPick(rec["id"], name, who, _group(g))
+    # else what it came out on (its releases, each with its release group)
+    d = await mb._get(f"/recording/{rec['id']}", inc="releases release-groups")
+    groups: dict[str, tuple[AlbumResult, bool]] = {}
+    for r in d.get("releases") or []:
+        g = r.get("release-group") or {}
+        if g.get("id") and (g["id"] not in groups or r.get("status") == "Official"):
+            groups[g["id"]] = (_group(g), r.get("status") == "Official")
+    order = {"album": 0, "ep": 1, "single": 2}
+
+    def rank(x: tuple[AlbumResult, bool]) -> tuple[int, int, date]:
+        al, official = x
+        return (order.get(al.kind, 3), 0 if official else 1, al.release_date or date.max)
+
+    if not groups:
+        return None
+    best = min(groups.values(), key=rank)[0]
+    return SongPick(rec["id"], name, who, best)
+
+
 def pick_edition(editions: list[EditionResult]) -> EditionResult | None:
     """The edition to want by default: the most common track count among digital/CD
     releases (the "standard" album), earliest first."""
