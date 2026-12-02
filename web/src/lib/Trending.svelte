@@ -21,7 +21,7 @@
 	// its name (onsearch); one already in the library opens its page; its corner links to
 	// the title on TMDB or MusicBrainz. Nothing is added from here by itself.
 	import { ago, ApiError, get, post, type S } from './api.ts';
-	import Cover from './Cover.svelte';
+	import ResultCard from './ResultCard.svelte';
 
 	export type Pick = { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; hit?: S['TrendingHit'] | null };
 	type Card = {
@@ -241,8 +241,8 @@
 		{#if error}
 			<p class="notice error small">{error}</p>
 		{:else if cards === null}
-			<ol class="grid" aria-hidden="true">
-				{#each Array(6) as _, n (n)}<li class="ghost" class:square></li>{/each}
+			<ol class="results" aria-hidden="true">
+				{#each Array(4) as _, n (n)}<li class="ghost"></li>{/each}
 			</ol>
 		{:else if !cards.length}
 			<p class="empty muted small">
@@ -251,38 +251,30 @@
 				{:else}No {plural} in your indexers' newest releases {windowName === 'day' ? 'today' : 'this week'}. <a href="/settings/indexers">Indexers</a>{/if}
 			</p>
 		{:else}
-			<ol class="grid">
+			<!-- as Add's search results (the same card), with Trending's rank and figures -->
+			<ol class="results">
 				{#each shown as c, n (c.key)}
-					<li class="tile">
-						<svelte:element
-							this={c.titleId ? 'a' : 'div'}
-							href={c.titleId ? `/title/${c.titleId}` : undefined}
-							role={c.titleId ? undefined : 'button'}
-							tabindex="0"
-							class="pick"
-							aria-label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `Add ${c.name}` : `Search for ${c.name}`}
-							onclick={c.titleId ? undefined : () => open(c)}
-							onkeydown={c.titleId ? undefined : (e: KeyboardEvent) => key(e, c)}
-						>
-							<span class="art">
-								<Cover src={c.poster} name={c.name} ratio={square ? '1' : '2 / 3'} radius="8px" />
-								<span class="rank" aria-hidden="true">{n + 1}</span>
-								{#if c.titleId}{@const st = statusOf(c.titleId) ?? { label: '✓ In library', tone: 'acquired' }}<span class="have {st.tone}">{st.label}</span>{:else if c.tmdb && inServer(c.tmdb)}<span class="have inserver">In {serverApp}</span>{/if}
-							</span>
-							<!-- music: the album first, its artist under it; else the title, its year and episode -->
-							<span class="t">{square && c.detail ? c.detail : c.name}</span>
-							<span class="sub muted">
-								{(square && c.detail ? [c.name, c.year] : [c.year, c.rating ? `★ ${c.rating.toFixed(1)}` : null, c.detail]).filter(Boolean).join(' · ')}{#if !c.pick && !c.titleId}{c.year || c.detail ? ' · ' : ''}search{/if}
-							</span>
-							{#if c.line || c.tags.length}
-								<span class="stat">{[c.line, short(c.tags)].filter(Boolean).join(' · ')}</span>
-							{/if}
-							<!-- what it's about, to tell it from others of that name (full text on hover) -->
-							{#if c.overview}<span class="about muted">{c.overview}</span>{/if}
-						</svelte:element>
-						{#if c.link}
-							<a class="away" href={c.link[0]} target="_blank" rel="noreferrer" title="{c.name} on {c.link[1]}" aria-label="{c.name} on {c.link[1]}">↗</a>
-						{/if}
+					<li>
+						<ResultCard
+							poster={c.poster}
+							name={square && c.detail ? c.detail : c.name}
+							year={c.year}
+							rating={c.rating}
+							detail={square && c.detail ? c.name : c.detail}
+							status={c.titleId
+								? (statusOf(c.titleId) ?? { label: '✓ In library', tone: 'acquired' })
+								: c.tmdb && inServer(c.tmdb)
+									? { label: `In ${serverApp}`, tone: 'inplex' }
+									: null}
+							stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
+							overview={c.overview || (!c.pick && !c.titleId ? 'Not matched to a title: click to search for it.' : '')}
+							link={c.link}
+							rank={n + 1}
+							{square}
+							href={c.titleId ? `/title/${c.titleId}` : null}
+							onopen={() => open(c)}
+							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `Add ${c.name}` : `Search for ${c.name}`}
+						/>
 					</li>
 				{/each}
 			</ol>
@@ -343,136 +335,18 @@
 	.empty {
 		padding: 1.5rem 0;
 	}
-	.grid {
+	.results {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-		gap: 1.1rem 0.9rem;
-	}
-	.tile {
-		position: relative;
-		min-width: 0;
-	}
-	.pick {
-		display: grid;
-		gap: 0.2rem;
-		color: inherit;
-		text-decoration: none;
-		cursor: pointer;
-		border-radius: 10px;
-		outline-offset: 3px;
-	}
-	.art {
-		position: relative;
-		display: block;
-		border-radius: 8px;
-		box-shadow: var(--shadow, 0 2px 10px rgb(0 0 0 / 0.25));
-	}
-	/* as the Library's posters: outlined in the accent, not moved */
-	.pick:hover .art,
-	.pick:focus-visible .art {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-	.pick:focus-visible {
-		outline: none;
-	}
-	.rank {
-		position: absolute;
-		top: 6px;
-		left: 6px;
-		min-width: 1.6rem;
-		padding: 0.05rem 0.4rem;
-		border-radius: 6px;
-		background: rgb(0 0 0 / 0.72);
-		color: #fff;
-		font-size: 0.8rem;
-		font-weight: 700;
-		text-align: center;
-		font-variant-numeric: tabular-nums;
-	}
-	.have {
-		position: absolute;
-		left: 6px;
-		bottom: 6px;
-		padding: 0.1rem 0.45rem;
-		border-radius: 6px;
-		background: var(--ok-bg);
-		color: var(--ok);
-		font-size: 0.72rem;
-		font-weight: 600;
-	}
-	.have.missing {
-		background: var(--warn-bg);
-		color: var(--warn);
-	}
-	.have.upcoming,
-	.have.downloading {
-		background: var(--info-bg, var(--surface-2));
-		color: var(--accent);
-	}
-	.have.unmonitored {
-		background: var(--surface-2);
-		color: var(--muted);
-	}
-	.have.inserver {
-		background: var(--info-bg, var(--surface-2));
-		color: var(--accent);
-	}
-	.away {
-		position: absolute;
-		top: 6px;
-		right: 6px;
-		width: 1.7rem;
-		height: 1.7rem;
-		display: grid;
-		place-items: center;
-		border-radius: 6px;
-		background: rgb(0 0 0 / 0.6);
-		color: #fff;
-		font-size: 0.85rem;
-		text-decoration: none;
-		opacity: 0.85;
-	}
-	.away:hover,
-	.away:focus-visible {
-		opacity: 1;
-		background: var(--accent);
-		color: var(--accent-text);
-	}
-	.t {
-		margin-top: 0.35rem;
-		font-weight: 600;
-		font-size: 0.9rem;
-		line-height: 1.25;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-		overflow-wrap: anywhere;
-	}
-	.sub,
-	.stat {
-		font-size: 0.78rem;
-		line-height: 1.3;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.stat {
-		color: var(--text);
+		gap: 0.75rem;
 	}
 	.ghost {
-		aspect-ratio: 2 / 3;
-		border-radius: 8px;
+		height: 7.5rem;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 		animation: pulse 1.2s ease-in-out infinite alternate;
-	}
-	.ghost.square {
-		aspect-ratio: 1;
 	}
 	@keyframes pulse {
 		to {
@@ -484,30 +358,9 @@
 		width: 100%;
 		margin-top: 1.1rem;
 	}
-	/* phones: three across */
-	@media (max-width: 520px) {
-		.grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 0.9rem 0.6rem;
-		}
-		.rank {
-			font-size: 0.72rem;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		.ghost {
 			animation: none;
 		}
-	}
-	.about {
-		margin-top: 0.15rem;
-		font-size: 0.75rem;
-		line-height: 1.35;
-		display: -webkit-box;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-		overflow-wrap: anywhere;
 	}
 </style>
