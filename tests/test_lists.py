@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from tests.conftest import Running
-from tests.pipeline import Fakes, standard_hd
+from tests.pipeline import Fakes
 
 DUNE, SEVERANCE = 438631, 95396
 
@@ -37,9 +37,10 @@ class Sites:
             return httpx.Response(200, text=IMDB_CSV)
         if req.url.host == "letterboxd.com" and path.startswith("/sam/list/sci-fi/page/"):
             page = int(path.rstrip("/").rsplit("/", 1)[1])
-            films = "".join(f'<div data-film-slug="{s}"></div>' for s in self.letterboxd_films)
+            films = "".join(f'<div data-item-slug="{s}" data-target-link="/film/{s}/"></div>'
+                            for s in self.letterboxd_films)  # fmt: skip
             return httpx.Response(200, text=(
-                '<meta property="og:title" content="Sci-fi I love">' + films if page == 1
+                '<meta property="og:title" content="Sam&#039;s sci-fi">' + films if page == 1
                 else "<html>no more</html>"))  # fmt: skip
         if req.url.host == "letterboxd.com" and path == "/film/dune-2021/":
             return httpx.Response(200, text=f'<body data-tmdb-id="{DUNE}" data-tmdb-type="movie">')
@@ -70,23 +71,11 @@ def sites(server: Running) -> Sites:
     return fake
 
 
-async def test_an_imdb_list_is_followed(
+async def test_an_imdb_list_says_imdb_blocks_apps(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, sites: Sites
 ) -> None:
-    hd = await standard_hd(c)
-    await c.patch("/system/config", json={"watchlist": {"movie_profile_id": hd,
-                                                        "series_profile_id": hd}})  # fmt: skip
     r = await c.post("/watchlist/lists", json={"url": "https://www.imdb.com/list/ls000000001/"})
-    assert r.status_code == 201, r.text
-    lst = r.json()
-    assert lst["kind"] == "imdb" and lst["last_count"] == 2 and lst["last_error"] is None
-    names = {t["name"] for t in (await c.get("/titles")).json()["items"]}
-    assert names == {"Dune", "Severance"}  # added straight away (no ask first)
-    items = {i["name"]: i for i in (await c.get("/watchlist/items")).json()}
-    assert items["Dune"]["source"] == "list" and items["Dune"]["account"] == lst["name"]
-    # following it twice: said so
-    again = await c.post("/watchlist/lists", json={"url": "https://www.imdb.com/list/ls000000001"})
-    assert again.status_code == 409
+    assert r.status_code == 422 and "IMDb blocks apps" in r.json()["detail"]
 
 
 async def test_a_letterboxd_list_and_its_tmdb_ids_once(
@@ -96,7 +85,8 @@ async def test_a_letterboxd_list_and_its_tmdb_ids_once(
     r = await c.post("/watchlist/lists",
                      json={"url": "https://letterboxd.com/sam/list/sci-fi/"})  # fmt: skip
     assert r.status_code == 201, r.text
-    assert r.json()["name"] == "Sci-fi I love"
+    assert r.json()["name"] == "Sam's sci-fi"
+    await server.app.state.watchlist._last_list_task  # (read in the background)
     [item] = (await c.get("/watchlist/items")).json()
     assert item["state"] == "waiting" and item["tmdb_id"] == DUNE  # ask first: waits
     assert (await c.get("/titles")).json()["items"] == []
@@ -109,8 +99,8 @@ async def test_a_list_address_that_isnt_one(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, sites: Sites
 ) -> None:
     r = await c.post("/watchlist/lists", json={"url": "https://example.com/my-movies"})
-    assert r.status_code == 422 and "IMDb list" in r.json()["detail"]
-    r = await c.post("/watchlist/lists", json={"url": "https://www.imdb.com/list/ls999999999/"})
+    assert r.status_code == 422 and "Letterboxd list" in r.json()["detail"]
+    r = await c.post("/watchlist/lists", json={"url": "https://letterboxd.com/sam/list/gone/"})
     assert r.status_code == 422  # not there (private, or gone)
     r = await c.post("/watchlist/lists", json={"url": "https://www.themoviedb.org/list/42"})
     assert r.status_code == 422 and "TMDB" in r.json()["detail"]  # (no such list)

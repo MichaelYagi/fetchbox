@@ -1,8 +1,9 @@
-"""Public lists followed like watchlists: an IMDb list, a Letterboxd list or watchlist, a
-TMDB list or collection. Each is read as (its id there, kind, title, year, ids):
+"""Public lists followed like watchlists: a Letterboxd list or watchlist, a TMDB list or
+collection. Each is read as (its id there, kind, title, year, ids):
 
-- IMDb: the list's own export (CSV: Const, Title, Title Type, Year), else the ``/title/tt…``
-  links of its page. Kinds come from "Title Type" (movie; tvSeries, tvMiniSeries: shows).
+- IMDb: not readable. Its pages answer apps with a bot check (HTTP 202, empty) that needs a
+  browser running JavaScript; an IMDb address says so, and to follow it through TMDB or
+  Trakt instead. (``_imdb`` stays for its CSV export, should IMDb open it again.)
 - Letterboxd: the list's pages (each film's slug), then each film's page for its TMDB id
   (``data-tmdb-id``; Letterboxd is films only). Pages are read until one has no films.
 - TMDB: ``/list/{id}`` and ``/collection/{id}`` through the TMDB key (``tmdb_get``).
@@ -15,6 +16,7 @@ import io
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from html import unescape
 from typing import Any, Literal
 
 import httpx
@@ -53,9 +55,9 @@ class ListRef:
 def parse_url(url: str) -> ListRef:
     """What list a pasted address is (refused with a hint when it's none of these)."""
     u = url.strip()
-    if m := re.search(r"imdb\.com/list/(ls\d+)", u):
-        return ListRef("imdb", m.group(1), f"https://www.imdb.com/list/{m.group(1)}/",
-                       f"IMDb list {m.group(1)}")  # fmt: skip
+    if "imdb.com/" in u:
+        raise ListError("IMDb blocks apps from reading its lists: import it into a TMDB list "
+                        "(or Trakt) and follow that instead")  # fmt: skip
     if m := re.search(r"letterboxd\.com/([^/]+)/(watchlist|list/[^/?#]+)", u):
         ref = f"{m.group(1)}/{m.group(2)}"
         name = (f"{m.group(1)}'s Letterboxd watchlist" if m.group(2) == "watchlist"
@@ -68,8 +70,8 @@ def parse_url(url: str) -> ListRef:
         return ListRef("tmdb_collection", m.group(1),
                        f"https://www.themoviedb.org/collection/{m.group(1)}",
                        f"TMDB collection {m.group(1)}")  # fmt: skip
-    raise ListError("Paste an IMDb list (imdb.com/list/ls…), a Letterboxd list or watchlist "
-                    "(letterboxd.com/you/list/…), or a TMDB list or collection")  # fmt: skip
+    raise ListError("Paste a Letterboxd list or watchlist (letterboxd.com/you/list/…), or a "
+                    "TMDB list or collection (themoviedb.org/list/…)")  # fmt: skip
 
 
 class Lists:
@@ -92,6 +94,20 @@ class Lists:
             raise ListError(f"{httpx.URL(url).host} answered HTTP {r.status_code}")
         return r.text
 
+    async def check(
+        self, ref: ListRef, tmdb_get: Callable[[str], Awaitable[dict[str, Any]]] | None = None
+    ) -> str | None:
+        """That the list is there (its first page), and its name: quick, before it's
+        followed (a big Letterboxd list's films are looked up afterwards)."""
+        if ref.kind == "letterboxd":
+            html = await self._text(f"{ref.url}page/1/")
+            if not re.search(r'data-(?:film-slug|target-link)="', html):
+                raise ListError("Letterboxd shows no films on this list (is it public?)")
+            m = re.search(r'<meta property="og:title" content="([^"]+)"', html)
+            return unescape(m.group(1)).strip() if m else None
+        name, _ = await self.read(ref, tmdb_get)
+        return name
+
     async def read(
         self, ref: ListRef, tmdb_get: Callable[[str], Awaitable[dict[str, Any]]] | None = None,
         known: dict[str, int] | None = None,
@@ -99,7 +115,7 @@ class Lists:
         """(its name, when the site says, and its titles). ``known``: Letterboxd slugs whose
         TMDB ids were looked up before (not asked again)."""
         if ref.kind == "imdb":
-            return await self._imdb(ref)
+            return await self._imdb(ref)  # (not offered: see the module's note)
         if ref.kind == "letterboxd":
             return await self._letterboxd(ref, known or {})
         if tmdb_get is None:
@@ -138,7 +154,7 @@ class Lists:
             html = await self._text(f"{ref.url}page/{page}/")
             if page == 1 and (m := re.search(r'<meta property="og:title" content="([^"]+)"',
                                               html)):  # fmt: skip
-                name = m.group(1).strip()
+                name = unescape(m.group(1)).strip()
             found = [s for s in dict.fromkeys(re.findall(r'data-film-slug="([^"]+)"', html)
                      + re.findall(r'data-target-link="/film/([^/"]+)/"', html))]  # fmt: skip
             new = [s for s in found if s not in slugs]

@@ -86,7 +86,7 @@
 			<button class="small danger" onclick={() => revoke(k)}>Revoke</button>
 		</div>
 	{/each}
-	<form class="row" onsubmit={create}>
+	<form class="row new" onsubmit={create}>
 		<input class="grow" bind:value={name} placeholder="What it's for (Bazarr)" required maxlength="100" />
 		<select bind:value={access} aria-label="Access">
 			<option value="full">Full access</option>
@@ -107,6 +107,12 @@
 	}
 	select {
 		width: auto;
+	}
+	.new {
+		flex-wrap: wrap;
+	}
+	.new input {
+		flex: 1 1 14rem;
 	}
 	code {
 		font-size: 0.85em;

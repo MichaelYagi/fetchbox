@@ -10,6 +10,7 @@ the library is left as it is.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime
 from typing import Any
@@ -71,6 +72,8 @@ class WatchlistService:
         self.profiles = profiles
         self.integrations = integrations
         self.transport: httpx.AsyncBaseTransport | None = None  # (tests)
+        self._bg: set[asyncio.Task[None]] = set()
+        self._last_list_task: asyncio.Task[None] | None = None  # (tests wait for it)
         # Requests (set once both exist): a requester's watchlist asks, it doesn't add
         self.requests: Any = None
 
@@ -586,7 +589,7 @@ class WatchlistService:
             raise ConflictError(f"{dup.name} is followed already")
         lists = Lists(transport=self.transport)
         try:
-            name, _items = await lists.read(ref, await self._tmdb_get())
+            name = await lists.check(ref, await self._tmdb_get())
         except ListError as exc:
             raise ProblemError(422, "List unavailable", exc.message, slug="list") from None
         finally:
@@ -598,9 +601,13 @@ class WatchlistService:
             s.add(row)
             await s.commit()
             await s.refresh(row)
-        counts: dict[str, Any] = {"watchlists": [], "failed_accounts": 0}
-        await self._sync_lists(counts, actor, only=row.id)
-        return await self._list(row.id)
+        # read now, in the background: a big Letterboxd list looks up each film once
+        task = asyncio.create_task(self._sync_lists({"watchlists": [], "failed_accounts": 0},
+                                                    actor, only=row.id))  # fmt: skip
+        self._bg.add(task)
+        task.add_done_callback(self._bg.discard)
+        self._last_list_task = task
+        return row
 
     async def _list(self, list_id: str) -> FollowedList:
         async with self.db.sessionmaker() as s:

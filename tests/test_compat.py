@@ -86,3 +86,35 @@ async def test_movies_as_radarr_says_them_and_adding_one(
     assert cmd.status_code == 201 and cmd.json()["name"] == "MoviesSearch"
     assert (await c.delete(f"{RADARR}/movie/{movie['id']}")).status_code == 200
     assert (await c.get(f"{RADARR}/movie")).json() == []
+
+
+async def test_the_queue_shows_a_download_with_its_movie(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    from sqlalchemy import select
+
+    from fetchbox.core.ids import new_id
+    from fetchbox.modules.downloads.models import Download
+    from fetchbox.modules.media.models import WantedItem
+    from fetchbox.modules.releases.models import Grab, GrabItem
+
+    await _setup(c)
+    [movie] = (await c.get(f"{RADARR}/movie")).json()
+    async with server.app.state.fb.db.sessionmaker() as s:
+        wanted = (await s.execute(select(WantedItem).where(
+            WantedItem.title_id == await server.app.state.compat.ref("movie", movie["id"])
+        ))).scalar_one()  # fmt: skip
+        grab = Grab(id=new_id(), release={}, release_title="Dune.2021.1080p.WEB-DL",
+                    reason="search", actor="test")  # fmt: skip
+        s.add(grab)
+        await s.flush()
+        s.add(GrabItem(grab_id=grab.id, wanted_item_id=wanted.id))
+        s.add(Download(id=new_id(), grab_id=grab.id, client_ref="abc", name=grab.release_title,
+                       media_kind="movie", status="downloading", progress=0.4,
+                       size=1000))  # fmt: skip
+        await s.commit()
+    q = (await c.get(f"{RADARR}/queue")).json()
+    assert q["totalRecords"] == 1
+    [rec] = q["records"]
+    assert rec["movieId"] == movie["id"] and rec["sizeleft"] == 600
+    assert (await c.get(f"{SONARR}/queue")).json()["totalRecords"] == 0  # (a movie's)
