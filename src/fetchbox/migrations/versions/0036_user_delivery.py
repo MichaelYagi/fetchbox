@@ -1,7 +1,7 @@
 """user delivery: a person's notifications (the bell) can also be emailed to them, or
 pushed to their ntfy topic; a removed request keeps what Restore needs. New
 nullable/defaulted columns; public lists (IMDb, Letterboxd, TMDB) followed like
-watchlists
+watchlists; numbers for the Sonarr/Radarr-compatible APIs
 
 Revision ID: 0036_user_delivery
 Revises: 0035_requests
@@ -27,6 +27,14 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("ntfy_url", sa.String(length=500), nullable=True))
     with op.batch_alter_table("media_request", schema=None) as batch_op:
         batch_op.add_column(sa.Column("restore", sa.JSON(), nullable=True))
+    op.create_table(
+        "compat_id",
+        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("kind", sa.String(length=12), nullable=False),
+        sa.Column("ref", sa.String(length=64), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("kind", "ref", name="uq_compat_id_kind_ref"),
+    )
     op.create_table(
         "followed_list",
         sa.Column("kind", sa.String(length=20), nullable=False),
@@ -60,6 +68,7 @@ def downgrade() -> None:
         batch_op.drop_constraint("fk_watchlist_item_list_id_followed_list", type_="foreignkey")
         batch_op.drop_column("list_id")
     op.drop_table("followed_list")
+    op.drop_table("compat_id")
     with op.batch_alter_table("media_request", schema=None) as batch_op:
         batch_op.drop_column("restore")
     with op.batch_alter_table("app_user", schema=None) as batch_op:

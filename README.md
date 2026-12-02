@@ -262,6 +262,12 @@ Plex (their Plex watchlist becomes requests); anyone else gets an invite link. W
 ask for can be kept until they've watched it, for some days, or for good. See
 [docs/requests.md](docs/requests.md) for both sides.
 
+## Sonarr and Radarr apps
+
+Tools and apps made for Sonarr and Radarr (Bazarr, nzb360, LunaSea, Home Assistant) work
+with Fetchbox: give them its address with the base URL `/sonarr` or `/radarr` and a
+Fetchbox API key. See [docs/compatibility.md](docs/compatibility.md).
+
 ## Plugins
 
 Plugins add to Fetchbox without changing it: subtitles, a new kind of thing to collect,

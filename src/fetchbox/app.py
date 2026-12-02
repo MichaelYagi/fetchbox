@@ -405,6 +405,9 @@ def create_app(
             discovery=discovery,
         )  # fmt: skip
         app.state.requests = requests
+        from fetchbox.modules.compat.service import Compat
+
+        app.state.compat = Compat(db)
         watchlist.requests = requests
         from fetchbox.modules.media_requests.delivery import Delivery
 
@@ -486,5 +489,10 @@ def create_app(
     app.add_middleware(SecurityHeaders)
     app.add_middleware(SessionCookieRenewal)
     app.include_router(build_api_router())
+    # Sonarr- and Radarr-compatible APIs (Bazarr, nzb360, LunaSea): before the web app's pages
+    from fetchbox.modules.compat import router as compat_router
+
+    app.include_router(compat_router.sonarr)
+    app.include_router(compat_router.radarr)
     install_ui(app, static_dir or STATIC_DIR)
     return app
