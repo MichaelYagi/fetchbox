@@ -42,7 +42,7 @@ def _account(a: PlexAccount) -> AccountOut:
 class ItemOut(BaseModel):
     id: str
     account: str = Field(description="Whose watchlist it's on")
-    source: Literal["plex", "trakt"] = Field(description="Plex or Trakt")
+    source: Literal["plex", "trakt", "list"] = Field(description="Plex, Trakt or a list")
     kind: Literal["movie", "series"]
     name: str
     year: int | None
@@ -203,3 +203,58 @@ async def sync_now(state: State) -> dict[str, Any]:
     """Read the watchlists now (they're read every 10 minutes anyway)."""
     job = await state.scheduler.run_now(SYNC_JOB)
     return {"job_id": job.id if job else None}
+
+
+# ---- public lists (IMDb, Letterboxd, TMDB) ---------------------------------------------------
+
+
+class ListOut(BaseModel):
+    id: str
+    kind: str = Field(description="imdb, letterboxd, tmdb_list, tmdb_collection")
+    url: str
+    name: str
+    enabled: bool
+    last_sync_at: datetime | None
+    last_error: str | None
+    last_count: int | None
+
+
+class ListIn(BaseModel):
+    url: str = Field(
+        min_length=8, max_length=500,
+        description="An IMDb list, a Letterboxd list or watchlist, a TMDB list or collection",
+    )  # fmt: skip
+
+
+def _list(x: Any) -> ListOut:
+    return ListOut(id=x.id, kind=x.kind, url=x.url, name=x.name, enabled=x.enabled,
+                   last_sync_at=x.last_sync_at, last_error=x.last_error,
+                   last_count=x.last_count)  # fmt: skip
+
+
+@router.get("/lists", response_model=list[ListOut], dependencies=_read)
+async def list_lists(request: Request) -> list[ListOut]:
+    """Public lists followed like watchlists: what's new on them is added (or waits, with
+    ask first)."""
+    return [_list(x) for x in await _svc(request).lists()]
+
+
+@router.post(
+    "/lists", response_model=ListOut, status_code=201, dependencies=_write,
+    responses=pr(409, 422),
+)  # fmt: skip
+async def add_list(body: ListIn, request: Request, p: CurrentPrincipal) -> ListOut:
+    """Follow a list by its address (read once now: a wrong or private one says so)."""
+    return _list(await _svc(request).add_list(body.url, actor=p.actor()))
+
+
+@router.patch("/lists/{list_id}", response_model=ListOut, dependencies=_write, responses=pr(404))
+async def update_list(list_id: str, body: AccountPatch, request: Request) -> ListOut:
+    return _list(await _svc(request).set_list_enabled(list_id, body.enabled))
+
+
+@router.delete("/lists/{list_id}", status_code=204, dependencies=_write, responses=pr(404))
+async def remove_list(list_id: str, request: Request) -> Response:
+    """Stop following it (what it added stays)."""
+    await _svc(request).remove_list(list_id)
+    return Response(status_code=204)

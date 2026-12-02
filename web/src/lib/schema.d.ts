@@ -2776,6 +2776,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests/{request_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore
+         * @description Put a removed request's title back (while the recycle folder still has its files).
+         */
+        post: operations["restore_api_v1_requests__request_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sign-in/media": {
         parameters: {
             query?: never;
@@ -3710,6 +3730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/notify-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Notify Test
+         * @description Send them a test notification, by email and push (whichever is set).
+         */
+        post: operations["notify_test_api_v1_users__user_id__notify_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/sign-out": {
         parameters: {
             query?: never;
@@ -3992,6 +4032,52 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Lists
+         * @description Public lists followed like watchlists: what's new on them is added (or waits, with
+         *     ask first).
+         */
+        get: operations["list_lists_api_v1_watchlist_lists_get"];
+        put?: never;
+        /**
+         * Add List
+         * @description Follow a list by its address (read once now: a wrong or private one says so).
+         */
+        post: operations["add_list_api_v1_watchlist_lists_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/lists/{list_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove List
+         * @description Stop following it (what it added stays).
+         */
+        delete: operations["remove_list_api_v1_watchlist_lists__list_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update List */
+        patch: operations["update_list_api_v1_watchlist_lists__list_id__patch"];
         trace?: never;
     };
     "/api/v1/watchlist/sign-in": {
@@ -6011,10 +6097,10 @@ export interface components {
             seen_at: string;
             /**
              * Source
-             * @description Plex or Trakt
+             * @description Plex, Trakt or a list
              * @enum {string}
              */
-            source: "plex" | "trakt";
+            source: "plex" | "trakt" | "list";
             /**
              * State
              * @description added (and searched for), waiting (for approval), in_library (it was already there), dismissed, or skipped (reason says why)
@@ -6265,6 +6351,36 @@ export interface components {
             download?: number | null;
             /** Upload */
             upload?: number | null;
+        };
+        /** ListIn */
+        ListIn: {
+            /**
+             * Url
+             * @description An IMDb list, a Letterboxd list or watchlist, a TMDB list or collection
+             */
+            url: string;
+        };
+        /** ListOut */
+        ListOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @description imdb, letterboxd, tmdb_list, tmdb_collection
+             */
+            kind: string;
+            /** Last Count */
+            last_count: number | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Last Sync At */
+            last_sync_at: string | null;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
         };
         /** LiveOut */
         LiveOut: {
@@ -8034,6 +8150,12 @@ export interface components {
              */
             reason: string | null;
             /**
+             * Restorable
+             * @description Removed, and Restore can try
+             * @default false
+             */
+            restorable: boolean;
+            /**
              * Source
              * @description discover, or watchlist (their Plex watchlist)
              */
@@ -8862,6 +8984,19 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** TestSent */
+        TestSent: {
+            /**
+             * Email
+             * @description Emailed: ok, or why not (null: not set)
+             */
+            email: string | null;
+            /**
+             * Push
+             * @description Pushed: ok, or why not (null: not set)
+             */
+            push: string | null;
+        };
         /** Tier */
         Tier: {
             /** Name */
@@ -9443,6 +9578,17 @@ export interface components {
              */
             name: string;
             /**
+             * Notify Email
+             * @description Their notifications are emailed
+             * @default false
+             */
+            notify_email: boolean;
+            /**
+             * Ntfy Url
+             * @description Their notifications are pushed here
+             */
+            ntfy_url?: string | null;
+            /**
              * Requests
              * @description Their requests, every state
              * @default 0
@@ -9527,6 +9673,17 @@ export interface components {
              */
             name: string;
             /**
+             * Notify Email
+             * @description Their notifications are emailed
+             * @default false
+             */
+            notify_email: boolean;
+            /**
+             * Ntfy Url
+             * @description Their notifications are pushed here
+             */
+            ntfy_url?: string | null;
+            /**
              * Requests
              * @description Their requests, every state
              * @default 0
@@ -9575,6 +9732,13 @@ export interface components {
             media_user?: components["schemas"]["MediaUser"] | null;
             /** Name */
             name?: string | null;
+            /** Notify Email */
+            notify_email?: boolean | null;
+            /**
+             * Ntfy Url
+             * @description https://ntfy.sh/their-topic (empty: none)
+             */
+            ntfy_url?: string | null;
             /** Role */
             role?: ("admin" | "requester") | null;
         };
@@ -17445,6 +17609,57 @@ export interface operations {
             };
         };
     };
+    restore_api_v1_requests__request_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     media_sign_in_api_v1_sign_in_media_post: {
         parameters: {
             query?: never;
@@ -19413,6 +19628,47 @@ export interface operations {
             };
         };
     };
+    notify_test_api_v1_users__user_id__notify_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSent"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sign_out_user_api_v1_users__user_id__sign_out_post: {
         parameters: {
             query?: never;
@@ -20058,6 +20314,154 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lists_api_v1_watchlist_lists_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOut"][];
+                };
+            };
+        };
+    };
+    add_list_api_v1_watchlist_lists_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    remove_list_api_v1_watchlist_lists__list_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_list_api_v1_watchlist_lists__list_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOut"];
+                };
             };
             /** @description Not Found */
             404: {

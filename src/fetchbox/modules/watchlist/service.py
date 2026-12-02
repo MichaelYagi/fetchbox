@@ -10,6 +10,7 @@ the library is left as it is.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime
 from typing import Any
@@ -30,7 +31,8 @@ from fetchbox.modules.media.service import MediaService
 from fetchbox.modules.profiles.service import ProfilesService
 from fetchbox.modules.releases.rules import default_profile_id
 from fetchbox.modules.system.config import ConfigService
-from fetchbox.modules.watchlist.models import PlexAccount, TraktUser, WatchlistItem
+from fetchbox.modules.watchlist.models import FollowedList, PlexAccount, TraktUser, WatchlistItem
+from fetchbox.providers.lists import ListError, ListItem, ListRef, Lists, parse_url
 from fetchbox.providers.media_servers.plex_tv import (
     PlexPerson,
     PlexTv,
@@ -70,6 +72,8 @@ class WatchlistService:
         self.profiles = profiles
         self.integrations = integrations
         self.transport: httpx.AsyncBaseTransport | None = None  # (tests)
+        self._bg: set[asyncio.Task[None]] = set()
+        self._last_list_task: asyncio.Task[None] | None = None  # (tests wait for it)
         # Requests (set once both exist): a requester's watchlist asks, it doesn't add
         self.requests: Any = None
 
@@ -247,6 +251,33 @@ class WatchlistService:
             ).all()
         return {str(state): int(n) for state, n in rows}
 
+    async def libraries_for(self, user_id: str) -> set[str] | None:
+        """The Plex libraries a linked requester sees on your server (their own token,
+        a Plex Home user's switched one, or your sharing settings for a friend). None:
+        every library, or it can't say."""
+        account = await self.linked(user_id)
+        if account is None:
+            return None
+        owner_got = await self._owner()
+        owner = owner_got[0] if owner_got else None
+        plex = await self._plex()
+        try:
+            if account.via == "friend":
+                if owner_got is None or not owner_got[1]:
+                    return None
+                for machine in owner_got[1]:
+                    shared = await plex.shared_sections(owner_got[0], machine)
+                    if account.username.casefold() in shared:
+                        return shared[account.username.casefold()]
+                return None
+            token = await self._token_for(plex, account, owner)
+        except PlexTvError:
+            return None
+        finally:
+            await plex.aclose()
+        got: set[str] | None = await self.integrations.user_libraries("plex", "", token)
+        return got
+
     async def _token_for(self, plex: PlexTv, account: PlexAccount, owner: str | None) -> str:
         """The token that reads this account's watchlist: theirs, or a Home user's from
         your token (friends: your token)."""
@@ -418,9 +449,10 @@ class WatchlistService:
     ) -> list[dict[str, Any]]:  # fmt: skip
         async with self.db.sessionmaker() as s:
             q = (
-                select(WatchlistItem, PlexAccount.username, TraktUser.username)
+                select(WatchlistItem, PlexAccount.username, TraktUser.username, FollowedList.name)
                 .outerjoin(PlexAccount, PlexAccount.id == WatchlistItem.account_id)
                 .outerjoin(TraktUser, TraktUser.id == WatchlistItem.trakt_user_id)
+                .outerjoin(FollowedList, FollowedList.id == WatchlistItem.list_id)
                 .order_by(WatchlistItem.updated_at.desc())
                 .limit(limit)
             )
@@ -432,11 +464,12 @@ class WatchlistService:
                 q = q.where(or_(PlexAccount.user_id.is_(None), WatchlistItem.account_id.is_(None)))
             rows = (await s.execute(q)).all()
         return [
-            {"id": i.id, "account": plex or trakt or "", "source": "trakt" if trakt else "plex",
+            {"id": i.id, "account": plex or trakt or listed or "",
+             "source": "trakt" if trakt else "list" if listed else "plex",
              "kind": i.kind, "name": i.name, "year": i.year, "tmdb_id": i.tmdb_id,
              "state": i.state, "reason": i.reason, "title_id": i.title_id, "seen_at": i.seen_at,
              "updated_at": i.updated_at}
-            for i, plex, trakt in rows
+            for i, plex, trakt, listed in rows
         ]  # fmt: skip
 
     async def sync(self, *, actor: Actor = SYSTEM, user_id: str | None = None) -> dict[str, Any]:
@@ -447,6 +480,7 @@ class WatchlistService:
                                   "failed_accounts": 0, "watchlists": []}  # fmt: skip
         if user_id is None:
             await self._sync_trakt(counts, actor)
+            await self._sync_lists(counts, actor)
         accounts = [a for a in await self.accounts() if a.enabled
                     and (user_id is None or a.user_id == user_id)]  # fmt: skip
         if not accounts:
@@ -523,6 +557,156 @@ class WatchlistService:
             await s.commit()
         return row.state
 
+    # ---- public lists (IMDb, Letterboxd, TMDB) ------------------------------------------------
+
+    async def lists(self) -> list[FollowedList]:
+        async with self.db.sessionmaker() as s:
+            q = select(FollowedList).order_by(FollowedList.created_at)
+            return list((await s.execute(q)).scalars())
+
+    async def _tmdb_get(self) -> Any:
+        """TMDB's API through the key in Settings (lists and collections), or None."""
+        if not self.discovery.tmdb_key:
+            return None
+        provider = self.discovery.provider()
+        return getattr(provider, "_get", None)
+
+    async def add_list(self, url: str, *, actor: Actor) -> FollowedList:
+        """Follow a public list: read once now (so a wrong address says so), then with the
+        watchlists."""
+        try:
+            ref = parse_url(url)
+        except ListError as exc:
+            raise ProblemError(422, "Validation Failed", exc.message, slug="validation") from None
+        async with self.db.sessionmaker() as s:
+            dup = (
+                await s.execute(
+                    select(FollowedList).where(FollowedList.kind == ref.kind,
+                                               FollowedList.ref == ref.ref)
+                )
+            ).scalar_one_or_none()  # fmt: skip
+        if dup is not None:
+            raise ConflictError(f"{dup.name} is followed already")
+        lists = Lists(transport=self.transport)
+        try:
+            name = await lists.check(ref, await self._tmdb_get())
+        except ListError as exc:
+            raise ProblemError(422, "List unavailable", exc.message, slug="list") from None
+        finally:
+            await lists.aclose()
+        row = FollowedList(id=new_id(), kind=ref.kind, ref=ref.ref, url=ref.url,
+                           name=(name or ref.name)[:300], enabled=True, known={},
+                           created_at=utcnow())  # fmt: skip
+        async with self.db.sessionmaker() as s:
+            s.add(row)
+            await s.commit()
+            await s.refresh(row)
+        # read now, in the background: a big Letterboxd list looks up each film once
+        task = asyncio.create_task(self._sync_lists({"watchlists": [], "failed_accounts": 0},
+                                                    actor, only=row.id))  # fmt: skip
+        self._bg.add(task)
+        task.add_done_callback(self._bg.discard)
+        self._last_list_task = task
+        return row
+
+    async def _list(self, list_id: str) -> FollowedList:
+        async with self.db.sessionmaker() as s:
+            row = await s.get(FollowedList, list_id)
+        if row is None:
+            raise NotFoundError("list", list_id)
+        return row
+
+    async def set_list_enabled(self, list_id: str, enabled: bool) -> FollowedList:
+        async with self.db.sessionmaker() as s:
+            row = await s.get(FollowedList, list_id)
+            if row is None:
+                raise NotFoundError("list", list_id)
+            row.enabled = enabled
+            await s.commit()
+            await s.refresh(row)
+        return row
+
+    async def remove_list(self, list_id: str) -> None:
+        """Stop following it (what it added stays in the library)."""
+        async with self.db.sessionmaker() as s:
+            row = await s.get(FollowedList, list_id)
+            if row is None:
+                raise NotFoundError("list", list_id)
+            await s.delete(row)
+            await s.commit()
+
+    async def _list_tmdb(self, it: ListItem) -> tuple[str | None, int | None]:
+        """A list title's kind and TMDB id (an IMDb id is looked up on TMDB)."""
+        if it.tmdb_id:
+            return it.kind, it.tmdb_id
+        if it.imdb_id and self.discovery.configured:
+            try:
+                found = await self.discovery.provider().find_by_external_id("imdb", it.imdb_id)
+            except Exception:
+                return it.kind, None
+            if found is not None:
+                return found.kind, found.tmdb_id
+        return it.kind, None
+
+    async def _sync_lists(
+        self, counts: dict[str, Any], actor: Actor, *, only: str | None = None
+    ) -> None:
+        rows = [x for x in await self.lists() if x.enabled and (only is None or x.id == only)]
+        if not rows:
+            return
+        tmdb_get = await self._tmdb_get()
+        lists = Lists(transport=self.transport)
+        try:
+            for fl in rows:
+                ref = ListRef(fl.kind, fl.ref, fl.url, fl.name)  # type: ignore[arg-type]
+                try:
+                    _name, items = await lists.read(ref, tmdb_get, known=dict(fl.known or {}))
+                except ListError as exc:
+                    await self._list_ok(fl.id, exc.message)
+                    counts["watchlists"].append({"name": fl.name, "source": "List",
+                                                 "error": exc.message})  # fmt: skip
+                    continue
+                async with self.db.sessionmaker() as s:
+                    seen = set(
+                        (
+                            await s.execute(
+                                select(WatchlistItem.plex_key).where(WatchlistItem.list_id == fl.id)
+                            )
+                        ).scalars()
+                    )
+                new = 0
+                known = dict(fl.known or {})
+                for it in items:
+                    if fl.kind == "letterboxd" and it.tmdb_id:
+                        known[it.key] = it.tmdb_id
+                    if it.key in seen:
+                        continue
+                    new += 1
+                    kind, tmdb_id = await self._list_tmdb(it)
+                    w = WatchItem(key=it.key, kind=kind or "movie",  # type: ignore[arg-type]
+                                  title=it.title, year=it.year, guid="")  # fmt: skip
+                    state = await self._new(w, tmdb_id, actor, owner=fl.name, source=fl.name,
+                                            list_id=fl.id)  # fmt: skip
+                    counts[state] = counts.get(state, 0) + 1
+                await self._list_ok(fl.id, None, len(items), known)
+                self._read(counts, fl.name, "List", len(items), new)
+        finally:
+            await lists.aclose()
+
+    async def _list_ok(
+        self, list_id: str, error: str | None, count: int | None = None,
+        known: dict[str, Any] | None = None,
+    ) -> None:  # fmt: skip
+        async with self.db.sessionmaker() as s:
+            row = await s.get(FollowedList, list_id)
+            if row is not None:
+                row.last_sync_at, row.last_error = utcnow(), error
+                if count is not None:
+                    row.last_count = count
+                if known is not None:
+                    row.known = known
+                await s.commit()
+
     @staticmethod
     def _read(counts: dict[str, Any], name: str, source: str, found: int, new: int) -> None:
         counts["watchlists"].append({"name": name, "source": source, "titles": found, "new": new})
@@ -566,11 +750,13 @@ class WatchlistService:
         source: str,
         account_id: str | None = None,
         trakt_user_id: str | None = None,
+        list_id: str | None = None,
     ) -> str:
-        """A title seen on a watchlist for the first time: added, waiting, already there
-        or skipped (and why)."""
+        """A title seen on a watchlist (or a followed list) for the first time: added,
+        waiting, already there or skipped (and why)."""
         row = WatchlistItem(
-            id=new_id(), account_id=account_id, trakt_user_id=trakt_user_id, plex_key=w.key,
+            id=new_id(), account_id=account_id, trakt_user_id=trakt_user_id, list_id=list_id,
+            plex_key=w.key,
             kind=w.kind, name=w.title, year=w.year, tmdb_id=tmdb_id, state="skipped",
         )  # fmt: skip
         if tmdb_id is None:

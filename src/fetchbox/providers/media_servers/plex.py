@@ -240,6 +240,20 @@ class PlexProvider(MediaServerProvider):
         return [r for r in rows if str(r.get("ratingKey")) == key
                 or str(r.get("grandparentRatingKey")) == key]  # fmt: skip
 
+    async def user_libraries(self, user_id: str, token: str | None = None) -> set[str] | None:
+        """The libraries this server shows to the holder of ``token`` (a Plex user's own
+        token); None without one."""
+        if not token:
+            return None
+        try:
+            r = await self._http.get("/library/sections", headers={"X-Plex-Token": token})
+            if r.status_code != 200:
+                return None
+            rows = r.json()["MediaContainer"].get("Directory") or []
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return None
+        return {str(d["key"]) for d in rows if d.get("key") is not None}
+
     async def machine_id(self) -> str | None:
         """The server's own id (plex.tv lists the servers an account sees by it)."""
         try:

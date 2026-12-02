@@ -370,6 +370,7 @@ Two complete plugins in this repository, built with the API alone and tested wit
 
 - [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles): an add-on. Subtitles from OpenSubtitles for imported movies and episodes, as sidecars; a daily retry, an action, settings with a Test button, and a fake OpenSubtitles in its tests.
 - [`plugins/fetchbox-comics`](../plugins/fetchbox-comics): a media kind. Comic series and issues from ComicVine, a release name parser with a table of real names, and the naming.
+- [`plugins/fetchbox-books`](../plugins/fetchbox-books): a media kind with one item per title. Ebooks from Open Library (no key), a parser for "Author - Title" release names, and filing as `Author/Title (Year).epub`.
 
 ## Commands
 

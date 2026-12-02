@@ -37,6 +37,7 @@ What it does:
   it's added and downloaded. Fetchbox uses the token your Plex server was added with, or
   Plex's own sign-in for anyone else in the household; optionally it asks you first.
   Public **Trakt** watchlists work the same way, for Jellyfin and Emby households too.
+  So do public **lists**: a Letterboxd list or watchlist, a TMDB list or collection.
 - **VPN guard:** the built-in engine can be limited to your VPN's connection. If the VPN
   drops, a kill switch pauses every torrent until it's back, and the health page says so;
   *Check* shows the address peers see next to your usual one.
@@ -261,6 +262,12 @@ and they watch in your Plex, Jellyfin or Emby. People you share Plex with sign i
 Plex (their Plex watchlist becomes requests); anyone else gets an invite link. What they
 ask for can be kept until they've watched it, for some days, or for good. See
 [docs/requests.md](docs/requests.md) for both sides.
+
+## Sonarr and Radarr apps
+
+Tools and apps made for Sonarr and Radarr (Bazarr, nzb360, LunaSea, Home Assistant) work
+with Fetchbox: give them its address with the base URL `/sonarr` or `/radarr` and a
+Fetchbox API key. See [docs/compatibility.md](docs/compatibility.md).
 
 ## Plugins
 

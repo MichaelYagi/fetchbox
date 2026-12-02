@@ -396,6 +396,44 @@ class IntegrationsService:
                 return row.kind, got[0], got[1]
         return None
 
+    async def folder_libraries(self, kind: str, folders: list[str]) -> dict[str, str | None]:
+        """Which library (its id) of the first media server of ``kind`` holds each of these
+        folders of yours (as it sees them); None: none, or it can't say."""
+        out: dict[str, str | None] = dict.fromkeys(folders)
+        for row in await self.all():
+            if not row.enabled or row.kind != kind:
+                continue
+            p = self._provider(row)
+            try:
+                libs = await p.libraries()
+                mappings = [PathMapping.model_validate(m) for m in row.path_mappings or []]
+                places = await self._places(row, p, libs, mappings, folders)
+                for f, there in places.items():
+                    lib = covering(libs, there)
+                    out[f] = lib.id.replace("-", "") if lib else None
+            except Exception as exc:
+                log.info("media_servers.folder_libraries_failed", server=row.name, error=str(exc))
+            finally:
+                await p.aclose()
+            break
+        return out
+
+    async def user_libraries(
+        self, kind: str, user_id: str, token: str | None = None
+    ) -> set[str] | None:
+        """The libraries a person sees on the first media server of ``kind``."""
+        for row in await self.all():
+            if not row.enabled or row.kind != kind:
+                continue
+            p = self._provider(row)
+            try:
+                return await p.user_libraries(user_id, token)
+            except Exception:
+                return None
+            finally:
+                await p.aclose()
+        return None
+
     async def media_server(self) -> tuple[str, str]:
         """(kind, app name) of the first media server that's on ("plex", "Plex"), or
         ("", ""): requests need one."""

@@ -23,6 +23,8 @@
 	let message = $state('');
 	let signingIn = $state(false);
 	let trakt = $state<TraktUser[]>([]);
+	let lists = $state<S['ListOut'][]>([]);
+	let listUrl = $state('');
 	let traktKey = $state('');
 	let traktUser = $state('');
 	// Plex servers under Media servers: the token each was added with reads its watchlist too
@@ -39,11 +41,12 @@
 	async function load() {
 		try {
 			let all: { id: string; name: string; kind: string }[];
-			[accounts, items, all, trakt] = await Promise.all([
+			[accounts, items, all, trakt, lists] = await Promise.all([
 				get<Account[]>('/watchlist/accounts'),
 				get<Item[]>('/watchlist/items'),
 				get<{ id: string; name: string; kind: string }[]>('/media-servers').catch(() => []),
-				get<TraktUser[]>('/watchlist/trakt')
+				get<TraktUser[]>('/watchlist/trakt'),
+				get<S['ListOut'][]>('/watchlist/lists').catch(() => [])
 			]);
 			servers = all.filter((x) => x.kind === 'plex');
 			if (!cfg) {
@@ -108,8 +111,9 @@
 			await patch('/system/config', { watchlist: change });
 		});
 
-	const following = $derived(accounts.length + trakt.length > 0);
-	const who = (i: Item) => `${i.account}'s ${i.source === 'trakt' ? 'Trakt' : 'Plex'} watchlist`;
+	const following = $derived(accounts.length + trakt.length + lists.length > 0);
+	const who = (i: Item) => (i.source === 'list' ? i.account : `${i.account}'s ${i.source === 'trakt' ? 'Trakt' : 'Plex'} watchlist`);
+	const LIST_SITE: Record<string, string> = { imdb: 'IMDb', letterboxd: 'Letterboxd', tmdb_list: 'TMDB', tmdb_collection: 'TMDB collection' };
 	const countText = (n: number | null | undefined) =>
 		n == null ? '' : n === 0 ? ' · watchlist empty' : ` · ${n} title${n === 1 ? '' : 's'}`;
 
@@ -251,6 +255,33 @@
 			<button type="button" class="link small" onclick={() => (cfg = { ...cfg!, trakt_client_id: null })}>Change Client ID</button>
 		</form>
 	{/if}
+
+	<h3>Lists</h3>
+	<p class="muted small">Follow a public list the same way: a Letterboxd list or watchlist, or a TMDB list or collection (TMDB needs your key). IMDb lists can't be read by apps: import one into a TMDB list first.</p>
+	{#each lists as l (l.id)}
+		<div class="spread account">
+			<div>
+				<a href={l.url} target="_blank" rel="noreferrer"><strong>{l.name}</strong></a> <span class="muted small">{LIST_SITE[l.kind] ?? l.kind}</span>
+				{#if !l.enabled}<span class="badge">Paused</span>{/if}
+				<div class="muted small">
+					{#if l.last_error}<span class="warn-text">{l.last_error}</span>{:else if l.last_sync_at}Read {ago(l.last_sync_at)}{countText(l.last_count)}{:else}Not read yet{/if}
+				</div>
+			</div>
+			<div class="row">
+				<button class="small" disabled={!!busy} onclick={() => act(l.id, () => patch(`/watchlist/lists/${l.id}`, { enabled: !l.enabled }))}>{l.enabled ? 'Pause' : 'Resume'}</button>
+				<button
+					class="small danger"
+					disabled={!!busy}
+					onclick={async () => (await ask(`Stop following ${l.name}? What it added stays in the library.`, 'Stop following', true)) && act(l.id, () => del(`/watchlist/lists/${l.id}`))}
+					>Remove</button
+				>
+			</div>
+		</div>
+	{/each}
+	<form class="row" onsubmit={(e) => (e.preventDefault(), act('list', async () => { await post('/watchlist/lists', { url: listUrl.trim() }); listUrl = ''; }, 'Following that list.'))}>
+		<input class="grow" placeholder="https://letterboxd.com/you/list/…  or  https://www.themoviedb.org/list/…" bind:value={listUrl} autocomplete="off" required />
+		<button disabled={!!busy}>Follow</button>
+	</form>
 
 	{#if following && cfg}
 		<p class="muted small">

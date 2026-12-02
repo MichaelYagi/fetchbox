@@ -87,6 +87,8 @@ class UserOut(BaseModel):
     keep_forever: bool
     kinds: list[str] | None = Field(description="What they may request; null: every kind")
     email: str | None = Field(default=None, description="For emailing their invite")
+    notify_email: bool = Field(default=False, description="Their notifications are emailed")
+    ntfy_url: str | None = Field(default=None, description="Their notifications are pushed here")
     signs_in_with: list[str] = Field(description="password, plex, jellyfin, emby")
     media_user: MediaUser | None = Field(
         default=None, description="Who they are on the media server (what they've watched)"
@@ -129,6 +131,10 @@ class UserPatch(BaseModel):
     every_kind: bool = Field(default=False, description="Let them request every kind")
     email: str | None = Field(default=None, max_length=320)
     media_user: MediaUser | None = Field(default=None, description="Link them (null: unlink)")
+    notify_email: bool | None = None
+    ntfy_url: str | None = Field(
+        default=None, max_length=500, description="https://ntfy.sh/their-topic (empty: none)"
+    )
 
 
 class InviteOut(BaseModel):
@@ -163,6 +169,7 @@ def _user_out(
         role="admin" if u.role == "admin" else "requester", enabled=u.enabled,
         auto_approve=u.auto_approve, keep_forever=u.keep_forever, kinds=u.kinds,
         email=u.email, signs_in_with=ways, media_user=linked,
+        notify_email=u.notify_email, ntfy_url=u.ntfy_url,
         watchlist=WatchlistState(via=wl.via, last_read=wl.last_sync_at, titles=wl.last_count,
                                  error=wl.last_error, requested=seen.get("requested", 0),
                                  already_there=seen.get("in_library", 0))
@@ -320,6 +327,12 @@ async def update_user(
         changes["kinds"] = None
     if "email" in changes:
         changes["email"] = (changes["email"] or "").strip() or None
+    if "ntfy_url" in changes:
+        url = (changes["ntfy_url"] or "").strip() or None
+        if url and (not url.startswith(("https://", "http://")) or " " in url):
+            raise ProblemError(422, "Validation Failed", "an ntfy topic's address, like "
+                               "https://ntfy.sh/sam-fetchbox", slug="validation")  # fmt: skip
+        changes["ntfy_url"] = url
     if "media_user" in body.model_fields_set:
         m = body.media_user
         changes.update(media_kind=m.kind if m else None, media_user_id=m.id if m else None,
@@ -375,6 +388,36 @@ async def email_invite(
         raise ProblemError(502, "Email not sent", exc.message, slug="email-failed") from None
     await auth.update_user(user_id, {"email": body.to.strip()}, by=p.id)
     return Response(status_code=204)
+
+
+class TestSent(BaseModel):
+    email: str | None = Field(description="Emailed: ok, or why not (null: not set)")
+    push: str | None = Field(description="Pushed: ok, or why not (null: not set)")
+
+
+@router.post(
+    "/users/{user_id}/notify-test", response_model=TestSent, dependencies=_admin,
+    responses=pr(404),
+)  # fmt: skip
+async def notify_test(user_id: str, request: Request) -> TestSent:
+    """Send them a test notification, by email and push (whichever is set)."""
+    user = await _auth(request).user(user_id)
+    delivery = _svc(request).delivery
+    out = TestSent(email=None, push=None)
+    text = "Notifications from Fetchbox reach you here."
+    if user.notify_email and user.email:
+        try:
+            await delivery.email(user.email, "Fetchbox: test", text)
+            out.email = "ok"
+        except Exception as exc:
+            out.email = str(exc)
+    if user.ntfy_url:
+        try:
+            await delivery.push(user.ntfy_url, "Fetchbox: test", text, None)
+            out.push = "ok"
+        except Exception as exc:
+            out.push = str(exc)
+    return out
 
 
 @router.post("/users/{user_id}/sign-out", status_code=204, dependencies=_admin)
@@ -670,6 +713,7 @@ class RequestOut(BaseModel):
     expires_at: datetime | None = Field(description="When it's removed (null: not set)")
     keep_asked: bool
     ended_at: datetime | None
+    restorable: bool = Field(default=False, description="Removed, and Restore can try")
     title: TitleState | None = Field(default=None, description="Where its title is now")
 
 
@@ -765,6 +809,7 @@ async def _outs(request: Request, rows: list[tuple[MediaRequest, AppUser]]) -> l
             },
             user=u.display_name or u.username,
             title=states.get(r.title_id) if r.title_id and r.state == "approved" else None,
+            restorable=r.state == "removed" and bool(r.restore),
         )
         for r, u in rows
     ]
@@ -876,6 +921,17 @@ async def decline(
     request_id: str, body: DeclineIn, request: Request, p: CurrentPrincipal
 ) -> RequestOut:
     return await _one(request, await _svc(request).decline(request_id, body.reason, p.actor()))
+
+
+@router.post(
+    "/requests/{request_id}/restore",
+    response_model=RequestOut,
+    dependencies=_admin,
+    responses=pr(404, 409),
+)
+async def restore(request_id: str, request: Request, p: CurrentPrincipal) -> RequestOut:
+    """Put a removed request's title back (while the recycle folder still has its files)."""
+    return await _one(request, await _svc(request).restore(request_id, p.actor()))
 
 
 @router.post(

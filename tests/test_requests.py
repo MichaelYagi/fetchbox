@@ -4,9 +4,11 @@ and how long what they asked for is kept."""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -349,3 +351,143 @@ async def test_media_server_sign_in_is_off_unless_turned_on(
         assert (await anyone.post("/sign-in/plex")).status_code == 403
         r = await anyone.post("/sign-in/media", json={"username": "sam", "password": "x"})
         assert r.status_code == 403
+
+
+async def test_their_notifications_are_emailed_and_pushed(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    class Mailer:
+        async def send_to(self, to: str, subject: str, body: str, *, sender_name: str) -> None:
+            sent.append(("email", f"{to}|{subject}|{body.splitlines()[0]}"))
+
+    async def mailer() -> Mailer:
+        return Mailer()
+
+    def ntfy(req: httpx.Request) -> httpx.Response:
+        sent.append(("push", f"{req.url}|{req.headers['title']}|{req.content.decode()}"))
+        return httpx.Response(200)
+
+    server.app.state.notifications.mailer = mailer
+    delivery = server.app.state.requests.delivery
+    delivery.transport = httpx.MockTransport(ntfy)
+    async with requester(server, c) as (sam, user):
+        r = await c.patch(f"/users/{user['id']}", json={
+            "email": "sam@example.com", "notify_email": True,
+            "ntfy_url": "https://ntfy.sh/sam-fetchbox"})  # fmt: skip
+        assert r.json()["notify_email"] and r.json()["ntfy_url"]
+        assert (await c.post(f"/users/{user['id']}/notify-test")).json() == {
+            "email": "ok", "push": "ok"}  # fmt: skip
+        sent.clear()
+        req = (await sam.post("/requests", json=_ask())).json()
+        await c.post(f"/requests/{req['id']}/decline", json={"reason": "not tonight"})
+        for _ in range(50):
+            if len(sent) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        assert (
+            "email",
+            "sam@example.com|Fetchbox: Declined|Dune was declined: not tonight",
+        ) in sent
+        assert any(k == "push" and "Declined" in v for k, v in sent)
+        bad = await c.patch(f"/users/{user['id']}", json={"ntfy_url": "not a url"})
+        assert bad.status_code == 422
+
+
+async def test_restore_puts_a_removed_request_back(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, tmp_path: Path
+) -> None:
+    await standard_hd(c)
+    rescanned: list[str] = []
+
+    class Existing:
+        async def rescan(self, title_id: str, *, actor: Any) -> dict[str, Any]:
+            rescanned.append(title_id)
+            return {}
+
+    server.app.state.requests.existing = Existing()
+    async with requester(server, c, auto_approve=True) as (sam, _):
+        req = (await sam.post("/requests", json=_ask(keep="days", keep_days=30))).json()
+        await _arrive(server, req["title_id"])
+        svc = server.app.state.requests
+        await svc.tick()
+        await _age(server, req["id"], expires_at=utcnow() - timedelta(minutes=1))
+        await svc.tick()
+        assert (await c.get("/titles")).json()["items"] == []
+        gone = (await c.get("/requests", params={"state": "removed"})).json()[0]
+        assert gone["restorable"]
+        # (its file, recycled: as Fetchbox's recycle folder keeps it)
+        recycled, home = tmp_path / "recycle" / "Dune.mkv", tmp_path / "Movies" / "Dune.mkv"
+        recycled.parent.mkdir(parents=True)
+        recycled.write_bytes(b"x")
+        snap = {**gone, **{}}  # (the request's own snapshot, plus that file)
+        async with server.app.state.fb.db.sessionmaker() as s:
+            row = await s.get(MediaRequest, req["id"])
+            assert row is not None and row.restore is not None
+            row.restore = {**row.restore, "files": [{"from": str(recycled), "to": str(home)}]}
+            await s.commit()
+        r = await c.post(f"/requests/{req['id']}/restore")
+        assert r.status_code == 200, r.text
+        back = r.json()
+        assert back["state"] == "approved" and back["available_at"] and back["expires_at"]
+        assert home.exists() and not recycled.exists()
+        assert [t["name"] for t in (await c.get("/titles")).json()["items"]] == ["Dune"]
+        assert rescanned == [back["title_id"]]
+        assert any("is back" in n["text"] for n in (await sam.get("/notices")).json()["items"])
+        assert snap["id"]
+        # removed again, and the recycle folder emptied: Restore says so
+        await _age(server, req["id"], expires_at=utcnow() - timedelta(minutes=1))
+        await svc.tick()
+        async with server.app.state.fb.db.sessionmaker() as s:
+            row = await s.get(MediaRequest, req["id"])
+            assert row is not None
+            row.restore = {**(row.restore or {}), "files": [{"from": str(recycled),
+                                                              "to": str(home)}]}  # fmt: skip
+            await s.commit()
+        r = await c.post(f"/requests/{req['id']}/restore")
+        assert r.status_code == 409 and "recycle folder" in r.json()["detail"]
+
+
+async def test_a_request_goes_to_a_library_they_can_see(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    from types import SimpleNamespace
+
+    svc = server.app.state.requests
+    movies = SimpleNamespace(id="d-movies", name="Movies", path="/media/Movies")
+    kids = SimpleNamespace(id="d-kids", name="Kids", path="/media/Kids")
+
+    class Storage:
+        async def destinations(self, kind: str) -> list[Any]:
+            return [movies, kids]  # (the default first)
+
+    async def folder_libraries(kind: str, folders: list[str]) -> dict[str, str | None]:
+        return {"/media/Movies": "1", "/media/Kids": "2"}
+
+    seen: dict[str, set[str] | None] = {"now": {"2"}}
+
+    async def visible(user: Any) -> set[str] | None:
+        return seen["now"]
+
+    svc.storage, svc.visible = Storage(), visible
+    server.app.state.integrations.folder_libraries = folder_libraries
+    async with requester(server, c) as (sam, _):
+        req = (await sam.post("/requests", json=_ask())).json()
+        row = await svc.get(req["id"])
+        assert await svc._where(row, "movie") == "d-kids"  # they only see Kids
+        seen["now"] = {"1", "2"}
+        assert await svc._where(row, "movie") is None  # the default: they see it
+        seen["now"] = {"9"}
+        assert await svc._where(row, "movie") is None  # none they see: the default, and…
+        notes = [n["text"] for n in (await c.get("/notices")).json()["items"]]
+        assert notes == []  # (the bell is per user: the API key isn't one)
+        admins = [u for u in (await c.get("/users")).json() if u["role"] == "admin"]
+        async with server.app.state.fb.db.sessionmaker() as s:
+            from sqlalchemy import select
+
+            from fetchbox.modules.media_requests.models import UserNotice
+
+            texts = list((await s.execute(select(UserNotice.text).where(
+                UserNotice.user_id == admins[0]["id"]))).scalars())  # fmt: skip
+        assert any("can't see the library" in t for t in texts)

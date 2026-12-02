@@ -1,0 +1,29 @@
+[project]
+name = "fetchbox-books"
+version = "0.1.0"
+description = "Books: ebooks found on Open Library, filed as EPUB, AZW3, MOBI or PDF."
+readme = "README.md"
+requires-python = ">=3.12"
+# Only the plugin API: Fetchbox includes it, so installing the wheel adds nothing else
+dependencies = ["fetchbox-plugin-api>=1,<2"]
+
+# How Fetchbox finds the plugin in an installed wheel: the "fetchbox.plugins" entry point,
+# naming the Plugin class
+[project.entry-points."fetchbox.plugins"]
+books = "fetchbox_books:BooksPlugin"
+
+[dependency-groups]
+# the test kit runs a real Fetchbox, offline
+dev = ["fetchbox", "pytest>=8", "pytest-asyncio>=0.24"]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fetchbox_books"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]

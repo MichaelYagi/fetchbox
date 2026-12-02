@@ -540,7 +540,7 @@ class AuthService:
                                        "the last one", slug="last-admin")  # fmt: skip
             for k in ("enabled", "role", "auto_approve", "keep_forever", "kinds",
                       "display_name", "email", "media_kind", "media_user_id",
-                      "media_user_name"):  # fmt: skip
+                      "media_user_name", "notify_email", "ntfy_url"):  # fmt: skip
                 if k in changes:
                     setattr(user, k, changes[k])
             if changes.get("enabled") is False or "role" in changes:

@@ -169,6 +169,11 @@ class MediaServerProvider(Provider):
         to. Empty: it can't say (never raises)."""
         return []
 
+    async def user_libraries(self, user_id: str, token: str | None = None) -> set[str] | None:
+        """The ids of the libraries this user can see (Jellyfin, Emby: their access; Plex:
+        what ``token``, theirs, is shown). None: every library, or it can't say."""
+        return None
+
     async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
         """A person's own account on the server: (their id, their name), or None when it
         refuses (Jellyfin, Emby; Plex signs in on plex.tv instead)."""

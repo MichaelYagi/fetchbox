@@ -246,6 +246,16 @@ class JellyfinProvider(MediaServerProvider):
             key=lambda u: u.name.casefold(),
         )  # fmt: skip
 
+    async def user_libraries(self, user_id: str, token: str | None = None) -> set[str] | None:
+        """The libraries this user may open (their access settings); None: all."""
+        try:
+            policy = (await self._call("GET", f"/Users/{user_id}")).json().get("Policy") or {}
+        except (MediaServerError, ValueError, AttributeError, TypeError):
+            return None
+        if policy.get("EnableAllFolders", True):
+            return None
+        return {str(x).replace("-", "") for x in policy.get("EnabledFolders") or []}
+
     async def sign_in(self, username: str, password: str) -> tuple[str, str] | None:
         device = ('MediaBrowser Client="Fetchbox", Device="Fetchbox", '
                   'DeviceId="fetchbox-sign-in", Version="1"')  # fmt: skip

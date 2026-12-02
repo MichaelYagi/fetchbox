@@ -295,6 +295,17 @@
 		if (t.state === 'in_library') return t.reason?.includes('already in') ? t.reason.slice(t.reason.indexOf('already in')) : 'already here';
 		return t.reason ? `skipped: ${t.reason}` : 'skipped';
 	}
+	let tested = $state<Record<string, string>>({});
+	async function testNotify(u: U) {
+		tested = { ...tested, [u.id]: 'Sending…' };
+		try {
+			const r = await post<S['TestSent']>(`/users/${u.id}/notify-test`, {});
+			const bits = [r.email && `Email: ${r.email}`, r.push && `Push: ${r.push}`].filter(Boolean);
+			tested = { ...tested, [u.id]: bits.join(' · ') || 'Nothing to send to' };
+		} catch (err) {
+			tested = { ...tested, [u.id]: err instanceof ApiError ? err.message : String(err) };
+		}
+	}
 	async function checkNow(u: U) {
 		checking = u.id;
 		error = '';
@@ -489,6 +500,39 @@
 									</label>
 								</section>
 							{/if}
+
+							<section>
+								<h4>Notify them</h4>
+								<p class="hint small">Besides the bell in Fetchbox.</p>
+								<div class="notify">
+									<label class="switch">
+										<input type="checkbox" checked={u.notify_email} disabled={busy === u.id || !opts?.email} onchange={(e) => change(u, { notify_email: e.currentTarget.checked })} />
+										By email
+									</label>
+									<input
+										type="email"
+										placeholder="Their email"
+										value={u.email ?? ''}
+										aria-label="Their email"
+										onchange={(e) => change(u, { email: e.currentTarget.value })}
+									/>
+								</div>
+								{#if !opts?.email}<p class="hint small">To email, set up email under <a href="/settings/connections#notifications">Notifications</a>.</p>{/if}
+								<label class="field">Push to their phone (ntfy)
+									<input
+										placeholder="https://ntfy.sh/a-topic-only-they-know"
+										value={u.ntfy_url ?? ''}
+										spellcheck="false"
+										onchange={(e) => change(u, { ntfy_url: e.currentTarget.value })}
+									/>
+								</label>
+								{#if u.notify_email || u.ntfy_url}
+									<div class="actions">
+										<button class="small" onclick={() => testNotify(u)}>Send a test</button>
+										{#if tested[u.id]}<span class="small muted">{tested[u.id]}</span>{/if}
+									</div>
+								{/if}
+							</section>
 
 							<section>
 								<h4>Account</h4>
@@ -699,6 +743,17 @@
 		display: grid;
 		gap: 0.25rem;
 		max-width: 26rem;
+	}
+	.notify {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.8rem;
+		max-width: 26rem;
+	}
+	.notify input[type='email'] {
+		flex: 1 1 12rem;
+		min-width: 0;
 	}
 	.checks {
 		display: flex;
