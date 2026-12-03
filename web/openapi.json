@@ -11552,7 +11552,7 @@
       "type": "object"
      },
      "plugin": {
-      "description": "The plugin that added it",
+      "description": "The plugin that added it; \"fetchbox\": the download came with it",
       "title": "Plugin",
       "type": "string"
      },
@@ -11962,6 +11962,24 @@
      "expires_in"
     ],
     "title": "StreamToken",
+    "type": "object"
+   },
+   "SubtitleLanguage": {
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name"
+    ],
+    "title": "SubtitleLanguage",
     "type": "object"
    },
    "Summary": {
@@ -15116,7 +15134,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.10.53"
+  "version": "0.10.54"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -29720,6 +29738,43 @@
      }
     ],
     "summary": "Get Status",
+    "tags": [
+     "system"
+    ]
+   }
+  },
+  "/api/v1/system/subtitle-languages": {
+   "get": {
+    "description": "The languages subtitles can be kept in (``subtitles.languages`` in the config).",
+    "operationId": "subtitle_languages_api_v1_system_subtitle_languages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SubtitleLanguage"
+         },
+         "title": "Response Subtitle Languages Api V1 System Subtitle Languages Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Subtitle Languages",
     "tags": [
      "system"
     ]

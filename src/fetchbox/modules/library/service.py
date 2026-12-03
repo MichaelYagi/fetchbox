@@ -62,7 +62,14 @@ from fetchbox.modules.library.naming import (
     validate_patterns,
 )
 from fetchbox.modules.library.probe import MediaInfo, probe
-from fetchbox.modules.library.sidecars import check_suffix, sidecar_rel, write_atomically
+from fetchbox.modules.library.release_subtitles import MAX_SIZE as SUBTITLE_MAX
+from fetchbox.modules.library.release_subtitles import pick as pick_subtitles
+from fetchbox.modules.library.sidecars import (
+    SidecarError,
+    check_suffix,
+    sidecar_rel,
+    write_atomically,
+)
 from fetchbox.modules.media.models import Episode, HistoryEvent, Title, WantedItem
 from fetchbox.modules.media.service import MediaService
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
@@ -75,6 +82,10 @@ from fetchbox.providers.storage import StorageError
 from fetchbox.providers.storage.local import inside, quick_hash
 
 log = structlog.get_logger(__name__)
+
+# the owner recorded for sidecars Fetchbox keeps itself (a release's subtitles), where a
+# plugin's id goes for theirs
+CORE_SIDECARS = "fetchbox"
 # a replaced file still open: tried again after these waits (seconds), about 7 in all
 DISCARD_RETRIES = (0.25, 0.5, 1.0, 2.0, 3.0)
 
@@ -376,6 +387,9 @@ class LibraryService:
         self.music_naming: Any = lambda: None
         # the MusicService (set by the app): fetches an album's track list at import
         self.music: Any = None
+        # Settings > Library > Subtitles (set by the app from the config): a release's own
+        # subtitle files kept beside the video, and in which languages
+        self.subtitles: Any = lambda: None
         # Plugins' media kinds import through the plugin (set by the app when it has them):
         # (download, grab, title, waiting items, destination) -> the import's result
         self.plugin_import: Any = None
@@ -562,7 +576,8 @@ class LibraryService:
             return result
 
         # movie: the biggest video file (samples ignored)
-        video = pick_video(await self._files(d))
+        files = await self._files(d)
+        video = pick_video(files)
         if video is None:
             raise ImportProblem("no video file in the download (samples are ignored)", retry=False)
         src = await self._on_disk(d, video)
@@ -576,6 +591,7 @@ class LibraryService:
         mf, replaced, cutoff_met = await self._record(
             d, grab, title, dest, waiting, rel, dst, mode, parsed, quality, score, info, video.path
         )
+        await self._keep_subtitles(d, files, video, videos_in(files), mf, movie=True)
         await self.remember_folder(title, rel.split("/")[0])
         await self._announce(title, dest, mf, rel, quality, mode, replaced)
         return {
@@ -584,6 +600,43 @@ class LibraryService:
             "link_mode": mode,
             "cutoff_met": cutoff_met,
         }
+
+    async def _keep_subtitles(
+        self,
+        d: Download,
+        files: list[ClientFile],
+        video: ClientFile,
+        videos: list[ClientFile],
+        mf: MediaFile,
+        *,
+        movie: bool,
+    ) -> None:
+        """The release's own subtitle files in your languages, kept beside the video as its
+        sidecars (see release_subtitles.py); those an earlier release of this file brought
+        go. Before the file is announced, so the Subtitles plugin sees them there. Never
+        fails the import: a subtitle that can't be read is left out."""
+        cfg = self.subtitles()
+        if cfg is None or not cfg.keep or not d.save_path:
+            return
+        picks = pick_subtitles(
+            [f.path for f in files], video.path, [v.path for v in videos], cfg.languages,
+            movie=movie,
+        )  # fmt: skip
+        sizes = {f.path: f.size for f in files}
+        for old in await self.sidecars(mf.id):
+            if old.plugin == CORE_SIDECARS and old.suffix not in {p.suffix for p in picks}:
+                await self.remove_sidecar(mf.id, old.suffix)
+        for p in picks:
+            if (sizes.get(p.path) or 0) > SUBTITLE_MAX:
+                continue
+            try:
+                data = await asyncio.to_thread((Path(d.save_path) / p.path).read_bytes)
+                await self.add_sidecar(
+                    mf.id, p.suffix, data, plugin=CORE_SIDECARS,
+                    meta={"from": "release", "file": p.path},
+                )  # fmt: skip
+            except (OSError, SidecarError, ConflictError) as exc:
+                log.warning("release_subtitle_skipped", file=p.path, error=str(exc))
 
     async def _fetch_tracks(self, album_id: str, files: int) -> list[Any]:
         from fetchbox.modules.media.models import Track
@@ -1101,7 +1154,8 @@ class LibraryService:
         by_key = {(n, ep.number): (ep, w) for n, ep, w in rows}
         by_air = {ep.air_date: (n, ep.number) for n, ep, _ in rows if ep.air_date}
         by_abs = {ep.absolute_number: (n, ep.number) for n, ep, _ in rows if ep.absolute_number}
-        videos = videos_in(await self._files(d))
+        files = await self._files(d)
+        videos = videos_in(files)
         if not videos:
             raise ImportProblem("no video file in the download (samples are ignored)", retry=False)
         single = len(videos) == 1
@@ -1149,6 +1203,7 @@ class LibraryService:
                 info,
                 video.path,
             )
+            await self._keep_subtitles(d, files, video, videos, mf, movie=False)
             await self._announce(title, dest, mf, rel, file_quality, mode, replaced)
             await self.remember_folder(title, show)
             done.update(w.id for w in items)

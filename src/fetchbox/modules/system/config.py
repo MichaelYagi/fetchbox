@@ -16,6 +16,7 @@ from fetchbox.core.concurrency import PreconditionFailed, check_if_match
 from fetchbox.core.db import Database
 from fetchbox.core.errors import FieldError, ProblemError
 from fetchbox.core.events import Actor, EventBus
+from fetchbox.core.languages import is_code
 from fetchbox.core.secrets import MASK, SecretBox, is_encrypted, strip_key
 from fetchbox.modules.system.models import ConfigRow
 
@@ -253,6 +254,29 @@ class MusicConfig(BaseModel):
     )
 
 
+class SubtitlesConfig(BaseModel):
+    keep: bool = Field(
+        default=True,
+        description="Keep the subtitle files a release comes with, in these languages, beside "
+        "the video (Movie.en.srt); off: they're deleted with the rest of the download. New "
+        "downloads only",
+    )
+    languages: list[str] = Field(
+        default=["en"],
+        min_length=1,
+        description="Subtitle languages, the main one first (codes from "
+        "GET /system/subtitle-languages). The Subtitles plugin uses them too",
+    )
+
+    @field_validator("languages")
+    @classmethod
+    def _known(cls, v: list[str]) -> list[str]:
+        out = list(dict.fromkeys(x.strip().lower() for x in v))
+        if wrong := [x for x in out if not is_code(x)]:
+            raise ValueError(f"unknown language code(s): {', '.join(wrong)}")
+        return out
+
+
 class NetworkConfig(BaseModel):
     trusted_proxies: list[str] = Field(
         default=[],
@@ -325,6 +349,7 @@ class SystemConfig(BaseModel):
     updates: UpdatesConfig = UpdatesConfig()
     network: NetworkConfig = NetworkConfig()
     music: MusicConfig = MusicConfig()
+    subtitles: SubtitlesConfig = SubtitlesConfig()
     setup: SetupConfig = SetupConfig()
     watchlist: WatchlistConfig = WatchlistConfig()
     rules: RulesConfig = RulesConfig()

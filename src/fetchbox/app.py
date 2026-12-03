@@ -273,6 +273,7 @@ def create_app(
             )
 
         library.music_naming = music_naming
+        library.subtitles = lambda: config.current.subtitles
         storage.register_jobs(jobs, state.scheduler, lambda: config.current.storage.recycle_days)
         backups_router.register(jobs, state.scheduler, backups)
         integrations = IntegrationsService(db, bus, box, provider_registry)

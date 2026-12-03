@@ -694,7 +694,8 @@
 	function describe(h: S['HistoryOut']): string {
 		const d = h.data as Record<string, unknown>;
 		if (h.type === 'plugin_action') return `${d.plugin}: ${d.label}: ${d.message}`;
-		if (h.type === 'sidecar_added' || h.type === 'sidecar_removed') return `${d.path} · by ${d.plugin}`;
+		if (h.type === 'sidecar_added' || h.type === 'sidecar_removed')
+			return `${d.path} · ${d.plugin === 'fetchbox' ? 'from the release' : `by ${d.plugin}`}`;
 		return [d.release_title, d.quality, d.reason, d.path].filter(Boolean).join(' · ');
 	}
 </script>

@@ -57,7 +57,9 @@ if [ "$(current)" != "$V" ]; then
   uv lock -q
   (cd web && npm ci --silent > /dev/null 2>&1 && npm version "$V" --no-git-tag-version > /dev/null \
     && npm run -s gen > /dev/null 2>&1 && npm run -s build > /dev/null 2>&1) || stop "the web build failed"
-  sed -i "s/${OLD//./\\.}/$V/g" docs/plugins.md
+  # only the install example (download/v<old>, fetchbox-<old>-py3), never a "since" version
+  sed -i -e "s/download\/v${OLD//./\\.}/download\/v$V/" \
+    -e "s/fetchbox-${OLD//./\\.}-py3/fetchbox-$V-py3/" docs/plugins.md
   git commit -qam "Version $V${RELEASE_TRAILERS:+
 
 $RELEASE_TRAILERS}"
