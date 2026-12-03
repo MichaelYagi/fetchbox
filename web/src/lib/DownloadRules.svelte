@@ -36,9 +36,9 @@
 		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (kinds = k)).catch(() => {});
 	});
 	const TABS = $derived<[string, string][]>([
-		['movie', 'Movies'], ['series', 'TV'], ['music', 'Music'],
+		['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music],
 		...kinds.map((k) => [k.id, k.plural] as [string, string]),
-		['everything', 'Everything']
+		['everything', tx.tab_everything]
 	]);
 
 	let tab = $state('movie');
@@ -97,7 +97,7 @@
 	const saveRules = () =>
 		act('rules', async () => {
 			await patch('/system/config', { rules, search });
-		}, 'Saved. New searches and new titles follow these rules.');
+		}, tx.rules_saved);
 
 	// ---- quality profiles ----------------------------------------------------------------
 
@@ -185,7 +185,7 @@
 		act('profile', async () => {
 			const d = editing!;
 			const ladder = [...catalog].reverse().filter((t) => d.on.has(t.name)); // worst first
-			if (!ladder.length) throw new Error('Choose at least one quality');
+			if (!ladder.length) throw new Error(tx.choose_one_quality);
 			const cutoff = d.on.has(d.cutoff) ? d.cutoff : ladder[ladder.length - 1].name;
 			const sizes: Record<string, S['SizeLimit']> = {};
 			// only the sizes changed from the defaults: the rest follow the defaults as they change
@@ -199,7 +199,7 @@
 			await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, upgrade_allowed: d.upgrades, sizes }, d.etag);
 			await load();
 			pick(d.id);
-		}, 'Quality profile saved.');
+		}, tx.profile_saved);
 
 	const newProfile = () =>
 		act('new', async () => {
@@ -209,16 +209,16 @@
 			const made = await post<Profile>('/quality-profiles', { ...spec, name: `${from.name} (copy)` });
 			await load();
 			pick(made.id);
-		}, 'A copy to edit: rename it and change what you like.');
+		}, tx.profile_copy_made);
 
 	const removeProfile = async () => {
 		const d = editing!;
-		if (!(await ask(`Delete the quality profile ${d.name}? Titles using it keep it until you change them.`, 'Delete', true))) return;
+		if (!(await ask(tx.profile_delete_confirm(d.name), tx.delete, true))) return;
 		await act('delete', async () => {
 			await del(`/quality-profiles/${d.id}`, undefined, d.etag);
 			await load();
 			pick(null);
-		}, 'Deleted.');
+		}, tx.deleted);
 	};
 
 	// ---- release names -------------------------------------------------------------------
@@ -243,9 +243,9 @@
 		}, 400);
 	});
 
-	const MODES: [string, string][] = [['all', 'Every episode'], ['future', 'New episodes only'], ['first_season', 'The first season'], ['latest_season', 'The latest season'], ['none', 'None (choose later)']];
-	const WHEN: [string, string][] = [['released', 'Once released (digital or disc)'], ['in_cinemas', 'Once in cinemas'], ['announced', 'As soon as announced']];
-	const ALBUMS: [string, string][] = [['album', 'Albums'], ['ep', 'EPs'], ['single', 'Singles'], ['live', 'Live'], ['compilation', 'Compilations'], ['other', 'Other']];
+	const MODES: [string, string][] = $derived([['all', tx.series_mode_all], ['future', tx.series_mode_future], ['first_season', tx.series_mode_first], ['latest_season', tx.series_mode_latest], ['none', tx.series_mode_none]]);
+	const WHEN: [string, string][] = $derived([['released', tx.when_released], ['in_cinemas', tx.when_in_cinemas], ['announced', tx.when_announced]]);
+	const ALBUMS: [string, string][] = $derived([['album', tx.albums_album], ['ep', tx.albums_ep], ['single', tx.albums_single], ['live', tx.albums_live], ['compilation', tx.albums_compilation], ['other', tx.albums_other]]);
 </script>
 
 <div class="tabs" role="tablist">
@@ -387,14 +387,14 @@
 				{@const declared = (pluginKind.sizes as Record<string, (number | null)[]> | undefined)?.[q]}
 				{@const v = pk.sizes?.[q] ?? (declared ? { min: declared[0] ?? 0, preferred: null, max: declared[1] ?? null } : { min: 0, preferred: null, max: null })}
 				<div class="tier plugin" class:off={!on.includes(q)} role="row">
-					<span class="qname" role="cell">{q}{#if pk.sizes?.[q]} <button class="small link" onclick={() => { const { [q]: _gone, ...rest } = pk.sizes ?? {}; void _gone; pk.sizes = rest; }}>{declared ? "the plugin's" : 'any size'}</button>{/if}</span>
+					<span class="qname" role="cell">{q}{#if pk.sizes?.[q]} <button class="small link" onclick={() => { const { [q]: _gone, ...rest } = pk.sizes ?? {}; void _gone; pk.sizes = rest; }}>{declared ? tx.the_plugins : tx.any_size_lower}</button>{/if}</span>
 					<div class="sizes" role="cell">
 						<SizeSlider value={v} lo={1} hi={5000} unit="MB" label={q} disabled={!on.includes(q)} onchange={(nv) => (pk.sizes = { ...(pk.sizes ?? {}), [q]: nv })} />
 					</div>
 				</div>
 			{/each}
 		</div>
-		<p class="muted small">{tx.sizes_are_mb_per_a_pack(pluginItem, pluginItem, pluginKind.sized ? `Unset: what the ${pluginKind.name} plugin says.` : 'Unset: any size.')}</p>
+		<p class="muted small">{tx.sizes_are_mb_per_a_pack(pluginItem, pluginItem, pluginKind.sized ? tx.unset_plugin_says(pluginKind.name) : tx.unset_any_size)}</p>
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 	<div class="card stack">

@@ -131,7 +131,7 @@
 			draft = { ...saved.patterns };
 			custom = saved.preset === 'custom';
 			renames = await get<S['RenameStepOut'][]>(`/library/rename/${kind}`);
-		}, 'Saved. New files will be named this way.');
+		}, tx.naming_saved_new_files);
 
 	const setAllowRename = (on: boolean) =>
 		act('allow-rename', async () => {
@@ -142,30 +142,30 @@
 
 	const rename = async () => {
 		const n = renames?.length ?? 0;
-		if (!(await ask(`Rename ${n} file${n === 1 ? '' : 's'} already in your library?\n\nPlex, Jellyfin or Emby will see ${n === 1 ? 'it' : 'them'} at the new name and must re-match ${n === 1 ? 'it' : 'them'}. There is no undo.`, 'Rename', true))) return;
+		if (!(await ask(tx.rename_confirm(n), tx.rename, true))) return;
 		return act('rename', async () => {
 			const r = await post<S['RenameOut']>(`/library/rename/${kind}`, {});
 			renames = await get<S['RenameStepOut'][]>(`/library/rename/${kind}`);
 			if (r.failed.length) {
-				error = `${r.failed.length} file(s) could not be renamed: ` + r.failed.map((f) => `${f.current} (${f.error})`).join('; ');
+				error = tx.rename_failed(r.failed.length) + r.failed.map((f) => `${f.current} (${f.error})`).join('; ');
 			}
-			message = `Renamed ${r.renamed.length} file${r.renamed.length === 1 ? '' : 's'}.`;
+			message = tx.renamed_n(r.renamed.length);
 			showRenames = renames.length > 0;
 		});
 	};
 
-	const LINK_MODES: [string, string][] = [
-		['hardlink_or_copy', 'Hardlink when possible, else copy (recommended: keeps seeding, no double space)'],
-		['hardlink_only', 'Hardlink only (fail rather than use double space)'],
-		['copy', 'Always copy'],
-		['move', 'Move (after seeding is done; for no seeding or little space)'],
-		['symlink', 'Symlink (advanced; some media servers dislike it)']
-	];
+	const LINK_MODES: [string, string][] = $derived([
+		['hardlink_or_copy', tx.mode_hardlink_or_copy_long],
+		['hardlink_only', tx.mode_hardlink_only_fail],
+		['copy', tx.mode_always_copy],
+		['move', tx.mode_move_little_space],
+		['symlink', tx.mode_symlink]
+	]);
 	const setLinkMode = (mode: string) =>
 		act('link', async () => {
 			await patch(`/destinations/${dest!.id}`, { link_mode: mode }, dest!.etag);
 			onChanged();
-		}, 'Saved.');
+		}, tx.saved_dot);
 
 
 	const saveFolder = (e: SubmitEvent) => {
@@ -175,7 +175,7 @@
 			editingFolder = false;
 			onChanged();
 			await load();
-		}, `Folder saved. New titles go there. Titles already in the old folder stay there, with their upgrades (as "${dest!.name} (old folder)"); nothing is moved.`);
+		}, tx.library_folder_saved(dest!.name));
 	};
 
 	// the preview as a folder tree, under the library folder
@@ -202,7 +202,7 @@
 
 <div class="card stack lib">
 	<div class="spread">
-		<h3>{tv ? 'TV shows' : 'Movies'}</h3>
+		<h3>{tv ? tx.tv_shows : tx.movies}</h3>
 		{#if dest}<span class="badge {dest.status === 'online' ? 'ok' : 'warn'}" title={dest.status_message ?? ''}>{dest.status}</span>{/if}
 	</div>
 
@@ -220,7 +220,7 @@
 			{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{dest.status_message}</div>{/if}
 		{:else if dest}
 			<form class="row" onsubmit={saveFolder}>
-				<input class="grow" bind:value={folder} required aria-label={tx.folder_2(tv ? 'TV' : 'Movies')} />
+				<input class="grow" bind:value={folder} required aria-label={tx.folder_2(tv ? tx.tv_short : tx.movies)} />
 				<button class="primary" disabled={!!busy}>{tx.save}</button>
 				<button type="button" onclick={() => (editingFolder = false)}>{tx.cancel}</button>
 			</form>
@@ -274,7 +274,7 @@
 		{#if presetId === 'custom'}
 			<div class="field stack">
 				<label>
-					{tv ? 'Show folder' : 'Movie folder'}
+					{tv ? tx.show_folder : tx.movie_folder}
 					<input data-key={FOLDER} bind:value={draft[FOLDER]} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
 				</label>
 				{#if tv}
@@ -284,7 +284,7 @@
 					</label>
 				{/if}
 				<label>
-					{tv ? 'Episode file' : 'Movie file'} <span class="muted small">{tx.the_extension_is_added}</span>
+					{tv ? tx.episode_file : tx.movie_file} <span class="muted small">{tx.the_extension_is_added}</span>
 					<input data-key={FILE} bind:value={draft[FILE]} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
 				</label>
 				<div class="tokens">
@@ -337,7 +337,7 @@
 			<div class="notice warn stack">
 				<div class="spread">
 					<span>{tx.file_already_in_the_library_different(renames.length, renames.length === 1 ? '' : 's', renames.length === 1 ? 'has' : 'have')}</span>
-					<button class="small" onclick={() => (showRenames = !showRenames)}>{showRenames ? 'Hide' : 'Review renames'}</button>
+					<button class="small" onclick={() => (showRenames = !showRenames)}>{showRenames ? tx.hide : tx.review_renames}</button>
 				</div>
 				{#if showRenames}
 					<div class="renames">
@@ -350,7 +350,7 @@
 					</div>
 					<div class="row">
 						<button class="primary" onclick={rename} disabled={!!busy || dirty}>
-							{busy === 'rename' ? 'Renaming…' : `Rename ${renames.length} file${renames.length === 1 ? '' : 's'}`}
+							{busy === 'rename' ? tx.renaming_ellipsis : tx.rename_n_files(renames.length)}
 						</button>
 						<span class="muted small">{tx.files_are_renamed_in_place_same}</span>
 					</div>

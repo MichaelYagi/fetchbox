@@ -32,19 +32,27 @@
 			label: 'Discord',
 			field: 'webhook_url',
 			placeholder: 'https://discord.com/api/webhooks/…',
-			help: 'In Discord: channel settings › Integrations › Webhooks › New Webhook › Copy Webhook URL.'
+			get help() {
+				return tx.discord_help;
+			}
 		},
 		email: {
-			label: 'Email',
+			get label() {
+				return tx.email_label;
+			},
 			field: 'host',
 			placeholder: 'smtp.gmail.com',
-			help: 'Gmail: server smtp.gmail.com, port 587, your Gmail address as the user name, and an app password (Google Account › Security › 2-Step Verification › App passwords), not your normal password.'
+			get help() {
+				return tx.email_help;
+			}
 		},
 		webhook: {
 			label: 'Webhook',
 			field: 'url',
 			placeholder: 'http://homeassistant.local:8123/api/webhook/fetchbox',
-			help: 'Fetchbox POSTs JSON (event, title, body, level, data) to this address: Home Assistant, n8n, ntfy bridges…'
+			get help() {
+				return tx.webhook_help;
+			}
 		}
 	};
 
@@ -137,7 +145,7 @@
 			await load();
 		});
 	const remove = async (t: Target) => {
-		if (!(await ask(`Stop sending notifications to ${t.name}?`, 'Remove', true))) return;
+		if (!(await ask(tx.stop_sending_confirm(t.name), tx.remove, true))) return;
 		act(`rm-${t.id}`, async () => {
 			await del(`/notifications/targets/${t.id}`, undefined, t.etag);
 			await load();
@@ -159,11 +167,11 @@
 					<div class="muted small">{t.events.map(label).join(' · ') || 'no events chosen'}</div>
 				</div>
 				<div class="row">
-					<button class="small" onclick={() => test(t)} disabled={!!busy}>{busy === `test-${t.id}` ? 'Sending…' : 'Send a test'}</button>
+					<button class="small" onclick={() => test(t)} disabled={!!busy}>{busy === `test-${t.id}` ? tx.sending_ellipsis : tx.send_a_test}</button>
 					<button class="small" onclick={() => (editing === t.id ? (editing = null) : startEdit(t))} disabled={!!busy}>
-						{editing === t.id ? 'Cancel' : 'Edit'}
+						{editing === t.id ? tx.cancel : tx.edit}
 					</button>
-					<button class="small" onclick={() => toggle(t)} disabled={!!busy}>{t.enabled ? 'Turn off' : 'Turn on'}</button>
+					<button class="small" onclick={() => toggle(t)} disabled={!!busy}>{t.enabled ? tx.turn_off : tx.turn_on}</button>
 					<button class="small danger" onclick={() => remove(t)} disabled={!!busy}>{tx.remove}</button>
 				</div>
 			</div>
@@ -214,7 +222,7 @@
 			<div class="row">
 				<label class="grow">{tx.name} <input bind:value={draft.name} required /></label>
 				<label class="grow2">
-					{draft.kind === 'discord' ? 'Webhook URL' : 'URL'}
+					{draft.kind === 'discord' ? tx.webhook_url : 'URL'}
 					<input bind:value={draft.url} required placeholder={KINDS[draft.kind].placeholder} autocomplete="off" spellcheck="false" />
 				</label>
 			</div>
@@ -235,7 +243,7 @@
 			{/each}
 		</fieldset>
 		<div class="row">
-			<button class="primary" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save and send a test'}</button>
+			<button class="primary" disabled={!!busy}>{busy === 'save' ? tx.saving_ellipsis : tx.save_and_send_test}</button>
 			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>{tx.cancel}</button>{/if}
 		</div>
 	</form>

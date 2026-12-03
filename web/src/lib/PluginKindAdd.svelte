@@ -25,7 +25,7 @@
 	});
 	const status = (id: string) => {
 		const t = titles.get(id);
-		return t ? statusOf(t) : { label: '✓ In library', tone: 'acquired' };
+		return t ? statusOf(t) : { label: tx.chip_in_library, tone: 'acquired' };
 	};
 	let monitor = $state<'all' | 'future' | 'none'>('all');
 	let adding = $state(false);
@@ -104,7 +104,7 @@
 <form class="card stack" onsubmit={search}>
 	<div class="row">
 		<input class="grow" bind:value={q} placeholder={tx.search_by_name(kind.name)} aria-label={tx.search} />
-		<button class="primary" disabled={!q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
+		<button class="primary" disabled={!q.trim()}>{busy ? tx.searching_ellipsis : tx.search}</button>
 	</div>
 	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
 </form>
@@ -114,7 +114,7 @@
 	     categories); a card opens the same dialog -->
 	<Trending
 		kind={kind.id}
-		plural="{kind.name.toLowerCase()} titles"
+		plural={tx.kind_titles(kind.name.toLowerCase())}
 		statusOf={(id) => status(id)}
 		onpick={(i) => {
 			if (i.hit) pending = i.hit;
@@ -171,7 +171,7 @@
 			{#if error}<p class="notice error small">{error}</p>{/if}
 			<div class="row end">
 				<button type="button" onclick={() => dialog?.close()} disabled={adding}>{tx.cancel}</button>
-				<button class="primary" disabled={adding}>{adding ? 'Adding…' : 'Add'}</button>
+				<button class="primary" disabled={adding}>{adding ? tx.adding_ellipsis : tx.add_plain}</button>
 			</div>
 		</form>
 	{/if}

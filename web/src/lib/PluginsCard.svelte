@@ -32,15 +32,15 @@
 		load();
 	});
 
-	const TRUST = 'Plugins run inside Fetchbox with its full access: your settings, your files, the network. Only install plugins from people you trust.';
-	const uses = (p: P) => (p.permissions.length ? p.permissions.map((x) => x.words).join(' · ') : 'Nothing beyond Fetchbox itself');
+	const TRUST = $derived(tx.plugins_trust);
+	const uses = (p: P) => (p.permissions.length ? p.permissions.map((x) => x.words).join(' · ') : tx.nothing_beyond_fetchbox);
 
 	function status(p: P): [string, string] {
-		if (p.running) return ['Running', 'ok'];
-		if (!p.approved) return ['Not approved', 'warn'];
-		if (!p.enabled) return ['Off', 'muted'];
-		if (p.settings.some((s) => s.missing.length)) return ['Needs settings', 'warn'];
-		return ['Not running', 'error'];
+		if (p.running) return [tx.plugin_running, 'ok'];
+		if (!p.approved) return [tx.plugin_not_approved, 'warn'];
+		if (!p.enabled) return [tx.plugin_off, 'muted'];
+		if (p.settings.some((s) => s.missing.length)) return [tx.plugin_needs_settings, 'warn'];
+		return [tx.plugin_not_running, 'error'];
 	}
 
 	async function act(name: string, fn: () => Promise<unknown>) {
@@ -62,11 +62,11 @@
 	async function runLibrary(p: P, a: P['actions'][number]) {
 		const key = `${p.id}/${a.addon}/${a.method}`;
 		running[key] = true;
-		results[key] = 'Working…';
+		results[key] = tx.working_ellipsis;
 		try {
 			const r = await post<S['PluginJobOut']>(`/plugins/${p.id}/actions/${a.addon}/${a.method}`, {});
 			if (!r.job_id) {
-				results[key] = 'Already running';
+				results[key] = tx.already_running;
 				return;
 			}
 			for (;;) {
@@ -74,11 +74,11 @@
 				const j = await get<S['JobOut']>(`/jobs/${r.job_id}`);
 				if (j.status === 'succeeded') {
 					const res = (j.result ?? {}) as Record<string, unknown>;
-					results[key] = typeof res.message === 'string' ? res.message : typeof res.skipped === 'string' ? res.skipped : 'Done';
+					results[key] = typeof res.message === 'string' ? res.message : typeof res.skipped === 'string' ? res.skipped : tx.done;
 					break;
 				}
 				if (j.status === 'failed' || j.status === 'cancelled') {
-					results[key] = j.error ?? 'It failed';
+					results[key] = j.error ?? tx.it_failed;
 					break;
 				}
 			}
@@ -91,7 +91,7 @@
 
 	async function toggle(p: P) {
 		if (!p.enabled && !p.approved) {
-			const ok = await ask(`Turn on ${p.name}?\n\nWhat it can do: ${uses(p)}.\n\n${TRUST}`, 'Turn on');
+			const ok = await ask(tx.turn_on_plugin_confirm(p.name, uses(p), TRUST), tx.turn_on);
 			if (!ok) return;
 		}
 		await act(p.id, () => patch(`/plugins/${p.id}`, { enabled: !p.enabled }));
@@ -105,7 +105,7 @@
 	}
 
 	async function remove(p: P) {
-		const ok = await ask(`Remove ${p.name}? Its settings and what it stored are deleted too. Files it filed stay where they are.`, 'Remove', true);
+		const ok = await ask(tx.remove_plugin_confirm(p.name), tx.remove, true);
 		if (ok) await act(p.id, () => del(`/plugins/${p.id}`));
 	}
 
@@ -114,7 +114,7 @@
 		e.preventDefault();
 		const u = url.trim();
 		if (!u) return;
-		const ok = await ask(`Install the plugin at ${u}?\n\n${TRUST}`, 'Install');
+		const ok = await ask(tx.install_plugin_at_confirm(u, TRUST), tx.install);
 		if (ok) {
 			await act('install', () => post('/plugins/install-url', { url: u }));
 			if (!error) url = '';
@@ -126,7 +126,7 @@
 		const file = input.files?.[0];
 		input.value = '';
 		if (!file) return;
-		const ok = await ask(`Install ${file.name}?\n\n${TRUST}`, 'Install');
+		const ok = await ask(tx.install_file_confirm(file.name, TRUST), tx.install);
 		if (ok) await act('install', () => upload('/plugins/install', file));
 	}
 </script>
@@ -165,8 +165,8 @@
 						{#if p.update}<span class="pill warn small">{tx.available(p.update.version)}</span>{/if}
 					</div>
 					<div class="row">
-						{#if p.update}<button class="small primary" onclick={() => update(p)} disabled={!!busy} title={tx.install_from_fetchbox_s_latest_release(p.update.version)}>{busy === p.id ? 'Updating…' : `Update to ${p.update.version}`}</button>{/if}
-						<button class="small" onclick={() => toggle(p)} disabled={!!busy || !p.api_supported}>{p.enabled ? 'Turn off' : 'Turn on'}</button>
+						{#if p.update}<button class="small primary" onclick={() => update(p)} disabled={!!busy} title={tx.install_from_fetchbox_s_latest_release(p.update.version)}>{busy === p.id ? tx.updating_ellipsis : tx.update_to(p.update.version)}</button>{/if}
+						<button class="small" onclick={() => toggle(p)} disabled={!!busy || !p.api_supported}>{p.enabled ? tx.turn_off : tx.turn_on}</button>
 						<button class="small danger" onclick={() => remove(p)} disabled={!!busy}>{tx.remove}</button>
 					</div>
 				</div>
@@ -191,7 +191,7 @@
 				{/if}
 				{#each p.settings.filter((s) => s.schema) as part (part.id)}
 					<details bind:open={open[`${p.id}/${part.id}`]}>
-						<summary>{p.settings.length > 1 ? `${part.name} settings` : 'Settings'}{#if part.missing.length}<span class="dot" title={tx.settings_needed}></span>{/if}</summary>
+						<summary>{p.settings.length > 1 ? tx.part_settings(part.name) : tx.settings_word}{#if part.missing.length}<span class="dot" title={tx.settings_needed}></span>{/if}</summary>
 						<PluginSettingsForm plugin={p.id} {part} onsaved={load} />
 					</details>
 				{/each}

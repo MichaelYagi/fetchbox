@@ -21,19 +21,25 @@
 			label: 'Plex',
 			port: '32400',
 			secret: 'token',
-			where: "Plex token: in Plex Web open any movie › ⋯ › Get Info › View XML; it's the X-Plex-Token at the end of the address."
+			get where() {
+				return tx.plex_token_where;
+			}
 		},
 		jellyfin: {
 			label: 'Jellyfin',
 			port: '8096',
 			secret: 'api_key',
-			where: 'API key: Dashboard › API Keys › +, name it Fetchbox.'
+			get where() {
+				return tx.jellyfin_key_where;
+			}
 		},
 		emby: {
 			label: 'Emby',
 			port: '8096',
 			secret: 'api_key',
-			where: 'API key: Settings › Advanced › API Keys › New API Key, name it Fetchbox.'
+			get where() {
+				return tx.emby_key_where;
+			}
 		}
 	};
 
@@ -107,7 +113,7 @@
 		});
 	};
 	const remove = async (s: Server) => {
-		if (!(await ask(`Stop telling ${s.name} about new files?`, 'Remove', true))) return;
+		if (!(await ask(tx.stop_telling_confirm(s.name), tx.remove, true))) return;
 		act(`rm-${s.id}`, async () => {
 			await del(`/media-servers/${s.id}`, undefined, s.etag);
 			await load();
@@ -145,11 +151,11 @@
 					<div class="muted small">{tx.last_rescan(s.settings.url, when(s.last_refresh_at))}</div>
 				</div>
 				<div class="row">
-					<button class="small" onclick={() => test(s)} disabled={!!busy}>{busy === `test-${s.id}` ? 'Testing…' : 'Test'}</button>
+					<button class="small" onclick={() => test(s)} disabled={!!busy}>{busy === `test-${s.id}` ? tx.testing_ellipsis : tx.test}</button>
 					<button class="small" onclick={() => (editing === s.id ? (editing = null) : startEdit(s))} disabled={!!busy}>
-						{editing === s.id ? 'Cancel' : 'Edit'}
+						{editing === s.id ? tx.cancel : tx.edit}
 					</button>
-					<button class="small" onclick={() => toggle(s)} disabled={!!busy}>{s.enabled ? 'Turn off' : 'Turn on'}</button>
+					<button class="small" onclick={() => toggle(s)} disabled={!!busy}>{s.enabled ? tx.turn_off : tx.turn_on}</button>
 					<button class="small danger" onclick={() => remove(s)} disabled={!!busy}>{tx.remove}</button>
 				</div>
 			</div>
@@ -235,12 +241,12 @@
 			<label class="grow2">{tx.address} <input bind:value={draft.url} required placeholder={tx.http_192_168_1_10(KINDS[draft.kind].port)} /></label>
 		</div>
 		<label>
-			{KINDS[draft.kind].secret === 'token' ? 'Plex token' : 'API key'}
+			{KINDS[draft.kind].secret === 'token' ? tx.plex_token : tx.api_key}
 			<input bind:value={draft.secret} required autocomplete="off" spellcheck="false" />
 		</label>
 		<p class="muted small hint">{KINDS[draft.kind].where}</p>
 		<div class="row">
-			<button class="primary" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save and test'}</button>
+			<button class="primary" disabled={!!busy}>{busy === 'save' ? tx.saving_ellipsis : tx.save_and_test}</button>
 			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>{tx.cancel}</button>{/if}
 		</div>
 	</form>
