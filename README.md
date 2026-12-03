@@ -217,7 +217,7 @@ both recommended: a **TMDB key** and **Prowlarr**.
 | | What it's for | Where to get it |
 | --- | --- | --- |
 | Movie and show information | Finding titles, their years, episodes, cast and dates | Nothing: built in. Shows from [TVmaze](https://www.tvmaze.com), movies from [Wikidata](https://www.wikidata.org) and Wikipedia, no key needed |
-| **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Sources → Movie and show information. Remove it there any time to go back to the built-in sources |
+| **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Sources → API keys. Remove it there any time to go back to the built-in sources |
 | MusicBrainz | Music: artists, albums and tracks | Nothing: built in, no key needed |
 | Deezer search | Music search: songs, albums and artists ranked by popularity, with covers and artist photos (what's added still comes from MusicBrainz) | Nothing: built in, no key; only the words you search for are sent |
 | TheTVDB key | Optional: anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Sources |
@@ -229,7 +229,7 @@ Without Prowlarr or Jackett, Fetchbox still works, but it searches only:
 
 - **Internet Archive** (built in): films whose uploader marked them public domain or
   Creative Commons. Their releases don't state a quality, so add them with the **Any**
-  profile.
+  profile. It's always on the Indexers list: disable it there if you don't want it.
 - **Your own indexer definitions**: Fetchbox's YAML format for sites with a JSON or RSS
   API, added with `POST /api/v1/indexer-definitions`. The format is described in
   `src/fetchbox/providers/indexers/definition.py`. Fetchbox ships no definitions for

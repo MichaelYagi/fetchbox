@@ -4750,6 +4750,12 @@
       "title": "Name",
       "type": "string"
      },
+     "permanent": {
+      "default": false,
+      "description": "Built in and needs no account (Internet Archive): it can be disabled, not removed",
+      "title": "Permanent",
+      "type": "boolean"
+     },
      "priority": {
       "title": "Priority",
       "type": "integer"
@@ -21180,6 +21186,7 @@
   },
   "/api/v1/indexers/{indexer_id}": {
    "delete": {
+    "description": "A built-in one that needs no account (Internet Archive, `permanent`) stays: 409,\ndisable it instead.",
     "operationId": "delete_indexer_api_v1_indexers__indexer_id__delete",
     "parameters": [
      {
@@ -21224,6 +21231,17 @@
        "application/problem+json": {}
       },
       "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
      },
      "412": {
       "content": {
