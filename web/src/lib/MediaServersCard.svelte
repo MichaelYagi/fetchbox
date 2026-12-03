@@ -118,6 +118,14 @@
 			await load();
 		});
 
+	// Plex: Open in Plex on app.plex.tv (whoever is signed in to Plex in that browser), or
+	// on the server's own page (its own sign-in: the owner can stay signed in there)
+	const setOpenIn = (s: Server, open_in: string) =>
+		act(`open-${s.id}`, async () => {
+			await patch(`/media-servers/${s.id}`, { settings: { open_in } }, s.etag);
+			await load();
+		});
+	const serverPage = (s: Server) => String(s.settings.url ?? '').replace(/\/+$/, '').replace(/^https?:\/\//, '');
 	const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : 'not yet');
 </script>
 
@@ -145,6 +153,20 @@
 					<button class="small danger" onclick={() => remove(s)} disabled={!!busy}>Remove</button>
 				</div>
 			</div>
+			{#if s.kind === 'plex'}
+				<label class="inline small open-in"
+					>Open in Plex goes to
+					<select value={String(s.settings.open_in ?? 'plex.tv')} onchange={(e) => setOpenIn(s, e.currentTarget.value)} disabled={!!busy}>
+						<option value="plex.tv">app.plex.tv (works anywhere)</option>
+						<option value="server">this server's page, {serverPage(s)} (at home)</option>
+					</select>
+				</label>
+				{#if s.settings.open_in === 'server'}
+					<p class="muted small">It has its own Plex sign-in: sign in there once with the account that owns the server.</p>
+				{:else}
+					<p class="muted small">Plex opens it as whoever is signed in to Plex in that browser: an account the library isn't shared with sees “Something went wrong”.</p>
+				{/if}
+			{/if}
 			{#if s.last_error}<p class="notice warn small">Last rescan: {s.last_error}</p>{/if}
 			{#if tests[s.id]}
 				{@const t = tests[s.id]}
@@ -227,6 +249,16 @@
 {/snippet}
 
 <style>
+	.open-in {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.open-in select {
+		max-width: 100%;
+	}
+
 	.server {
 		gap: 0.5rem;
 	}
