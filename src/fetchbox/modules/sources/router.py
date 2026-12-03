@@ -36,6 +36,11 @@ class IndexerOut(BaseModel):
     failure_count: int
     disabled_until: datetime | None = Field(description="Skipped by searches until then")
     last_error: str | None
+    permanent: bool = Field(
+        default=False,
+        description="Built in and needs no account (Internet Archive): it can be disabled, "
+        "not removed",
+    )
     created_at: datetime
     updated_at: datetime
     version: int = Field(exclude=True)
@@ -58,6 +63,7 @@ def _out(svc: SourcesService, row: Indexer, response: Response | None = None) ->
         failure_count=row.failure_count,
         disabled_until=row.disabled_until,
         last_error=row.last_error,
+        permanent=svc.permanent(row),
         created_at=row.created_at,
         updated_at=row.updated_at,
         version=row.version,
@@ -170,10 +176,12 @@ async def update_indexer(
     return _out(svc, row, response)
 
 
-@router.delete("/{indexer_id}", status_code=204, dependencies=_write, responses=pr(404, 412))
+@router.delete("/{indexer_id}", status_code=204, dependencies=_write, responses=pr(404, 409, 412))
 async def delete_indexer(
     indexer_id: str, request: Request, p: CurrentPrincipal, if_match: IfMatch = None
 ) -> Response:
+    """A built-in one that needs no account (Internet Archive, `permanent`) stays: 409,
+    disable it instead."""
     await _svc(request).delete(indexer_id, if_match=if_match, actor=p.actor())
     return Response(status_code=204)
 

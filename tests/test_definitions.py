@@ -7,7 +7,9 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import delete
 
+from fetchbox.modules.sources.models import Indexer
 from fetchbox.providers.indexers import IndexerError, SearchQuery
 from fetchbox.providers.indexers.definition import (
     Context,
@@ -369,15 +371,47 @@ async def test_definitions_api_and_search_through_it(
 
 
 async def test_first_run_adds_the_builtin_indexers(settings: Any) -> None:
+    """Internet Archive is always on the list: added on the first run, can't be removed
+    (or added twice), can be disabled (and stays so), and is added back when missing."""
     async with running(settings.model_copy(update={"seed_indexers": True})) as srv:
         async with srv.client() as c:
             [ia] = (await c.get("/indexers")).json()
-            assert ia["name"] == "Internet Archive" and ia["enabled"]
+            assert ia["name"] == "Internet Archive" and ia["enabled"] and ia["permanent"]
             assert ia["settings"]["definition"] == "internet-archive"
-            assert (await c.delete(f"/indexers/{ia['id']}")).status_code == 204
-        await srv.app.state.sources.sync_definitions(seed=True)  # not a first run any more
+            r = await c.delete(f"/indexers/{ia['id']}")
+            assert r.status_code == 409 and "disable it instead" in r.text
+            body = {
+                "kind": "definition",
+                "name": "IA 2",
+                "settings": {"definition": "internet-archive"},
+            }
+            r = await c.post("/indexers", json=body)
+            assert r.status_code == 409 and "already on the list" in r.text
+            r = await c.patch(f"/indexers/{ia['id']}", json={"enabled": False})
+            assert r.status_code == 200 and not r.json()["enabled"]
+        await srv.app.state.sources.sync_definitions(seed=True)  # a later start
         async with srv.client() as c:
-            assert (await c.get("/indexers")).json() == []
+            [ia] = (await c.get("/indexers")).json()
+            assert not ia["enabled"]  # still the user's choice
+        # removed before it was permanent (an older version): back on the next start
+        async with srv.app.state.fb.db.sessionmaker() as s:
+            await s.execute(delete(Indexer))
+            await s.commit()
+        await srv.app.state.sources.sync_definitions(seed=True)
+        async with srv.client() as c:
+            [ia] = (await c.get("/indexers")).json()
+            assert ia["name"] == "Internet Archive" and ia["enabled"] and ia["permanent"]
+
+
+async def test_other_indexers_can_be_removed(c: httpx.AsyncClient) -> None:
+    body = {
+        "kind": "torznab",
+        "name": "Feed",
+        "settings": {"url": "http://127.0.0.1:9/api", "api_key": "k"},
+    }
+    r = await c.post("/indexers", json=body)
+    assert r.status_code == 201 and r.json()["permanent"] is False
+    assert (await c.delete(f"/indexers/{r.json()['id']}")).status_code == 204
 
 
 async def test_internet_archive_films_are_accepted_by_the_any_profile(

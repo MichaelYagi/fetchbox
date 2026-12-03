@@ -9,6 +9,7 @@ exactly that long. Testing an indexer clears its backoff when the test passes.
 from __future__ import annotations
 
 import contextlib
+import functools
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
@@ -52,6 +53,17 @@ def backoff(failures: int, retry_after: float | None = None) -> timedelta:
         return min(timedelta(seconds=retry_after), BACKOFF_MAX)
     doubled: timedelta = BACKOFF_START * (2 ** min(max(failures - 1, 0), 16))
     return min(doubled, BACKOFF_MAX)
+
+
+@functools.cache
+def permanent_slugs() -> frozenset[str]:
+    """The built-in definitions that need no account (Internet Archive): their indexer is
+    always on the list. It can be disabled, not removed, and is added back if it's missing."""
+    return frozenset(
+        d.slug
+        for d, _ in builtin_definitions()
+        if not (d.settings and any(x.required for x in d.settings))
+    )
 
 
 def _invalid(exc: ValidationError, prefix: str) -> ProblemError:
@@ -155,6 +167,10 @@ class SourcesService:
     def masked(self, row: Indexer) -> dict[str, Any]:
         return mask_settings(self._cls(row.kind).Settings, row.settings)
 
+    def permanent(self, row: Indexer) -> bool:
+        """A built-in, account-free indexer (Internet Archive): it can't be removed."""
+        return row.kind == "definition" and self.masked(row).get("definition") in permanent_slugs()
+
     # ---- CRUD ---------------------------------------------------------------------------------
 
     async def all(self) -> list[Indexer]:
@@ -189,6 +205,10 @@ class SourcesService:
                 slug = str(getattr(model, "definition", ""))
                 q = select(IndexerDefinition.id).where(IndexerDefinition.slug == slug)
                 row.definition_id = await s.scalar(q)
+                if slug in permanent_slugs() and row.definition_id is not None:
+                    there = select(Indexer.name).where(Indexer.definition_id == row.definition_id)
+                    if (name_there := await s.scalar(there)) is not None:
+                        raise ConflictError(f"{name_there} is already on the list")
             s.add(row)
             try:
                 await s.commit()
@@ -236,6 +256,10 @@ class SourcesService:
             if row is None:
                 raise NotFoundError("indexer", indexer_id)
             check_if_match(row, if_match)
+            if self.permanent(row):
+                raise ConflictError(
+                    f"{row.name} is built in and stays on the list: disable it instead"
+                )
             await s.delete(row)
             await s.commit()
         await self._drop(indexer_id)
@@ -263,12 +287,11 @@ class SourcesService:
 
     async def sync_definitions(self, *, seed: bool = True) -> None:
         """Install or update the built-in definitions and load every definition into the
-        provider's catalog. On the very first install (no definitions yet) with ``seed``,
-        add an enabled indexer for each built-in, so search works with no setup."""
+        provider's catalog. With ``seed``, make sure each account-free built-in has its
+        indexer (enabled when added), so search works with no setup."""
         builtins = builtin_definitions()
         async with self.db.sessionmaker() as s:
             rows = {r.slug: r for r in (await s.execute(select(IndexerDefinition))).scalars()}
-            first_install = not rows
             for d, text in builtins:
                 row = rows.get(d.slug)
                 if row is None:
@@ -283,10 +306,16 @@ class SourcesService:
                     catalog.put(parse_definition(row.yaml), row.yaml)
                 except DefinitionError as exc:  # a user definition this version can't read
                     log.warning("sources.definition_unreadable", slug=row.slug, error=str(exc))
-        if first_install and seed:
+        if seed:
+            # The account-free built-ins (Internet Archive) are always on the list: added on
+            # the first run, and again if one is missing (removed before they were permanent).
+            async with self.db.sessionmaker() as s:
+                have = set((await s.execute(select(Indexer.definition_id))).scalars())
+                q = select(IndexerDefinition.slug, IndexerDefinition.id)
+                ids = {slug: id_ for slug, id_ in (await s.execute(q)).tuples()}
             for d, _ in builtins:
-                if d.settings and any(x.required for x in d.settings):
-                    continue  # needs an account: the user adds it
+                if d.slug not in permanent_slugs() or ids.get(d.slug) in have:
+                    continue  # needs an account (the user adds it), or already there
                 with contextlib.suppress(ConflictError):
                     await self.create(
                         kind="definition",

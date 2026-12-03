@@ -1301,7 +1301,11 @@ export interface paths {
         get: operations["get_indexer_api_v1_indexers__indexer_id__get"];
         put?: never;
         post?: never;
-        /** Delete Indexer */
+        /**
+         * Delete Indexer
+         * @description A built-in one that needs no account (Internet Archive, `permanent`) stays: 409,
+         *     disable it instead.
+         */
         delete: operations["delete_indexer_api_v1_indexers__indexer_id__delete"];
         options?: never;
         head?: never;
@@ -6103,6 +6107,12 @@ export interface components {
             last_error: string | null;
             /** Name */
             name: string;
+            /**
+             * Permanent
+             * @description Built in and needs no account (Internet Archive): it can be disabled, not removed
+             * @default false
+             */
+            permanent: boolean;
             /** Priority */
             priority: number;
             /**
@@ -14031,6 +14041,16 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
