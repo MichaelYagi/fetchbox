@@ -386,6 +386,7 @@ class MusicService:
                     select(Title).where(Title.kind == "music", Title.mbid == artist_mbid)
                 )
             ).scalar_one_or_none()
+        added = title is None
         if title is None:
             try:
                 title = await self.add_artist(
@@ -447,6 +448,12 @@ class MusicService:
                 edition = album.edition_mbid
             if songs:
                 await self._edition_with(album.id, songs, edition)
+        if added:  # added for this: its picture is this album's (not the newest one's)
+            async with self.db.sessionmaker() as s:
+                row = await s.get(Title, title.id)
+                if row is not None:
+                    row.meta = {**(row.meta or {}), "poster_url": cover_url(album_mbid, 500)}
+                    await s.commit()
         if not songs and edition is None:
             await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
         await self.media._emit("album.wanted", title, actor, album=album.name,

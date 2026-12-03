@@ -813,8 +813,10 @@ class LibraryService:
             await self._discard(full, recycle)
         assert first is not None
         await self._announce(
-            title, dest, first, placed[0][1], quality, mode, replaced, file_ids=album_files
-        )
+            title, dest, first, placed[0][1], quality, mode, replaced, file_ids=album_files,
+            album={"name": album.name, "year": year, "tracks": len(placed),
+                   "songs": [t.name for t, *_ in placed] if album.songs else None},
+        )  # fmt: skip
         return {
             "album": album.name,
             "tracks": len(placed),
@@ -1050,10 +1052,12 @@ class LibraryService:
         replaced: list[str],
         *,
         file_ids: list[str] | None = None,
+        album: dict[str, Any] | None = None,
     ) -> None:
         subject = Subject(type="media_file", id=mf.id)
         await self.bus.emit(
             "import.completed",
+            album=album,  # music: which album (or songs of it), its year, how many tracks
             subject=subject,
             name=title.name,
             year=title.year,
