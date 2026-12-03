@@ -306,7 +306,14 @@ async def test_gate_a_song_downloads_alone(
                 next(a for a in albums if a["id"] == dummy["id"])["wanted"]["state"] == "acquired"
             )
 
-        await until(imported, within=60)
+        try:
+            await until(imported, within=60)
+        except Exception as exc:  # (what it was doing, to tell why: it happens rarely)
+            seen = {
+                "downloads": (await c.get("/downloads")).json(),
+                "history": (await c.get(f"/titles/{artist['id']}/history")).json(),
+            }
+            raise AssertionError(f"not imported within 60 s: {exc!r}: {seen}") from None
     finally:
         await seed.stop()
 
