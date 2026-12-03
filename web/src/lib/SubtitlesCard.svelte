@@ -81,7 +81,7 @@
 							<button class="tiny" aria-label="Move {names[code] ?? code} up" onclick={() => move(i, -1)} disabled={busy || i === 0}>▲</button>
 							<button class="tiny" aria-label="Move {names[code] ?? code} down" onclick={() => move(i, 1)} disabled={busy || i === subs.languages.length - 1}>▼</button>
 						</span>
-						<span class="grow">{names[code] ?? code}{#if i === 0} <span class="muted small">(main)</span>{/if}</span>
+						<span class="grow">{names[code] ?? code}{#if i === 0}{' '}<span class="muted small">(main)</span>{/if}</span>
 						{#if subs.languages.length > 1}
 							<button class="small" onclick={() => remove(code)} disabled={busy}>Remove</button>
 						{/if}
