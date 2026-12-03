@@ -246,6 +246,11 @@ class MusicConfig(BaseModel):
     disc_folders: bool = Field(
         default=True, description="Multi-disc albums: a CD1 / CD2 folder (else 1-01, 2-01)"
     )
+    type_folders: bool = Field(
+        default=False,
+        description="A folder per type inside the artist's (Album, EP, Single, Broadcast, "
+        "Other: MusicBrainz's, as Lidarr's {Album Type}); new downloads only",
+    )
 
 
 class NetworkConfig(BaseModel):

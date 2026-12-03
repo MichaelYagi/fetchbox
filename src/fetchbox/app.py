@@ -265,7 +265,12 @@ def create_app(
             from fetchbox.modules.library.music_files import Naming
 
             m = config.current.music
-            return Naming(folder=m.folder, track=m.track, disc_folders=m.disc_folders)
+            return Naming(
+                folder=m.folder,
+                track=m.track,
+                disc_folders=m.disc_folders,
+                type_folders=m.type_folders,
+            )
 
         library.music_naming = music_naming
         storage.register_jobs(jobs, state.scheduler, lambda: config.current.storage.recycle_days)

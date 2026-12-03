@@ -27,7 +27,9 @@ What it does:
 - **A song, an album, or an artist:** search finds songs ("Song 2"), albums and artists.
   Adding a song downloads just that song: its single when there was one, else the album
   with only that track's file downloaded (torrents skip the rest). An album adds just
-  that album; an artist, what you choose of theirs.
+  that album; an artist, what you choose of theirs. Music is filed as
+  `Artist/Album (Year)/01 - Track.flac`; Settings → Library can add a folder per type
+  (`Artist/Single/Song 2 (1997)/…`: Album, EP, Single, Broadcast, Other, as Lidarr names them).
 - **Straight into Plex:** downloads go into the library folder itself and are filed in
   place, named the way Plex, Jellyfin and Emby match best, and the media server rescans just
   the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,

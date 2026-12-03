@@ -63,6 +63,18 @@ def _tag(path: Path, *keys: str) -> str | None:
 _YEARED = re.compile(r"^(.*?)\s*[\(\[](\d{4})[\)\]]\s*$")
 
 
+# Type folders between the artist's and the album's (Fetchbox's and Lidarr's, singular or
+# plural): not the artist
+TYPES = {t.lower() for t in mfiles.TYPE_FOLDERS} | {
+    "albums",
+    "eps",
+    "singles",
+    "live",
+    "compilations",
+    "compilation",
+}
+
+
 def scan_tree(root: Path) -> list[dict[str, Any]]:
     """Albums under ``root``: their files grouped by (album artist, album) tags, else
     by folder."""
@@ -87,7 +99,10 @@ def scan_tree(root: Path) -> list[dict[str, Any]]:
                     year_tag = year_tag or m.group(2)
                 else:
                     album = album or (parts[-1] if parts else None)
-                artist = artist or (parts[-2] if len(parts) >= 2 else None)
+                above = list(parts[:-1])
+                if len(above) >= 2 and above[-1].lower() in TYPES:  # Artist/Single/Album
+                    above.pop()
+                artist = artist or (above[-1] if above else None)
             key = (norm(artist or ""), norm(album or "")) if artist and album else ("", folder)
             g = groups.setdefault(
                 key,
