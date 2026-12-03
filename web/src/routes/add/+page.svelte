@@ -600,19 +600,19 @@
 			<h2 class="group">Artists</h2>
 			<div class="results">
 				{#each artists as a (a.mbid)}
-					{@const open = () => ask({ kind: 'music', a })}
-					<div class="hit">
-					<svelte:element
-						this={a.in_library ? 'a' : 'div'}
-						href={a.in_library ? `/title/${a.in_library}` : undefined}
-						role={a.in_library ? undefined : 'button'}
+					{@const open = () => (a.in_library ? goto(`/title/${a.in_library}`) : ask({ kind: 'music', a }))}
+					{@const ready = !!a.in_library || (addingArtist === null && !!profile)}
+					<!-- the whole card opens it (its page when it's here); its MusicBrainz page is a
+					     link beside the name, as TMDB's is on movies and shows -->
+					<div
+						role="button"
 						tabindex="0"
 						class="card result pick"
 						class:busy={!a.in_library && (addingArtist !== null || !profile)}
 						class:chosen={pending?.kind === 'music' && !pending.release && pending.a.mbid === a.mbid}
 						aria-label={a.in_library ? `${a.name}: ${status(a.in_library).label.replace('✓ ', '')}` : `Add ${a.name}`}
-						onclick={a.in_library ? undefined : () => pickIf(addingArtist === null && !!profile, open)}
-						onkeydown={a.in_library ? undefined : (e: KeyboardEvent) => pickKey(e, addingArtist === null && !!profile, open)}
+						onclick={() => pickIf(ready, open)}
+						onkeydown={(e: KeyboardEvent) => pickKey(e, ready, open)}
 					>
 						{#if a.picture}
 							<img class="avatar" src={a.picture} alt="" loading="lazy" />
@@ -621,7 +621,10 @@
 						{/if}
 						<div class="body">
 							<div class="spread">
-								<strong>{a.name}</strong>
+								<span class="a-title">
+									<strong>{a.name}</strong>
+									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title="{a.name} on MusicBrainz" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>MusicBrainz</a>
+								</span>
 								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small {st.tone}">{st.label}</span>{/if}
 							</div>
 							<div class="muted small">
@@ -631,8 +634,6 @@
 							</div>
 							{#if a.disambiguation}<p class="muted small overview">{a.disambiguation}</p>{/if}
 						</div>
-					</svelte:element>
-					<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title="{a.name} on MusicBrainz">MusicBrainz ↗</a>
 					</div>
 				{/each}
 			</div>
@@ -1107,11 +1108,9 @@
 		display: flex;
 		gap: 1rem;
 		padding: 0.75rem;
-		padding-bottom: 1.9rem; /* room for its link, in the corner */
 		height: 100%;
 		box-sizing: border-box;
 	}
-	/* a result and its link elsewhere (beside it: a link can't be inside the result's) */
 	.inplex {
 		margin-left: 0.4rem;
 		color: var(--accent);
@@ -1133,20 +1132,19 @@
 		color: var(--muted);
 		white-space: nowrap;
 	}
-	.hit {
-		position: relative;
+	.a-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem 0.5rem;
 		min-width: 0;
 	}
-	.hit .away {
-		position: absolute;
-		right: 0.75rem;
-		bottom: 0.55rem;
-		color: var(--muted);
+	.a-title .away {
+		color: var(--accent);
 		text-decoration: none;
 	}
-	.hit .away:hover,
-	.hit .away:focus-visible {
-		color: var(--accent);
+	.a-title .away:hover,
+	.a-title .away:focus-visible {
 		text-decoration: underline;
 	}
 	/* Each result is the way in: the whole box opens the Add dialog (or, in the library,

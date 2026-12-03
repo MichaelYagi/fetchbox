@@ -13,13 +13,15 @@
 	let message = $state('');
 
 	// naming (Settings: music.folder / music.track / music.disc_folders)
-	type Naming = { folder: string; track: string; disc_folders: boolean };
-	let naming = $state<Naming>({ folder: 'artist/album (year)', track: 'nn - title', disc_folders: true });
+	type Naming = { folder: string; track: string; disc_folders: boolean; type_folders: boolean };
+	let naming = $state<Naming>({ folder: 'artist/album (year)', track: 'nn - title', disc_folders: true, type_folders: false });
 	$effect(() => {
 		get<{ config: { music?: Naming } }>('/system/config').then((c) => {
-			if (c.config.music) naming = c.config.music;
+			if (c.config.music) naming = { ...naming, ...c.config.music };
 		});
 	});
+	// Artist - Album (Year) has no artist folder to put type folders in
+	const flat = $derived(naming.folder === 'artist - album (year)');
 	const FOLDERS: [string, string][] = [
 		['artist/album (year)', 'Artist / Album (Year)'],
 		['artist/album', 'Artist / Album'],
@@ -30,13 +32,14 @@
 		['nn. title', '01. Title'],
 		['artist - nn - title', 'Artist - 01 - Title']
 	];
-	function example(n: Naming, multi: boolean, disc: number, num: number, title: string): string {
+	function example(n: Naming, multi: boolean, disc: number, num: number, title: string, type = 'Album', album = 'Dummy', year = 1994): string {
+		const typed = n.type_folders ? `${type}/` : '';
 		const folder =
 			n.folder === 'artist - album (year)'
-				? 'Portishead - Dummy (1994)'
+				? `Portishead - ${album} (${year})`
 				: n.folder === 'artist/album'
-					? 'Portishead/Dummy'
-					: 'Portishead/Dummy (1994)';
+					? `Portishead/${typed}${album}`
+					: `Portishead/${typed}${album} (${year})`;
 		let nn = String(num).padStart(2, '0');
 		const parts = [folder];
 		if (multi) {  // only albums with more than one disc get a disc folder / number
@@ -137,11 +140,17 @@
 					><input type="checkbox" checked={naming.disc_folders} onchange={(e) => saveNaming({ disc_folders: e.currentTarget.checked })} disabled={!!busy} />
 					A folder per disc</label
 				>
+				<label class="inline small" title={flat ? 'Needs an artist folder: choose Artist / Album' : 'Album, EP, Single, Broadcast or Other (as Lidarr names them)'}
+					><input type="checkbox" checked={naming.type_folders && !flat} onchange={(e) => saveNaming({ type_folders: e.currentTarget.checked })} disabled={!!busy || flat} />
+					A folder per type</label
+				>
 			</div>
 			<div class="mono small examples">
 				<div>{example(naming, false, 1, 1, 'Mysterons')}</div>
 				<div class="muted">{example(naming, true, 2, 3, 'Roads')} <span>(a two-disc album)</span></div>
+				{#if naming.type_folders && !flat}<div class="muted">{example(naming, false, 1, 1, 'Glory Box', 'Single', 'Glory Box', 1995)} <span>(a single)</span></div>{/if}
 			</div>
+			{#if naming.type_folders && !flat}<p class="muted small">Types are MusicBrainz's: Album, EP, Single, Broadcast or Other (a live album or a compilation is an Album). Music already filed stays where it is.</p>{/if}
 		</div>
 		<p class="muted small">
 			Albums download straight into this folder and are filed here (and seed from there, if seeding is on). Tags come from

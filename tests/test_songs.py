@@ -244,7 +244,7 @@ async def test_an_album_on_its_own(c: httpx.AsyncClient, server: Running) -> Non
     assert sorted(a["name"] for a in albums if a["wanted"]["monitored"]) == ["Dummy", "Glory Box"]
 
 
-@pytest.mark.parametrize("source", ["torrent", "magnet"])
+@pytest.mark.parametrize("source", ["torrent", "magnet", "type folders"])
 async def test_gate_a_song_downloads_alone(
     c: httpx.AsyncClient, server: Running, fakes: Fakes, tmp_path: Path, source: str
 ) -> None:
@@ -261,6 +261,9 @@ async def test_gate_a_song_downloads_alone(
     music_dest = next(
         d for d in (await c.get("/destinations")).json() if d["media_kind"] == "music"
     )
+    if source == "type folders":  # (Settings: a folder per type, Artist/Album/Dummy (1994))
+        r = await c.patch("/system/config", json={"music": {"type_folders": True}})
+        assert r.status_code == 200, r.text
     r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
                                           "song": {"recording": SOUR_TIMES, "title": "Sour Times"},
                                           "profile_id": profile, "search": False})  # fmt: skip
@@ -281,10 +284,14 @@ async def test_gate_a_song_downloads_alone(
     made = _album_torrent(tmp_path / "seedroot", name, files)
     seed = await seeder(made)
     try:
+        how: dict[str, Any] = (
+            {"magnet": made.magnet}
+            if source == "magnet"
+            else {"link": "http://musicidx/dl/0", "torrent": made.torrent}
+        )
         await _indexer(c, fakes, "musicidx",
                        [Item(name, size=whole, category=3010, infohash=made.info_hash,
-                             **({"link": "http://musicidx/dl/0", "torrent": made.torrent}
-                                if source == "torrent" else {"magnet": made.magnet}))])  # fmt: skip
+                             **how)])  # fmt: skip
         rel = (await c.get("/releases", params={"wanted_item_id": dummy["wanted"]["id"]})).json()
         best = rel["releases"][0]
         assert best["accepted"], best["rejections"]
@@ -299,15 +306,23 @@ async def test_gate_a_song_downloads_alone(
                 next(a for a in albums if a["id"] == dummy["id"])["wanted"]["state"] == "acquired"
             )
 
-        await until(imported, within=60)
+        try:
+            await until(imported, within=60)
+        except Exception as exc:  # (what it was doing, to tell why: it happens rarely)
+            seen = {
+                "downloads": (await c.get("/downloads")).json(),
+                "history": (await c.get(f"/titles/{artist['id']}/history")).json(),
+            }
+            raise AssertionError(f"not imported within 60 s: {exc!r}: {seen}") from None
     finally:
         await seed.stop()
 
-    folder = Path(music_dest["path"]) / "Portishead" / "Dummy (1994)"
+    typed = ["Album"] if source == "type folders" else []
+    folder = Path(music_dest["path"]).joinpath("Portishead", *typed, "Dummy (1994)")
     assert sorted(p.name for p in folder.iterdir()) == ["02 - Sour Times.flac"]
     [dl] = (await c.get("/downloads")).json()
     assert await music.have(ARTIST, DUMMY, SOUR_TIMES) == "song"
-    if source == "magnet":
+    if source != "torrent":
         return
     # what was downloaded: the song (and the pieces it shares with its neighbours), not
     # the album; the files were chosen before it started (a .torrent file says them)

@@ -696,6 +696,7 @@ class LibraryService:
             rel = mfiles.track_path(
                 title.name, album.name, year, t, discs, af.path.suffix, naming,
                 artist_folder=title.folder,
+                album_type=mfiles.type_folder((album.meta or {}).get("primary_type"), album.kind),
             )  # fmt: skip
             dst = Path(dest.path) / rel
             if str(dst) in old_paths and await asyncio.to_thread(dst.exists):

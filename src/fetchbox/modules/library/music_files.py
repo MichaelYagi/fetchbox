@@ -293,6 +293,23 @@ class Naming:
     folder: str = "artist/album (year)"
     track: str = "nn - title"
     disc_folders: bool = True
+    type_folders: bool = False  # Artist/Single/Album (Year)/...
+
+
+# A type folder's names (Lidarr's {Album Type}: MusicBrainz's primary type)
+TYPE_FOLDERS = ("Album", "EP", "Single", "Broadcast", "Other")
+
+
+def type_folder(primary_type: str | None, kind: str | None = None) -> str:
+    """The folder for an album's type: MusicBrainz's primary type (Album, EP, Single,
+    Broadcast, Other: a live album or a compilation is an Album, as in Lidarr); without
+    one, from its kind."""
+    by_name = {t.lower(): t for t in TYPE_FOLDERS}
+    if primary_type and primary_type.lower() in by_name:
+        return by_name[primary_type.lower()]
+    if primary_type:
+        return "Other"
+    return {"single": "Single", "ep": "EP", "other": "Other"}.get(kind or "", "Album")
 
 
 def track_path(
@@ -305,18 +322,20 @@ def track_path(
     naming: Naming | None = None,
     *,
     artist_folder: str | None = None,
+    album_type: str | None = None,
 ) -> str:
     """Artist/Album (Year)/[CD2/]03 - Title.flac, or as ``naming`` says.
-    ``artist_folder``: the artist's own folder (remembered), instead of the name."""
+    ``artist_folder``: the artist's own folder (remembered), instead of the name.
+    ``album_type``: its type folder (Single), with type folders on."""
     n = naming or Naming()
     dated = f"{album} ({year})" if year else album
     if n.folder == "artist - album (year)":
         parts = [safe_component(f"{artist} - {dated}")]
     else:
-        parts = [
-            artist_folder or safe_component(artist),
-            safe_component(album if n.folder == "artist/album" else dated),
-        ]
+        parts = [artist_folder or safe_component(artist)]
+        if n.type_folders and album_type:
+            parts.append(safe_component(album_type))
+        parts.append(safe_component(album if n.folder == "artist/album" else dated))
     num = f"{t.number:02d}"
     if discs > 1:
         if n.disc_folders:
