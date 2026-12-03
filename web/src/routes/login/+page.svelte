@@ -33,7 +33,7 @@
 					await goto('/', { replaceState: true }); // the code leaves the address bar
 				})
 				.catch((err) => {
-					error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+					error = err instanceof ApiError ? err.message : tx.could_not_reach;
 				});
 		}
 		get<{ setup_required: boolean }>('/auth/status').then((s) => (setup = s.setup_required));
@@ -63,7 +63,7 @@
 			const got = await withPlex((pin) => post<S['SignedIn']>('/sign-in/plex/finish', { pin_id: pin }), () => !plexWaiting);
 			if (got) await signedIn();
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
 		} finally {
 			plexWaiting = false;
 		}
@@ -73,7 +73,7 @@
 		e.preventDefault();
 		error = '';
 		if (setup && password !== repeat) {
-			error = 'The passwords do not match.';
+			error = tx.passwords_dont_match;
 			return;
 		}
 		busy = true;
@@ -93,7 +93,7 @@
 			const next = page.url.searchParams.get('next');
 			await goto(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
 		} finally {
 			busy = false;
 		}
@@ -111,8 +111,8 @@
 		{:else}
 			<p class="muted">
 				{setup
-					? 'Welcome. Choose the admin username and password for this Fetchbox.'
-					: 'Sign in to continue.'}
+					? tx.welcome_choose_admin
+					: tx.sign_in_to_continue}
 			</p>
 			<label>{tx.username} <input bind:value={username} autocomplete="username" required /></label>
 			<label>
@@ -137,19 +137,19 @@
 			{/if}
 			{#if error}<p class="notice error">{error}</p>{/if}
 			<button class="primary" disabled={busy}>
-				{setup ? 'Create and sign in' : withServer ? `Sign in with ${jellyName}` : 'Sign in'}
+				{setup ? tx.create_and_sign_in : withServer ? tx.sign_in_with(jellyName) : tx.sign_in}
 			</button>
 			{#if !setup && (ways?.plex || jellyName)}
 				<!-- friends and family: invited, they sign in with their media server's account -->
 				<div class="or small muted"><span>{tx.or}</span></div>
 				{#if ways?.plex}
 					<button type="button" class="plex" onclick={plex} disabled={plexWaiting}>
-						{plexWaiting ? 'Waiting for Plex… (approve it in the new tab)' : 'Sign in with Plex'}
+						{plexWaiting ? tx.waiting_for_plex_tab : tx.sign_in_with_plex}
 					</button>
 				{/if}
 				{#if jellyName}
 					<button type="button" onclick={() => ((withServer = !withServer), (error = ''))}>
-						{withServer ? 'Use a Fetchbox password instead' : `Sign in with ${jellyName}`}
+						{withServer ? tx.use_fetchbox_password : tx.sign_in_with(jellyName)}
 					</button>
 				{/if}
 			{/if}

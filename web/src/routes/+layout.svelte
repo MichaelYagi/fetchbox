@@ -29,17 +29,17 @@
 	const nav = $derived(
 		admin
 			? [
-					{ href: '/', label: 'Library' },
-					{ href: '/add', label: 'Add' },
-					...(asks?.requesters ? [{ href: '/requests', label: 'Requests' }] : []),
-					{ href: '/calendar', label: 'Calendar' },
-					{ href: '/queue', label: 'Queue' },
-					{ href: '/activity', label: 'Activity' },
-					{ href: '/settings', label: 'Settings' }
+					{ href: '/', label: tx.nav_library },
+					{ href: '/add', label: tx.nav_add },
+					...(asks?.requesters ? [{ href: '/requests', label: tx.nav_requests }] : []),
+					{ href: '/calendar', label: tx.nav_calendar },
+					{ href: '/queue', label: tx.nav_queue },
+					{ href: '/activity', label: tx.nav_activity },
+					{ href: '/settings', label: tx.nav_settings }
 				]
 			: [
-					{ href: '/discover', label: 'Discover' },
-					{ href: '/requests', label: 'My requests' }
+					{ href: '/discover', label: tx.nav_discover },
+					{ href: '/requests', label: tx.nav_my_requests }
 				]
 	);
 	async function loadAsks() {
@@ -140,10 +140,10 @@
 	});
 	const summary = $derived(
 		inFlight.length === 0
-			? 'No downloads'
+			? tx.no_downloads
 			: [
-					running.length ? `${running.length} downloading` : null,
-					inFlight.length - running.length ? `${inFlight.length - running.length} waiting` : null
+					running.length ? tx.n_downloading(running.length) : null,
+					inFlight.length - running.length ? tx.n_waiting(inFlight.length - running.length) : null
 				]
 					.filter(Boolean)
 					.join(', ')
@@ -212,7 +212,7 @@
 					class="dl"
 					class:idle={inFlight.length === 0}
 					href="/queue"
-					title={inFlight.map((d) => `${d.name}: ${Math.floor(d.progress * 100)}%`).join('\n') || 'Nothing downloading'}
+					title={inFlight.map((d) => `${d.name}: ${Math.floor(d.progress * 100)}%`).join('\n') || tx.nothing_downloading}
 				>
 					<span class="arrow" aria-hidden="true">↓</span>
 					<span class="label">{summary}</span>
@@ -227,9 +227,9 @@
 					<a
 						class="badge {health.status === 'ok' ? 'ok' : health.status === 'warning' ? 'warn' : 'error'}"
 						href="/settings/general#health"
-						title={problems.map((p) => `${p.name}: ${p.message}`).join('\n') || 'All checks pass'}
+						title={problems.map((p) => `${p.name}: ${p.message}`).join('\n') || tx.all_checks_pass}
 					>
-						{health.status === 'ok' ? 'Healthy' : `${problems.length} issue${problems.length === 1 ? '' : 's'}`}
+						{health.status === 'ok' ? tx.healthy : tx.n_issues(problems.length)}
 					</a>
 				{/if}
 				{/if}
@@ -243,7 +243,7 @@
 	{#if session.host && admin}
 		<footer>
 			{tx.fetchbox_is_running_on(session.version ? ` ${session.version}` : '')} <strong>{session.host.name}</strong>
-			({session.host.wsl_distro ? `Linux, ${session.host.wsl_distro} in WSL` : session.host.os}).
+			({session.host.wsl_distro ? tx.linux_in_wsl(session.host.wsl_distro) : session.host.os}).
 			<a href="/settings/general#computer">{tx.details}</a>
 		</footer>
 	{/if}

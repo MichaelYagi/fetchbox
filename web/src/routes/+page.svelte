@@ -22,10 +22,10 @@
 		goto(kind ? `?kind=${encodeURIComponent(kind)}` : '/', { replaceState: true });
 	}
 	const tabs = $derived.by(() => {
-		const all = [['movie', 'Movies'], ['series', 'TV'], ['music', 'Music'], ...pluginKinds.map((k) => [k.id, k.plural])];
+		const all = [['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music], ...pluginKinds.map((k) => [k.id, k.plural])];
 		const count = (k: string) => (titles ?? []).filter((t) => t.kind === k).length;
 		const present = all.filter(([k]) => count(k) > 0 || k === tab).map(([k, label]) => [k, label, count(k)] as const);
-		return present.length ? [['', 'All', titles?.length ?? 0] as const, ...present] : [];
+		return present.length ? [['', tx.all, titles?.length ?? 0] as const, ...present] : [];
 	});
 
 	// Sort and poster size: remembered on this device
@@ -180,7 +180,7 @@
 		}
 		return out;
 	});
-	const KIND: Record<string, string> = $derived({ movie: 'Movie', series: 'TV', music: 'Music', ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
+	const KIND: Record<string, string> = $derived({ movie: tx.kind_label_movie, series: tx.tab_tv, music: tx.tab_music, ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
 	const sub = (t: Title) => [KIND[t.kind] ?? t.kind, t.year].filter(Boolean).join(' · ');
 </script>
 
@@ -263,7 +263,7 @@
 		{/if}
 
 		<div class="spread grid-head">
-			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? 'All') : 'All titles'} <span class="muted small">{shown.length}</span></h2>
+			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? tx.all) : tx.all_titles} <span class="muted small">{shown.length}</span></h2>
 			<div class="row">
 				<select bind:value={sort} aria-label={tx.sort}>
 					<option value="added">{tx.recently_added}</option>
@@ -272,7 +272,7 @@
 					{#if asked.size}<option value="left">{tx.time_left_requests}</option>{/if}
 				</select>
 				<div class="sizes" role="group" aria-label={tx.poster_size}>
-					{#each [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] as [v, l] (v)}
+					{#each [['s', tx.size_small], ['m', tx.size_medium], ['l', tx.size_large]] as [v, l] (v)}
 						<button class:active={size === v} aria-pressed={size === v} title={tx.posters(l)} onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
 					{/each}
 				</div>

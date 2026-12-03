@@ -22,7 +22,7 @@
 	$effect(() => {
 		get<S['InviteInfo']>(`/invites/${token}`)
 			.then((i) => ((info = i), (username = i.username)))
-			.catch((e) => (gone = e instanceof ApiError ? e.message : 'Could not reach Fetchbox.'));
+			.catch((e) => (gone = e instanceof ApiError ? e.message : tx.could_not_reach));
 	});
 	const jellyName = $derived(info?.jellyfin ? 'Jellyfin' : info?.emby ? 'Emby' : '');
 
@@ -35,7 +35,7 @@
 		e.preventDefault();
 		error = '';
 		if (way === 'password' && password !== repeat) {
-			error = 'The passwords do not match.';
+			error = tx.passwords_dont_match;
 			return;
 		}
 		busy = true;
@@ -44,7 +44,7 @@
 			else await post(`/invites/${token}/media`, { username, password });
 			await done();
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
 		} finally {
 			busy = false;
 		}
@@ -57,7 +57,7 @@
 			const got = await withPlex((pin) => post<S['SignedIn']>(`/invites/${token}/plex`, { pin_id: pin }), () => !plexWaiting);
 			if (got) await done();
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
 		} finally {
 			plexWaiting = false;
 		}
@@ -79,7 +79,7 @@
 			<p>{tx.hi(info.name)}</p>
 			{#if info.plex}
 				<button type="button" class="primary plex" onclick={plex} disabled={plexWaiting}>
-					{plexWaiting ? 'Waiting for Plex… (approve it in the new tab)' : 'Sign in with Plex'}
+					{plexWaiting ? tx.waiting_for_plex_tab : tx.sign_in_with_plex}
 				</button>
 				<div class="or small muted"><span>{tx.or}</span></div>
 			{/if}
@@ -90,18 +90,18 @@
 				</div>
 			{/if}
 			<label>
-				{way === 'server' ? `${jellyName} username` : 'Username'}
+				{way === 'server' ? tx.server_username(jellyName) : tx.username}
 				<input bind:value={username} autocomplete="username" required />
 			</label>
 			<label>
-				{way === 'server' ? `${jellyName} password` : 'Choose a password'}
+				{way === 'server' ? tx.server_password(jellyName) : tx.choose_a_password}
 				<input type="password" bind:value={password} autocomplete={way === 'server' ? 'current-password' : 'new-password'} required />
 			</label>
 			{#if way === 'password'}
 				<label>{tx.repeat_password} <input type="password" bind:value={repeat} autocomplete="new-password" required /></label>
 			{/if}
 			{#if error}<p class="notice error">{error}</p>{/if}
-			<button class:primary={!info.plex} disabled={busy}>{way === 'server' ? `Sign in with ${jellyName}` : 'Set password and sign in'}</button>
+			<button class:primary={!info.plex} disabled={busy}>{way === 'server' ? tx.sign_in_with(jellyName) : tx.set_password_and_sign_in}</button>
 		{/if}
 	</form>
 </main>

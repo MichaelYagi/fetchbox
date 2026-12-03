@@ -8,12 +8,12 @@
 
 	type Line = S['LogLineOut'];
 	const KEEP = 2000; // lines shown at most (the oldest go)
-	const LEVELS: [string, string][] = [
-		['debug', 'Everything'],
-		['info', 'Info and up'],
-		['warning', 'Warnings and errors'],
-		['error', 'Errors only']
-	];
+	const LEVELS: [string, string][] = $derived([
+		['debug', tx.level_everything],
+		['info', tx.level_info],
+		['warning', tx.level_warning],
+		['error', tx.level_error]
+	]);
 
 	let lines = $state<Line[]>([]);
 	let last = 0;
@@ -127,7 +127,7 @@
 			<h1>{tx.logs}</h1>
 		</div>
 		<div class="row">
-			<button onclick={() => (paused = !paused)} aria-pressed={paused}>{paused ? '▶ Resume' : '⏸ Pause'}</button>
+			<button onclick={() => (paused = !paused)} aria-pressed={paused}>{paused ? tx.resume_play : tx.pause_play}</button>
 			<a class="button" href="/api/v1/system/logs/download" download>{tx.download}</a>
 		</div>
 	</div>
@@ -151,7 +151,7 @@
 
 	<div class="card log" bind:this={list} onscroll={scrolled}>
 		{#if !lines.length}
-			<p class="muted">{paused ? 'Paused.' : 'No lines match yet. New ones appear here as Fetchbox writes them.'}</p>
+			<p class="muted">{paused ? tx.paused_dot : tx.no_lines_yet}</p>
 		{:else}
 			{#each lines as l, i (l.seq)}
 				{#if i === 0 || day(l.time) !== day(lines[i - 1].time)}<p class="day muted small">{day(l.time)}</p>{/if}
@@ -171,7 +171,7 @@
 		<button class="newer primary" onclick={toBottom}>{tx.new_line(unseen, unseen === 1 ? '' : 's')}</button>
 	{/if}
 	<p class="muted small">
-		{tx.the_last_few_thousand_lines_older(paused ? 'Paused: nothing new is fetched.' : 'Live: new lines every two seconds.')}
+		{tx.the_last_few_thousand_lines_older(paused ? tx.logs_paused : tx.logs_live)}
 	</p>
 </main>
 

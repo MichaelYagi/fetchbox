@@ -54,10 +54,10 @@
 	}
 	const shift = (n: number) => go(new Date(month.getFullYear(), month.getMonth() + n, 1));
 	const pad = (n: number | null | undefined) => String(n ?? 0).padStart(2, '0');
-	const RELEASE: Record<string, string> = { cinema: 'in cinemas', digital: 'digital release', disc: 'on disc' };
+	const RELEASE: Record<string, string> = $derived({ cinema: tx.rel_in_cinemas, digital: tx.rel_digital, disc: tx.rel_on_disc });
 
 	function what(e: Entry): string {
-		if (e.kind === 'album') return `album: ${e.album ?? ''}`;
+		if (e.kind === 'album') return tx.album_colon(e.album ?? '');
 		if (e.kind === 'item') return [e.episode !== null ? `#${e.episode}` : '', e.episode_name ?? ''].filter(Boolean).join(' ');
 		return e.kind === 'episode' ? `S${pad(e.season)}E${pad(e.episode)}` : RELEASE[e.release ?? ''] ?? '';
 	}
@@ -71,13 +71,13 @@
 		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
 		return e.date <= today ? 'missing' : 'upcoming';
 	}
-	const TONES: [string, string][] = [
-		['ok', 'In library'],
-		['busy', 'Downloading'],
-		['missing', 'Missing'],
-		['upcoming', 'Not out yet'],
-		['off', 'Not monitored']
-	];
+	const TONES: [string, string][] = $derived([
+		['ok', tx.tone_in_library],
+		['busy', tx.tone_downloading],
+		['missing', tx.tone_missing],
+		['upcoming', tx.tone_not_out_yet],
+		['off', tx.tone_not_monitored]
+	]);
 </script>
 
 <main>
@@ -93,7 +93,7 @@
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	<div class="grid" class:loading aria-label={tx.month}>
-		{#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as d (d)}<div class="dow">{d}</div>{/each}
+		{#each [tx.dow_mon, tx.dow_tue, tx.dow_wed, tx.dow_thu, tx.dow_fri, tx.dow_sat, tx.dow_sun] as d (d)}<div class="dow">{d}</div>{/each}
 		{#each days as d (iso(d))}
 			{@const key = iso(d)}
 			{@const list = byDay.get(key) ?? []}

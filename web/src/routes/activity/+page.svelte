@@ -18,20 +18,20 @@
 	let busy = $state(false);
 
 	// What there is to filter by (the log's categories, in words)
-	const CATEGORIES: [string, string][] = [
-		['', 'Everything'],
-		['title', 'Titles'],
-		['release', 'Grabs'],
-		['download', 'Downloads'],
-		['import', 'Imports'],
-		['file', 'Files'],
-		['library', 'Library'],
-		['plugin', 'Plugins'],
-		['source', 'Indexers'],
-		['storage', 'Folders'],
-		['system', 'System'],
-		['job', 'Jobs']
-	];
+	const CATEGORIES: [string, string][] = $derived([
+		['', tx.cat_everything],
+		['title', tx.cat_titles],
+		['release', tx.cat_grabs],
+		['download', tx.cat_downloads],
+		['import', tx.cat_imports],
+		['file', tx.cat_files],
+		['library', tx.cat_library],
+		['plugin', tx.cat_plugins],
+		['source', tx.cat_indexers],
+		['storage', tx.cat_folders],
+		['system', tx.cat_system],
+		['job', tx.cat_jobs]
+	]);
 
 	async function loadHistory(more = false) {
 		busy = true;
@@ -84,8 +84,8 @@
 	const label = (c: string) => CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
 
 	async function unblock(b: Block) {
-		const what = b.release_title ?? b.info_hash ?? 'this release';
-		if (!(await ask(`Unblock ${what}? It may be grabbed again.`, 'Unblock'))) return;
+		const what = b.release_title ?? b.info_hash ?? tx.this_release;
+		if (!(await ask(tx.unblock_confirm(what), tx.unblock))) return;
 		try {
 			await del(`/blocklist/${b.id}`);
 			blocks = (blocks ?? []).filter((x) => x.id !== b.id);
@@ -137,7 +137,7 @@
 					</tbody>
 				</table>
 			</div>
-			{#if cursor}<button onclick={() => loadHistory(true)} disabled={busy}>{busy ? 'Loading…' : 'Older'}</button>{/if}
+			{#if cursor}<button onclick={() => loadHistory(true)} disabled={busy}>{busy ? tx.loading : tx.older}</button>{/if}
 		{/if}
 	{:else if blocks === null}
 		<p class="muted">{tx.loading}</p>

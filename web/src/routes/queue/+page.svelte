@@ -52,36 +52,34 @@
 	async function remove(d: Download) {
 		const active = ['queued', 'downloading', 'paused'].includes(d.status);
 		const msg = active
-			? `Stop and remove ${d.name}? Its data is deleted and the release is blocklisted, so another one is searched for.`
+			? tx.stop_remove_confirm(d.name)
 			: d.imported_as === 'in_place'
-				? `Stop seeding ${d.name}?\n\nThe torrent stops. Your file stays where it's filed:\n${d.imported_to}`
+				? tx.stop_seeding_in_place(d.name, d.imported_to)
 				: d.imported_to
-					? `Stop seeding ${d.name}?\n\nThe torrent's files in ${d.save_path ?? 'the download folder'} are deleted. ` +
-						`The file Fetchbox imported into your library isn't touched (imported to ${d.imported_to}).` +
-						(d.imported_as === 'hardlink' ? ' (It was the same file, so no space is freed.)' : '')
-					: `Stop seeding ${d.name}? It hasn't been imported into your library, so its files are kept.`;
-		if (!(await ask(msg, active ? 'Stop and remove' : 'Stop seeding', true))) return;
+					? tx.stop_seeding_files_deleted(d.name, d.save_path ?? tx.the_download_folder, d.imported_to, d.imported_as === 'hardlink')
+					: tx.stop_seeding_not_imported(d.name);
+		if (!(await ask(msg, active ? tx.stop_and_remove : tx.stop_seeding, true))) return;
 		act(d.id, () => del(`/downloads/${d.id}`, { delete_data: true, blocklist: active }));
 	}
 
 	async function again(d: Download) {
-		if (!(await ask(`Download ${d.name} again? Fetchbox searches for it now and may grab the same release. Nothing is deleted.`, 'Download again'))) return;
+		if (!(await ask(tx.download_again_confirm(d.name), tx.download_again))) return;
 		act(d.id, async () => {
 			const r = await post<{ searching: number; skipped: string[] }>(`/downloads/${d.id}/download-again`);
 			notice = r.searching
-				? `Searching for ${d.name} again.`
-				: `Not searched: ${r.skipped.join('; ') || 'nothing to search for'}`;
+				? tx.searching_for_again(d.name)
+				: tx.not_searched(r.skipped.join('; ') || tx.nothing_to_search_for);
 		});
 	}
 
-	const LABEL: Record<string, string> = {
-		queued: 'Queued',
-		downloading: 'Downloading',
-		paused: 'Paused',
-		completed: 'Seeding',
-		failed: 'Failed',
-		removed: 'Removed'
-	};
+	const LABEL: Record<string, string> = $derived({
+		queued: tx.dl_queued,
+		downloading: tx.dl_downloading,
+		paused: tx.dl_paused,
+		completed: tx.dl_seeding,
+		failed: tx.dl_failed,
+		removed: tx.dl_removed
+	});
 	const tone = (d: Download) =>
 		d.status === 'failed' ? 'error' : d.status === 'completed' ? 'ok' : d.status === 'paused' ? '' : 'info';
 	const active = $derived((downloads ?? []).filter((d) => ['queued', 'downloading', 'paused'].includes(d.status)));
@@ -90,7 +88,7 @@
 	// Finished is "Downloaded", whatever happened to the file since (it may have been moved).
 	const seeding = (d: Download) => d.status === 'completed' && !d.seeded_at && seeds.has(d.client_id ?? '');
 	const label = (d: Download) =>
-		d.completed_at ? (seeding(d) ? 'Downloaded · seeding' : 'Downloaded') : (LABEL[d.status] ?? d.status);
+		d.completed_at ? (seeding(d) ? tx.downloaded_seeding : tx.downloaded_word) : (LABEL[d.status] ?? d.status);
 
 	// Ticked downloads (the active list), for pausing, resuming or removing several at once.
 	let picked = $state<Set<string>>(new Set());
@@ -135,8 +133,8 @@
 					failed.push(`${d.name}: ${e instanceof ApiError ? e.message : String(e)}`);
 				}
 			}
-			error = failed.length ? `Not done for ${failed.length}: ${failed.join('; ')}` : '';
-			notice = failed.length ? '' : `${what === 'pause' ? 'Paused' : what === 'resume' ? 'Resumed' : 'Removed'} ${n}.`;
+			error = failed.length ? tx.not_done_for(failed.length, failed.join('; ')) : '';
+			notice = failed.length ? '' : (what === 'pause' ? tx.batch_paused : what === 'resume' ? tx.batch_resumed : tx.batch_removed)(n);
 			if (what === 'remove') picked = new Set();
 			await load();
 		} finally {
@@ -158,7 +156,7 @@
 
 	{#each attention as i (i.download_id)}
 		<div class="notice warn spread">
-			<span><strong>{tx.import_needs_attention}</strong> {i.name} — {i.error} {i.retry_at ? `(retrying ${ago(i.retry_at)})` : ''}</span>
+			<span><strong>{tx.import_needs_attention}</strong> {i.name} — {i.error} {i.retry_at ? tx.retrying_in(ago(i.retry_at)) : ''}</span>
 			<button onclick={() => act(i.download_id, () => post(`/imports/${i.download_id}/retry`))} disabled={!!busy}>{tx.retry_now}</button>
 		</div>
 	{/each}
@@ -177,7 +175,7 @@
 					onchange={(e) => (picked = e.currentTarget.checked ? new Set(active.map((d) => d.id)) : new Set())}
 					disabled={!!busy}
 				/>
-				{chosen.length ? `${chosen.length} selected` : 'Select all'}
+				{chosen.length ? tx.n_selected(chosen.length) : tx.select_all}
 			</label>
 			{#if chosen.length}
 				<button onclick={() => batch('pause')} disabled={!!busy || !chosen.some((d) => d.status !== 'paused')}>{tx.pause}</button>
