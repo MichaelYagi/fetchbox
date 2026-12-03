@@ -66,6 +66,40 @@ def _bad(field: str, message: str) -> ProblemError:
                         errors=[FieldError(field=field, message=message)])  # fmt: skip
 
 
+def _is_mbid(v: object) -> bool:
+    import re
+
+    return isinstance(v, str) and bool(
+        re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", v)
+    )
+
+
+def _album_of(req: MediaRequest) -> str | None:
+    """A music request for one album (or a song of it): the album's id; None: the artist."""
+    got = (req.options or {}).get("album_mbid") if req.kind == "music" else None
+    return str(got) if got else None
+
+
+def _ask(options: dict[str, Any]) -> tuple[str | None, str | None]:
+    song = options.get("song") or {}
+    return options.get("album_mbid"), song.get("recording") if isinstance(song, dict) else None
+
+
+def _same_ask(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """The same thing asked for twice: the same artist (or title) and album and song."""
+    return _ask(a) == _ask(b)
+
+
+def _covers(other: MediaRequest, req: MediaRequest) -> bool:
+    """Does ``other`` (another request for the same title) keep what ``req`` would remove?
+    ``req`` for the whole title (a movie, a show, an artist): any other request keeps it
+    (removing the title would take theirs too). ``req`` for one album: a request for the
+    whole artist, or for that album."""
+    if _album_of(req) is None:
+        return True
+    return _album_of(other) is None or _album_of(other) == _album_of(req)
+
+
 def _who(user: AppUser) -> str:
     return user.display_name or user.username
 
@@ -264,21 +298,39 @@ class RequestsService:
                                 "a number of days")  # fmt: skip
         if keep == "forever" and not user.keep_forever:
             raise ConflictError("Keeping it for good isn't one of your choices: ask the admin")
+        options = {k: v for k, v in (data.get("options") or {}).items() if v is not None}
+        album = options.get("album_mbid") if kind == "music" else None
+        if album is not None and not _is_mbid(album):
+            raise _bad("body.options.album_mbid", "an album's MusicBrainz id")
+        song = options.get("song") if album else None
+        if song is not None and not (
+            isinstance(song, dict)
+            and _is_mbid(song.get("recording"))
+            and str(song.get("title") or "").strip()
+        ):
+            raise _bad("body.options.song", "a song: its recording id and title")  # fmt: skip
         async with self.db.sessionmaker() as s:
-            dup = (
-                await s.execute(
-                    select(MediaRequest.id).where(
-                        MediaRequest.user_id == user.id, MediaRequest.kind == kind,
-                        MediaRequest.state.in_(OPEN),
-                        (MediaRequest.mbid == mbid) if kind == "music"
-                        else (MediaRequest.tmdb_id == tmdb_id),
+            dups = list(
+                (
+                    await s.execute(
+                        select(MediaRequest).where(
+                            MediaRequest.user_id == user.id, MediaRequest.kind == kind,
+                            MediaRequest.state.in_(OPEN),
+                            (MediaRequest.mbid == mbid) if kind == "music"
+                            else (MediaRequest.tmdb_id == tmdb_id),
+                        )
                     )
-                )
-            ).first()  # fmt: skip
-        if dup:
+                ).scalars()
+            )  # fmt: skip
+        if any(_same_ask(d.options or {}, options) for d in dups):
             raise ConflictError("You've already requested this")
         title = await self._title(kind, tmdb_id, mbid)
-        if title is not None and await self._complete(title.id):
+        if album is not None:  # a song or an album: is that one here?
+            have = await self.music.have(mbid or "", album, (song or {}).get("recording"),
+                                         (song or {}).get("title"))  # fmt: skip
+            if have in ("album", "song"):
+                raise ConflictError(f"{data.get('name') or 'It'} is already in the library")
+        elif title is not None and await self._complete(title.id):
             raise ConflictError(f"{title.name} is already in the library")
         if title is None and (app := await self._in_server(kind, tmdb_id)):
             raise ConflictError(f"{data.get('name') or 'This'} is already in {app}")
@@ -286,7 +338,7 @@ class RequestsService:
             id=new_id(), user_id=user.id, kind=kind, tmdb_id=tmdb_id, mbid=mbid,
             name=str(data.get("name") or "")[:500] or "?", year=data.get("year"),
             poster_url=data.get("poster_url"), overview=data.get("overview"),
-            options={k: v for k, v in (data.get("options") or {}).items() if v is not None},
+            options=options,
             note=(data.get("note") or "").strip()[:1000] or None,
             source=data.get("source") or "discover", keep=keep,
             keep_days=days if keep == "days" else None, state="pending", created_at=utcnow(),
@@ -396,11 +448,14 @@ class RequestsService:
         keep = changes.get("keep") or req.keep
         days = changes.get("keep_days") if "keep_days" in changes else req.keep_days
         owned_before = title is not None
-        if title is None:
-            title = await self._title(req.kind, req.tmdb_id, req.mbid)
-            owned_before = title is not None
-        if title is None:
-            title = await self._add(req, options, actor)
+        if _album_of(req):
+            title, owned_before = await self._want_album(req, options, actor)
+        else:
+            if title is None:
+                title = await self._title(req.kind, req.tmdb_id, req.mbid)
+                owned_before = title is not None
+            if title is None:
+                title = await self._add(req, options, actor)
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaRequest, req.id)
             assert row is not None
@@ -419,6 +474,43 @@ class RequestsService:
             await self.notify([row.user_id], "approved", f"{row.name} was approved", req=row)
         await self._check_available(row)
         return await self.get(row.id)
+
+    async def _want_album(
+        self, req: MediaRequest, options: dict[str, Any], actor: Actor
+    ) -> tuple[Title, bool]:
+        """A song or an album asked for: that, and nothing else of the artist's (as Add's).
+        Owned before: that album (or song) was here already."""
+        from fetchbox.modules.releases.rules import default_profile_id
+
+        album = _album_of(req) or ""
+        song = options.get("song")
+        here = await self.music.have(req.mbid or "", album, (song or {}).get("recording"),
+                                     (song or {}).get("title"))  # fmt: skip
+        cfg = self.config.current
+        profile_id = options.get("profile_id") or await default_profile_id(
+            self.profiles, cfg.rules, "music"
+        )
+        if profile_id is None:
+            raise ProblemError(422, "Validation Failed", "no quality profile for music")
+        later = (
+            None
+            if cfg.rules.music.search_on_add
+            else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
+        )
+        dest = await self._where(req, "music")
+
+        async def folder() -> str | None:
+            return dest
+
+        if here in ("album", "song"):
+            title = await self._title("music", None, req.mbid)
+            assert title is not None
+            return title, True
+        title, _ = await self.music.want(
+            req.mbid or "", album, song=song, profile_id=profile_id, actor=actor,
+            search_after=later, folder=folder if dest else None,
+        )  # fmt: skip
+        return title, False
 
     async def _add(self, req: MediaRequest, options: dict[str, Any], actor: Actor) -> Title:
         """Add it as Add would, with the Download rules filling in what wasn't chosen."""
@@ -590,7 +682,13 @@ class RequestsService:
     async def _check_available(self, req: MediaRequest) -> None:
         if req.state != "approved" or req.title_id is None or req.available_at is not None:
             return
-        if not await self._complete(req.title_id):
+        if album := _album_of(req):
+            song = (req.options or {}).get("song") or {}
+            got = await self.music.have(req.mbid or "", album, song.get("recording"),
+                                        song.get("title"))  # fmt: skip
+            if got not in ("album", "song"):
+                return
+        elif not await self._complete(req.title_id):
             return
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaRequest, req.id)
@@ -674,7 +772,7 @@ class RequestsService:
         if by_admin:
             return None
         others = [r for r, _ in await self.find(states=["approved"], title_id=req.title_id)
-                  if r.id != req.id]  # fmt: skip
+                  if r.id != req.id and _covers(r, req)]  # fmt: skip
         for r in others:
             if r.owned_before or r.keep == "forever":
                 return "it's kept for good"
@@ -707,7 +805,10 @@ class RequestsService:
                 row.expires_at = utcnow() + RECENTLY
                 await s.commit()
             return await self.get(req.id)
-        snap = await self._recycle(req.title_id, actor) if req.title_id else None
+        if req.title_id and _album_of(req):
+            snap: dict[str, Any] | None = await self._recycle_album(req, actor)
+        else:
+            snap = await self._recycle(req.title_id, actor) if req.title_id else None
         ended = await self._end(req, "removed")
         if snap is not None:
             async with self.db.sessionmaker() as s:
@@ -716,6 +817,8 @@ class RequestsService:
                 row.restore = snap
                 await s.commit()
         for r, _ in await self.find(states=["approved"], title_id=req.title_id):
+            if _album_of(req) and _album_of(r) != _album_of(req):
+                continue  # (another album of theirs: still here)
             await self._end(r, "removed")
             await self.notify([r.user_id], "removed", f"{r.name} was removed", req=r)
         await self.notify([req.user_id], "removed", f"{req.name} was removed", req=ended)
@@ -756,6 +859,51 @@ class RequestsService:
             await self.media.delete_title(title_id, if_match=None, actor=actor)
         return snap
 
+    async def _recycle_album(self, req: MediaRequest, actor: Actor) -> dict[str, Any]:
+        """A song's or an album's files to the recycle folder, and that album no longer
+        wanted: the artist, and anything else of theirs, stay. Returns what Restore needs."""
+        from fetchbox.modules.library.models import MediaFileItem
+        from fetchbox.modules.media.models import Album
+
+        album = _album_of(req) or ""
+        snap: dict[str, Any] = {"kind": "music", "album_mbid": album,
+                                "song": (req.options or {}).get("song"), "files": []}  # fmt: skip
+        async with self.db.sessionmaker() as s:
+            w = (
+                await s.execute(
+                    select(WantedItem)
+                    .join(Album, Album.id == WantedItem.album_id)
+                    .where(WantedItem.title_id == req.title_id, Album.mbid == album)
+                )
+            ).scalar_one_or_none()
+            files = (
+                set(
+                    (
+                        await s.execute(
+                            select(MediaFileItem.media_file_id).where(
+                                MediaFileItem.wanted_item_id == w.id
+                            )
+                        )
+                    ).scalars()
+                )
+                if w is not None
+                else set()
+            )
+        for file_id in files:
+            try:
+                moved = await self.library.delete_file(file_id, delete_from_disk=True, actor=actor)
+            except NotFoundError:
+                continue
+            if moved:
+                snap["files"].append({"to": moved[0], "from": moved[1]})
+        if w is not None:
+            async with self.db.sessionmaker() as s:
+                row = await s.get(WantedItem, w.id)
+                if row is not None:
+                    row.monitored, row.state, row.lock = False, "missing", None
+                    await s.commit()
+        return snap
+
     async def restore(self, request_id: str, actor: Actor) -> MediaRequest:
         """A removed request, back: its files out of the recycle folder (while it still has
         them), its title added again (not searched for: its files are back) and found in
@@ -780,7 +928,13 @@ class RequestsService:
             raise ConflictError("Its files are no longer in the recycle folder (emptied after "
                                 "the days set in Settings): request it again instead")  # fmt: skip
         title = await self._title(req.kind, req.tmdb_id, req.mbid)
-        if title is None:
+        if snap.get("album_mbid"):
+            title, _ = await self.music.want(
+                req.mbid or "", str(snap["album_mbid"]), song=snap.get("song"),
+                profile_id=title.profile_id if title else await self._music_profile(),
+                actor=actor, search_after=utcnow() + timedelta(days=3650),
+            )  # fmt: skip
+        elif title is None:
             title = await self._re_add(req, snap, actor)
         if self.existing is not None:
             try:
@@ -798,6 +952,14 @@ class RequestsService:
             await s.refresh(row)
         await self.notify([row.user_id], "available", f"{row.name} is back", req=row)
         return row
+
+    async def _music_profile(self) -> str:
+        from fetchbox.modules.releases.rules import default_profile_id
+
+        got = await default_profile_id(self.profiles, self.config.current.rules, "music")
+        if got is None:
+            raise ProblemError(422, "Validation Failed", "no quality profile for music")
+        return str(got)
 
     async def _re_add(self, req: MediaRequest, snap: dict[str, Any], actor: Actor) -> Title:
         later = utcnow() + timedelta(days=3650)  # (its files are back: no search)

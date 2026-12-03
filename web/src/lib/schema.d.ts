@@ -2687,6 +2687,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests/music-album": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music Album
+         * @description An album (Discover's, and Trending's: as Add's).
+         */
+        get: operations["music_album_api_v1_requests_music_album_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/music-find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music Find
+         * @description Songs, albums and artists (Discover's Music: as Add's).
+         */
+        get: operations["music_find_api_v1_requests_music_find_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/music-search": {
         parameters: {
             query?: never;
@@ -2699,6 +2739,26 @@ export interface paths {
          * @description Find an artist on MusicBrainz (Discover's Music: as Add's).
          */
         get: operations["music_search_api_v1_requests_music_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/music-song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music Song
+         * @description A song, and the release it would come from (Discover's: as Add's).
+         */
+        get: operations["music_song_api_v1_requests_music_song_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8272,6 +8332,11 @@ export interface components {
             /** Album Kinds */
             album_kinds?: string[] | null;
             /**
+             * Album Mbid
+             * @description Music: just this album (or a song of it), not the whole artist
+             */
+            album_mbid?: string | null;
+            /**
              * Artist Mode
              * @description Music: which albums
              */
@@ -8288,6 +8353,8 @@ export interface components {
             monitor_mode?: string | null;
             /** Profile Id */
             profile_id?: string | null;
+            /** @description Music: just this song of the album */
+            song?: components["schemas"]["SongIn"] | null;
         };
         /** RequestOut */
         RequestOut: {
@@ -17635,6 +17702,91 @@ export interface operations {
             };
         };
     };
+    music_album_api_v1_requests_music_album_get: {
+        parameters: {
+            query?: {
+                mbid?: string | null;
+                title?: string | null;
+                artist?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    music_find_api_v1_requests_music_find_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicFound"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     music_search_api_v1_requests_music_search_get: {
         parameters: {
             query: {
@@ -17653,6 +17805,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtistHit"][];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    music_song_api_v1_requests_music_song_get: {
+        parameters: {
+            query: {
+                title: string;
+                artist: string;
+                isrc?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
             /** @description Conflict */

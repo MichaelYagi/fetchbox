@@ -10066,6 +10066,20 @@
       ],
       "title": "Album Kinds"
      },
+     "album_mbid": {
+      "anyOf": [
+       {
+        "maxLength": 36,
+        "minLength": 36,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: just this album (or a song of it), not the whole artist",
+      "title": "Album Mbid"
+     },
      "artist_mode": {
       "anyOf": [
        {
@@ -10112,6 +10126,17 @@
        }
       ],
       "title": "Profile Id"
+     },
+     "song": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SongIn"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: just this song of the album"
      }
     },
     "title": "RequestOptions",
@@ -27621,6 +27646,182 @@
     ]
    }
   },
+  "/api/v1/requests/music-album": {
+   "get": {
+    "description": "An album (Discover's, and Trending's: as Add's).",
+    "operationId": "music_album_api_v1_requests_music_album_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "mbid",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 36,
+         "minLength": 36,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mbid"
+      }
+     },
+     {
+      "in": "query",
+      "name": "title",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Title"
+      }
+     },
+     {
+      "in": "query",
+      "name": "artist",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Artist"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music Album",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/music-find": {
+   "get": {
+    "description": "Songs, albums and artists (Discover's Music: as Add's).",
+    "operationId": "music_find_api_v1_requests_music_find_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicFound"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music Find",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
   "/api/v1/requests/music-search": {
    "get": {
     "description": "Find an artist on MusicBrainz (Discover's Music: as Add's).",
@@ -27687,6 +27888,112 @@
      }
     ],
     "summary": "Music Search",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/music-song": {
+   "get": {
+    "description": "A song, and the release it would come from (Discover's: as Add's).",
+    "operationId": "music_song_api_v1_requests_music_song_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "title",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "minLength": 1,
+       "title": "Title",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "minLength": 1,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "isrc",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 20,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Isrc"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music Song",
     "tags": [
      "requests"
     ]
