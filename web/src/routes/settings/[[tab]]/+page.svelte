@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
@@ -592,7 +593,7 @@
 							<tr>
 								<td class="w"><span class="badge {tone(c.status)}">{c.status}</span></td>
 								<td class="w"><strong>{CHECKS[c.name] ?? c.name.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase())}</strong></td>
-								<td class="small">{c.message}</td>
+								<td class="small">{srv(c.message)}</td>
 								<td class="w">{#if c.status !== 'ok' && c.fix_url}<a href={c.fix_url}>{tx.fix}</a>{/if}</td>
 							</tr>
 						{/each}
@@ -681,7 +682,7 @@
 									{#if !i.enabled}<span class="badge">{tx.disabled}</span>
 									{:else if i.disabled_until}<span class="badge warn" title={i.last_error ?? ''}>{tx.backing_off}</span>
 									{:else}<span class="badge ok">{tx.enabled}</span>{/if}
-									{#if tests[i.id]}<div class={tests[i.id].ok ? 'okt' : 'errt'}>{tests[i.id].message}</div>{/if}
+									{#if tests[i.id]}<div class={tests[i.id].ok ? 'okt' : 'errt'}>{srv(tests[i.id].message)}</div>{/if}
 								</td>
 								<td><div class="row end">
 									<button class="small" onclick={() => (editing === i.id ? (editing = null) : editIndexer(i))} disabled={!!busy}>
@@ -830,7 +831,7 @@
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
 								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
-								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{tests[c.id].message}</div>{/if}
+								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{srv(tests[c.id].message)}</div>{/if}
 							</td>
 							<td><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
@@ -1012,7 +1013,7 @@
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
 								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
-								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{tests[c.id].message}</div>{/if}
+								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{srv(tests[c.id].message)}</div>{/if}
 							</td>
 							<td><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>

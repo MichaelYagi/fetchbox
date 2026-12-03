@@ -9228,6 +9228,13 @@ export interface components {
              * @description webhook or discord
              */
             kind: string;
+            /**
+             * Language
+             * @description The language its messages are written in
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "ja";
             /** Name */
             name: string;
             /** Settings */
@@ -9247,6 +9254,12 @@ export interface components {
             id: string;
             /** Kind */
             kind: string;
+            /**
+             * Language
+             * @description The language its messages are written in
+             * @default en
+             */
+            language: string;
             /** Last Error */
             last_error: string | null;
             /** Last Sent At */
@@ -9267,6 +9280,8 @@ export interface components {
             enabled?: boolean | null;
             /** Events */
             events?: string[] | null;
+            /** Language */
+            language?: ("en" | "ja") | null;
             /** Name */
             name?: string | null;
             /** Settings */

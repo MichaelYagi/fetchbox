@@ -5,11 +5,13 @@ it). In the background: a slow mail server never holds anything up."""
 from __future__ import annotations
 
 import asyncio
+import base64
 from typing import Any
 
 import httpx
 import structlog
 
+from fetchbox.core import wording
 from fetchbox.modules.auth.models import AppUser
 
 log = structlog.get_logger(__name__)
@@ -20,6 +22,16 @@ SUBJECTS = {
     "leaving": "Leaving soon", "removed": "Removed", "have_it": "Already there",
     "kept": "Kept", "new_request": "New request", "keep_asked": "Asked to keep",
 }  # fmt: skip
+
+
+def _header(text: str) -> str:
+    """A header value: as is when it's plain Latin-1, else encoded as RFC 2047 (ntfy reads
+    "=?UTF-8?B?…?=", so a Japanese title isn't lost)."""
+    try:
+        text.encode("latin-1")
+        return text
+    except UnicodeEncodeError:
+        return f"=?UTF-8?B?{base64.b64encode(text.encode()).decode()}?="
 
 
 class Delivery:
@@ -37,7 +49,10 @@ class Delivery:
         task.add_done_callback(self._bg.discard)
 
     async def _send(self, user: AppUser, kind: str, text: str) -> None:
-        title = f"Fetchbox: {SUBJECTS.get(kind, 'News')}"
+        # in their language (English as written)
+        lang = user.language
+        title = f"Fetchbox: {wording.subject(kind, lang, SUBJECTS.get(kind, 'News'))}"
+        text = wording.notice(text, lang)
         link = self._link(user)
         if user.notify_email and user.email:
             try:
@@ -63,7 +78,7 @@ class Delivery:
         await mailer.send_to(to, subject, body, sender_name="Fetchbox")
 
     async def push(self, url: str, title: str, text: str, link: str | None) -> None:
-        headers = {"Title": title.encode("utf-8").decode("latin-1", "ignore"), "Tags": "clapper"}
+        headers = {"Title": _header(title), "Tags": "clapper"}
         if link:
             headers["Click"] = link
         async with httpx.AsyncClient(timeout=TIMEOUT, transport=self.transport) as http:

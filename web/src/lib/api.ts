@@ -2,6 +2,7 @@
 // (`npm run gen` regenerates src/lib/schema.d.ts).
 import type { components } from './schema.d.ts';
 import { tx } from './i18n/index.svelte.ts';
+import { srv } from './i18n/server.ts';
 
 export type S = components['schemas'];
 export type Title = S['TitleOut'];
@@ -96,7 +97,7 @@ export async function api<T>(
 				? fields.map((f) => f.message).join('; ')
 				: (p.detail ?? p.title ?? `HTTP ${r.status}`);
 		const E = r.status === 401 ? SignedOut : ApiError;
-		throw new E(r.status, message, slug, fields);
+		throw new E(r.status, srv(message), slug, fields.map((f) => ({ ...f, message: srv(f.message) })));
 	}
 	return data as T;
 }
@@ -114,7 +115,7 @@ export async function upload<T>(path: string, file: File): Promise<T> {
 	});
 	const data = (await r.text()) || 'null';
 	const parsed = JSON.parse(data);
-	if (!r.ok) throw new ApiError(r.status, parsed?.detail ?? parsed?.title ?? `HTTP ${r.status}`, null, []);
+	if (!r.ok) throw new ApiError(r.status, srv(parsed?.detail ?? parsed?.title ?? `HTTP ${r.status}`), null, []);
 	return parsed as T;
 }
 export const post = <T>(path: string, body?: unknown, query?: Query) =>

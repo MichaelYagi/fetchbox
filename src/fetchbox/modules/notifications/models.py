@@ -22,4 +22,6 @@ class NotificationTarget(IdMixin, VersionMixin, Base):
     events: Mapped[list[str]] = mapped_column(JSON, default=list)
     last_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # the language its messages are written in ("ja"); None: English
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

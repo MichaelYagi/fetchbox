@@ -78,7 +78,7 @@
 				const j = await get<S['JobOut']>(`/jobs/${r.job_id}`);
 				if (j.status === 'succeeded') {
 					const res = (j.result ?? {}) as Record<string, unknown>;
-					said = typeof res.message === 'string' ? res.message : 'done';
+					said = typeof res.message === 'string' ? res.message : tx.done_lower;
 					break;
 				}
 				if (j.status === 'failed' || j.status === 'cancelled') throw new Error(j.error ?? tx.failed_see_activity);

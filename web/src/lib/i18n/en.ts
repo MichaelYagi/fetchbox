@@ -1642,6 +1642,9 @@ export const en = {
 	per_45m_episode: 'a 45-minute episode',
 	per_45m_album: 'a 45-minute album',
 	your_media_server: 'your media server',
+	done_lower: 'done',
+	no_events_chosen: 'no events chosen',
+	messages_in: 'Messages in',
 };
 
 /** Every language has every message, with the same parameters. */

@@ -1,0 +1,81 @@
+"""The web UI rewords some of the server's English (web/src/lib/i18n/server_ja.ts): each
+English text there must still be one the server writes, so a changed message is noticed
+here (it would otherwise just stay in English for Japanese readers); and the activity log's
+Japanese covers every event the server words (MESSAGES)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fetchbox.modules.system.activity import MESSAGES
+
+ROOT = Path(__file__).parents[1]
+TABLE = ROOT / "web" / "src" / "lib" / "i18n" / "server_ja.ts"
+
+# short words and HTTP titles the server writes as values (statuses, problem titles)
+WORDS = {"ok", "online", "offline", "unmounted", "warning", "error", "degraded", "low_space"}
+
+
+def _server_source() -> str:
+    """The server's code, with adjacent string literals joined ("a " "b" -> "a b") and
+    f-string expressions taken out ({x} -> nothing), as the rules' fragments are."""
+    text = "\n".join(
+        p.read_text(encoding="utf-8") for p in (ROOT / "src" / "fetchbox").rglob("*.py")
+    )
+    text = re.sub(r"(['\"])\s*\n\s*f?(['\"])", "", text)  # implicit concatenation
+    text = re.sub(r"(['\"])\s*\+\s*f?(['\"])", "", text)
+    text = re.sub(r"\{[^{}\n]*\}", "", text)
+    return text.replace("\\'", "'")
+
+
+def _rules() -> list[str]:
+    body = TABLE.read_text(encoding="utf-8")
+    table = body[body.index("SERVER_JA") : body.index("ACTIVITY_JA")]
+    return [
+        m.group(2).replace("\\'", "'")
+        for m in re.finditer(r"^\t\[(['\"])((?:(?!\1)[^\\]|\\.)*)\1, ", table, re.M)
+    ]
+
+
+def test_every_english_rule_is_one_the_server_writes() -> None:
+    source = _server_source()
+    rules = _rules()
+    assert len(rules) > 80
+    gone = []
+    for rule in rules:
+        if rule in WORDS:
+            continue
+        for fragment in re.split(r"\{\w+\}", rule):
+            if len(fragment.strip(" ():;,.")) >= 3 and fragment not in source:
+                gone.append((rule, fragment))
+    assert not gone, "server messages that changed (update server_ja.ts): " + repr(gone)
+
+
+def test_the_activity_log_is_worded_for_every_event() -> None:
+    body = TABLE.read_text(encoding="utf-8")
+    japanese = set(re.findall(r"^\t'([\w.]+)': ", body[body.index("ACTIVITY_JA") :], re.M))
+    assert japanese == set(MESSAGES), {
+        "not in Japanese": sorted(set(MESSAGES) - japanese),
+        "no such event": sorted(japanese - set(MESSAGES)),
+    }
+    for event, english in MESSAGES.items():  # the same values, in another order perhaps
+        ja = re.search(rf"^\t'{re.escape(event)}': ['\"](.*)['\"],?$", body, re.M)
+        assert ja is not None
+        assert set(re.findall(r"\{(\w+)\}", ja.group(1))) == set(
+            re.findall(r"\{(\w+)\}", english)
+        ), event
+
+
+def test_every_notice_rule_is_one_the_server_writes() -> None:
+    """The bell's notices (fetchbox.core.wording), checked as the web page's rules are."""
+    from fetchbox.core.wording import NOTICES_JA, notice
+
+    source = _server_source()
+    for english, _ in NOTICES_JA:
+        for fragment in re.split(r"\{\w+\}", english):
+            if len(fragment.strip(" ():;,.")) >= 3:
+                assert fragment in source, (english, fragment)
+    assert notice("Dune was approved", "ja") == "Dune が承認されました"
+    assert notice("Dune was approved", "en") == "Dune was approved"
+    assert notice("something new", "ja") == "something new"  # not known: as written

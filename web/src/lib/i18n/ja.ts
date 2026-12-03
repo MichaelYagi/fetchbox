@@ -1641,4 +1641,7 @@ export const ja: Messages = {
 	per_45m_episode: '45 分のエピソード',
 	per_45m_album: '45 分のアルバム',
 	your_media_server: 'メディアサーバー',
+	done_lower: '完了',
+	no_events_chosen: 'イベントが選ばれていません',
+	messages_in: 'メッセージの言語',
 };

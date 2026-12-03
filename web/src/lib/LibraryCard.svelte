@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import Path from './Path.svelte';
@@ -191,7 +192,7 @@
 					n = { name: p, children: [] };
 					at.children.push(n);
 				}
-				if (i === parts.length - 1) n.note = s.label;
+				if (i === parts.length - 1) n.note = srv(s.label);
 				at = n;
 			});
 		}
@@ -203,7 +204,7 @@
 <div class="card stack lib">
 	<div class="spread">
 		<h3>{tv ? tx.tv_shows : tx.movies}</h3>
-		{#if dest}<span class="badge {dest.status === 'online' ? 'ok' : 'warn'}" title={dest.status_message ?? ''}>{dest.status}</span>{/if}
+		{#if dest}<span class="badge {dest.status === 'online' ? 'ok' : 'warn'}" title={srv(dest.status_message ?? '')}>{srv(dest.status)}</span>{/if}
 	</div>
 
 	{#if error}<p class="notice error">{error}</p>{/if}
@@ -217,7 +218,7 @@
 				<button class="small" onclick={() => ((folder = dest.path), (editingFolder = true))}>{tx.change_2}</button>
 				<a class="button small" href="/library/import?dest={dest.id}">{tx.import_what_s_already_here}</a>
 			</div>
-			{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{dest.status_message}</div>{/if}
+			{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{srv(dest.status_message)}</div>{/if}
 		{:else if dest}
 			<form class="row" onsubmit={saveFolder}>
 				<input class="grow" bind:value={folder} required aria-label={tx.folder_2(tv ? tx.tv_short : tx.movies)} />
@@ -247,8 +248,8 @@
 			<div class="presets" role="radiogroup">
 				{#each options.presets as p (p.id)}
 					<button class="preset" class:on={presetId === p.id} role="radio" aria-checked={presetId === p.id} onclick={() => pickPreset(p.id)}>
-						<strong>{p.label}</strong>
-						<span class="muted small">{p.description}</span>
+						<strong>{srv(p.label)}</strong>
+						<span class="muted small">{srv(p.description)}</span>
 					</button>
 				{/each}
 				<button class="preset" class:on={presetId === 'custom'} role="radio" aria-checked={presetId === 'custom'} onclick={() => pickPreset('custom')}>
@@ -264,7 +265,7 @@
 				<div class="row seg" role="radiogroup">
 					{#each options.season_folders as sf (sf.pattern)}
 						<button class:on={draft.season_folder === sf.pattern} role="radio" aria-checked={draft.season_folder === sf.pattern}
-							onclick={() => (draft = { ...draft, season_folder: sf.pattern })}>{sf.label}</button>
+							onclick={() => (draft = { ...draft, season_folder: sf.pattern })}>{srv(sf.label)}</button>
 					{/each}
 					{#if !seasonChoice}<span class="muted small">{tx.custom_2} <code>{draft.season_folder}</code></span>{/if}
 				</div>
@@ -290,7 +291,7 @@
 				<div class="tokens">
 					<span class="muted small">{tx.click_to_insert_at_the_cursor}</span>
 					{#each tokens as [t, help] (t)}
-						<button class="token small" title={help} onmousedown={(e) => e.preventDefault()} onclick={() => insert(t)}>{t}</button>
+						<button class="token small" title={srv(help)} onmousedown={(e) => e.preventDefault()} onclick={() => insert(t)}>{t}</button>
 					{/each}
 				</div>
 				<p class="muted small hint">

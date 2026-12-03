@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
@@ -176,7 +177,7 @@
 			{#if s.last_error}<p class="notice warn small">{tx.last_rescan_2(s.last_error)}</p>{/if}
 			{#if tests[s.id]}
 				{@const t = tests[s.id]}
-				<p class="notice {t.ok ? '' : 'error'} small">{t.message}</p>
+				<p class="notice {t.ok ? '' : 'error'} small">{srv(t.message)}</p>
 				{#if t.ok}
 					<table class="coverage small">
 						<tbody>

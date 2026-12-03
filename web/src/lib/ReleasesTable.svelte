@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { bytes, type S } from './api.ts';
 
@@ -42,7 +43,7 @@
 						<td>
 							<div class="name">{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title={tx.an_nzb_for_sabnzbd_or_nzbget}>{tx.usenet}</span> {/if}{r.candidate.title}</div>
 							{#if covers(r)}<div class="small muted">{covers(r)}</div>{/if}
-							{#each r.rejections as rej}<div class="small reason">{rej.message}</div>{/each}
+							{#each r.rejections as rej}<div class="small reason">{srv(rej.message)}</div>{/each}
 						</td>
 						<td>{r.quality}{r.format_score ? ` (${r.format_score > 0 ? '+' : ''}${r.format_score})` : ''}</td>
 						<td>{bytes(r.candidate.size)}</td>

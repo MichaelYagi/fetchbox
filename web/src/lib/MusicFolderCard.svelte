@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import Path from './Path.svelte';
 	import { ApiError, get, patch, post, type S } from './api.ts';
@@ -91,7 +92,7 @@
 <div class="card stack">
 	<div class="spread">
 		<h3>{tx.music}</h3>
-		{#if dest}<span class="badge {dest.status === 'online' ? 'ok' : 'warn'}" title={dest.status_message ?? ''}>{dest.status}</span>{/if}
+		{#if dest}<span class="badge {dest.status === 'online' ? 'ok' : 'warn'}" title={srv(dest.status_message ?? '')}>{srv(dest.status)}</span>{/if}
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
@@ -106,7 +107,7 @@
 					<button class="small" onclick={() => ((folder = dest.path), (editing = true))}>{tx.change_2}</button>
 					<a class="button small" href="/library/import?dest={dest.id}">{tx.import_what_s_already_here}</a>
 				</div>
-				{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{dest.status_message}</div>{/if}
+				{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{srv(dest.status_message)}</div>{/if}
 			{:else}
 				<form class="row" onsubmit={save}>
 					<input class="grow" bind:value={folder} required aria-label={tx.music_folder} />

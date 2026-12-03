@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
@@ -697,7 +698,7 @@
 		if (h.type === 'plugin_action') return `${d.plugin}: ${d.label}: ${d.message}`;
 		if (h.type === 'sidecar_added' || h.type === 'sidecar_removed')
 			return `${d.path} · ${d.plugin === 'fetchbox' ? tx.from_the_release : tx.by_plugin(d.plugin)}`;
-		return [d.release_title, d.quality, d.reason, d.path].filter(Boolean).join(' · ');
+		return [d.release_title, d.quality, d.reason ? srv(String(d.reason)) : d.reason, d.path].filter(Boolean).join(' · ');
 	}
 </script>
 

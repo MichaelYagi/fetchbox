@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, LANGUAGES, tx } from '#lib/i18n/index.svelte.ts';
+	import { srv } from '#lib/i18n/server.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 
@@ -21,7 +22,8 @@
 		password: '',
 		to: '',
 		sender: '',
-		events: [] as string[]
+		events: [] as string[],
+		language: i18n.lang as string // its messages' language: the reader's, to start
 	});
 	let draft = $state(blank());
 	let busy = $state('');
@@ -100,7 +102,8 @@
 			password: v('password'), // the mask: sent back, it keeps the password
 			to: v('to'),
 			sender: v('sender'),
-			events: [...t.events]
+			events: [...t.events],
+			language: t.language ?? 'en'
 		};
 		editing = t.id;
 	}
@@ -124,7 +127,7 @@
 						}
 					: { [KINDS[draft.kind].field]: draft.url.trim() };
 			if (draft.kind === 'webhook') settings.secret = orNull(draft.secret);
-			const body = { name: draft.name.trim(), settings, events: draft.events };
+			const body = { name: draft.name.trim(), settings, events: draft.events, language: draft.language };
 			const row =
 				editing === 'new'
 					? await post<Target>('/notifications/targets', { kind: draft.kind, ...body })
@@ -151,7 +154,7 @@
 			await load();
 		});
 	};
-	const label = (ev: string) => events.find((e) => e.event === ev)?.label ?? ev;
+	const label = (ev: string) => srv(events.find((e) => e.event === ev)?.label ?? ev);
 </script>
 
 <div class="stack">
@@ -164,7 +167,7 @@
 				<div>
 					<strong>{t.name}</strong> <span class="badge">{KINDS[t.kind]?.label ?? t.kind}</span>
 					{#if !t.enabled}<span class="badge">{tx.off}</span>{/if}
-					<div class="muted small">{t.events.map(label).join(' · ') || 'no events chosen'}</div>
+					<div class="muted small">{t.events.map(label).join(' · ') || tx.no_events_chosen}</div>
 				</div>
 				<div class="row">
 					<button class="small" onclick={() => test(t)} disabled={!!busy}>{busy === `test-${t.id}` ? tx.sending_ellipsis : tx.send_a_test}</button>
@@ -238,10 +241,16 @@
 			{#each events as ev (ev.event)}
 				<label class="inline">
 					<input type="checkbox" checked={draft.events.includes(ev.event)} onchange={(e) => toggleEvent(ev.event, e.currentTarget.checked)} />
-					{ev.label}
+					{srv(ev.label)}
 				</label>
 			{/each}
 		</fieldset>
+		<label class="inline">
+			{tx.messages_in}
+			<select bind:value={draft.language}>
+				{#each LANGUAGES as l (l.code)}<option value={l.code} lang={l.code}>{l.name}</option>{/each}
+			</select>
+		</label>
 		<div class="row">
 			<button class="primary" disabled={!!busy}>{busy === 'save' ? tx.saving_ellipsis : tx.save_and_send_test}</button>
 			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>{tx.cancel}</button>{/if}

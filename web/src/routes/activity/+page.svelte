@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { activityLine } from '#lib/i18n/server.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, type S } from '#lib/api.ts';
@@ -128,7 +129,7 @@
 								<td class="when muted small" title={new Date(e.created_at).toLocaleString(i18n.locale)}>{ago(e.created_at)}</td>
 								<td class="what"><span class="badge">{label(e.category)}</span></td>
 								<td>
-									{e.message}
+									{activityLine(e)}
 									{#if tid}<a class="small" href="/title/{tid}">{names[tid]}</a>{/if}
 								</td>
 								<td class="who muted small">{e.actor ?? ''}</td>

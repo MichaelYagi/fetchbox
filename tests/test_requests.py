@@ -395,6 +395,51 @@ async def test_their_notifications_are_emailed_and_pushed(
         assert bad.status_code == 422
 
 
+async def test_their_notices_are_in_their_language(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Someone who reads Fetchbox in Japanese: the bell, the email and the push are in
+    Japanese (a Japanese push title survives the header); everyone else's stay English."""
+    import base64
+    import email.header
+
+    sent: list[tuple[str, str, str]] = []
+
+    class Mailer:
+        async def send_to(self, to: str, subject: str, body: str, *, sender_name: str) -> None:
+            sent.append(("email", subject, body.splitlines()[0]))
+
+    async def mailer() -> Mailer:
+        return Mailer()
+
+    def ntfy(req: httpx.Request) -> httpx.Response:
+        title = str(email.header.make_header(email.header.decode_header(req.headers["title"])))
+        sent.append(("push", title, req.content.decode()))
+        return httpx.Response(200)
+
+    server.app.state.notifications.mailer = mailer
+    server.app.state.requests.delivery.transport = httpx.MockTransport(ntfy)
+    async with requester(server, c) as (sam, user):
+        await c.patch(f"/users/{user['id']}", json={
+            "email": "sam@example.com", "notify_email": True,
+            "ntfy_url": "https://ntfy.sh/sam-fetchbox"})  # fmt: skip
+        assert (await sam.patch("/auth/me", json={"language": "ja"})).status_code == 200
+        req = (await sam.post("/requests", json=_ask())).json()
+        await c.post(f"/requests/{req['id']}/decline", json={"reason": "not tonight"})
+        for _ in range(50):
+            if len(sent) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        assert ("email", "Fetchbox: 却下されました", "Dune は却下されました：not tonight") in sent
+        assert ("push", "Fetchbox: 却下されました", "Dune は却下されました：not tonight") in sent
+        bell = (await sam.get("/notices")).json()["items"]
+        assert bell[0]["text"] == "Dune は却下されました：not tonight"
+        # the admin reads English: their bell is as it always was
+        mine = (await c.get("/notices")).json()["items"]
+        assert all("さん" not in n["text"] for n in mine)
+        assert base64  # (used by the header's encoding)
+
+
 async def test_restore_puts_a_removed_request_back(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, tmp_path: Path
 ) -> None:

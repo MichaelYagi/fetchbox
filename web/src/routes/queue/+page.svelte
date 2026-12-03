@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import Path from '#lib/Path.svelte';
@@ -156,7 +157,7 @@
 
 	{#each attention as i (i.download_id)}
 		<div class="notice warn spread">
-			<span><strong>{tx.import_needs_attention}</strong> {i.name} — {i.error} {i.retry_at ? tx.retrying_in(ago(i.retry_at)) : ''}</span>
+			<span><strong>{tx.import_needs_attention}</strong> {i.name} — {srv(i.error)} {i.retry_at ? tx.retrying_in(ago(i.retry_at)) : ''}</span>
 			<button onclick={() => act(i.download_id, () => post(`/imports/${i.download_id}/retry`))} disabled={!!busy}>{tx.retry_now}</button>
 		</div>
 	{/each}

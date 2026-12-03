@@ -12057,6 +12057,16 @@
       "title": "Kind",
       "type": "string"
      },
+     "language": {
+      "default": "en",
+      "description": "The language its messages are written in",
+      "enum": [
+       "en",
+       "ja"
+      ],
+      "title": "Language",
+      "type": "string"
+     },
      "name": {
       "maxLength": 100,
       "minLength": 1,
@@ -12101,6 +12111,12 @@
      },
      "kind": {
       "title": "Kind",
+      "type": "string"
+     },
+     "language": {
+      "default": "en",
+      "description": "The language its messages are written in",
+      "title": "Language",
       "type": "string"
      },
      "last_error": {
@@ -12177,6 +12193,21 @@
        }
       ],
       "title": "Events"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en",
+         "ja"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
      },
      "name": {
       "anyOf": [

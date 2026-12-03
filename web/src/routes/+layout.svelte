@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import '#lib/app.css';
 	import { goto } from '$app/navigation';
@@ -227,7 +228,7 @@
 					<a
 						class="badge {health.status === 'ok' ? 'ok' : health.status === 'warning' ? 'warn' : 'error'}"
 						href="/settings/general#health"
-						title={problems.map((p) => `${p.name}: ${p.message}`).join('\n') || tx.all_checks_pass}
+						title={problems.map((p) => `${p.name}: ${srv(p.message)}`).join('\n') || tx.all_checks_pass}
 					>
 						{health.status === 'ok' ? tx.healthy : tx.n_issues(problems.length)}
 					</a>
