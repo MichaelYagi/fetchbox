@@ -30,11 +30,11 @@
 	async function keepAsk(r: S['RequestOut'], action: 'forever' | 'extend' | 'shorten' | 'remove') {
 		let days: number | null = null;
 		if (action === 'extend' || action === 'shorten') {
-			const got = await askText(action === 'extend' ? 'Keep it how many more days?' : 'Remove it how many days sooner?', { ok: action === 'extend' ? 'Extend' : 'Shorten' });
+			const got = await askText(action === 'extend' ? tx.keep_how_many_more : tx.remove_how_many_sooner, { ok: action === 'extend' ? tx.extend_word : tx.shorten_word });
 			days = Number(got);
 			if (got === null || !(days > 0)) return;
 		}
-		if (action === 'remove' && !(await ask(`Remove ${r.name} now? Its files go to the recycle folder and it leaves the library.`, 'Remove', true))) return;
+		if (action === 'remove' && !(await ask(tx.remove_request_confirm(r.name), tx.remove, true))) return;
 		try {
 			await post(`/requests/${r.id}/keep`, { action, days });
 			if (action === 'remove') await goto('/');
@@ -44,13 +44,13 @@
 		}
 	}
 	function keptText(r: S['RequestOut']): string {
-		if (r.keep === 'forever') return 'kept for good';
+		if (r.keep === 'forever') return tx.kept_for_good_lower;
 		if (r.expires_at) {
 			const d = Math.round((Date.parse(r.expires_at) - Date.now()) / 86_400_000);
-			return d <= 0 ? 'leaving today' : `${d} day${d === 1 ? '' : 's'} left (until ${r.expires_at.slice(0, 10)})`;
+			return d <= 0 ? tx.leaving_today_lower : tx.days_left_until(d, r.expires_at.slice(0, 10));
 		}
-		if (!r.available_at) return r.keep === 'days' ? `kept ${r.keep_days} days once it's here` : "kept until they've watched it, once it's here";
-		return "kept until they've watched it";
+		if (!r.available_at) return r.keep === 'days' ? tx.kept_days_once_here(r.keep_days) : tx.kept_until_watched_once_here;
+		return tx.kept_until_watched_lower;
 	}
 	// The header's text, measured: the poster beside it is as tall (see .poster)
 	let infoHeight = $state(0);
@@ -246,10 +246,10 @@
 			const r = await put<S['FolderChangeOut']>(`/titles/${id}/folder`, { path: newFolder.trim(), move: moveFiles });
 			editingFolder = false;
 			message = r.failed.length
-				? `Folder changed; ${r.moved} files moved, ${r.failed.length} couldn't be (left where they were): ${r.failed[0].error}`
+				? tx.folder_changed_some_failed(r.moved, r.failed.length, r.failed[0].error)
 				: r.moved
-					? `Folder changed; ${r.moved} files moved.`
-					: 'Folder changed: new files go there.';
+					? tx.folder_changed_moved(r.moved)
+					: tx.folder_changed_new;
 			await load();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -284,7 +284,7 @@
 	});
 	const savePq = () => act('qualities', async () => {
 		if (pq) pq = await put<S['TitleQualities']>(`/plugins/titles/${id}/qualities`, { qualities: pq.qualities, cutoff: pq.cutoff });
-		message = 'Saved';
+		message = tx.saved_plain;
 	});
 	const togglePq = (q: string, on: boolean) => {
 		if (!pq) return;
@@ -294,18 +294,18 @@
 	};
 	// Search all missing, or the items given: what happened, said beside the button
 	let searchNote = $state('');
-	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+	const plural = (n: number, w: string) => tx.counted(n, w);
 	const searchPlugin = (itemIds: string[] | null = null) =>
 		act('search', async () => {
 			searchNote = '';
 			const r = await post<S['PluginSearchOut']>(`/plugins/titles/${id}/search`, itemIds ? { item_ids: itemIds } : {});
 			searchNote = !r.searched
-				? `Nothing to search: no released ${itemWord} is monitored and missing`
+				? tx.nothing_to_search_item(itemWord)
 				: r.grabbed
-					? `Searched ${plural(r.searched, itemWord)}: grabbed ${plural(r.grabbed, 'release')} (see Queue)`
+					? tx.searched_grabbed(plural(r.searched, itemWord), r.grabbed)
 					: r.results
-						? `Searched ${plural(r.searched, itemWord)}: ${plural(r.results, 'release')} found, none fitting (the quality or the ${itemWord}s)`
-						: `Searched ${plural(r.searched, itemWord)}: nothing found on your indexers`;
+						? tx.searched_none_fitting(plural(r.searched, itemWord), r.results, itemWord)
+						: tx.searched_nothing(plural(r.searched, itemWord));
 			pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 		});
 	const monitorAll = (on: boolean) =>
@@ -374,7 +374,7 @@
 	}
 
 	const searchNow = () =>
-		act('search', () => post(`/titles/${id}/search`), 'Searching every indexer; the best release is grabbed automatically.');
+		act('search', () => post(`/titles/${id}/search`), tx.searching_every_indexer_grab);
 	const interactive = () =>
 		act('interactive', async () => {
 			releasesFor = '';
@@ -382,11 +382,11 @@
 		});
 	const reveal = () => setTimeout(() => document.getElementById('releases')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 	const pad = (n: number) => String(n).padStart(2, '0');
-	const seasonName = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`);
+	const seasonName = (n: number) => (n === 0 ? tx.specials : tx.season_n(n));
 	const chooseSeason = (n: number) =>
 		act('interactive', async () => {
 			releases = null;
-			releasesFor = `${seasonName(n)}: season packs first, then single episodes`;
+			releasesFor = tx.season_packs_first(seasonName(n));
 			releases = await get<S['InteractiveOut']>('/releases', { title_id: id, season: n });
 			reveal();
 		});
@@ -406,9 +406,9 @@
 				allow_rejected: !r.accepted
 			});
 			releases = null;
-		}, `Grabbed ${r.candidate.title}.`);
+		}, tx.grabbed_title(r.candidate.title));
 	const searchSeason = (n: number) =>
-		act('search', () => post(`/titles/${id}/seasons/${n}/search`), `Searching ${seasonName(n)}: a season pack if there is one, else each episode.`);
+		act('search', () => post(`/titles/${id}/seasons/${n}/search`), tx.searching_season(seasonName(n)));
 	const ticked = (x: S['SeasonOut']) => x.episodes.filter((e) => e.wanted.monitored).length;
 	const monitorSeason = (n: number, on: boolean) =>
 		act('monitor', () => patch(`/titles/${id}/seasons/${n}`, { monitored: on }));
@@ -419,41 +419,41 @@
 	const setAvailability = (v: string) =>
 		act('availability', () => patch(`/titles/${id}`, { minimum_availability: v }, title!.etag));
 	// anything monitored that isn't released yet (movie, episode, album, item): one wording
-	const notOut = (date?: string | null) => (date ? `Not out yet (${date})` : 'Not out yet');
+	const notOut = (date?: string | null) => (date ? tx.not_out_yet_date(date) : tx.not_out_yet_plain);
 	const todayIso = () => new Date().toISOString().slice(0, 10);
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
 	// Missing only when wanted (ticked), out and not here; unticked and not here: not wanted
 	function epState(e: S['EpisodeOut']): string {
-		if (e.wanted.state === 'missing' && !e.wanted.monitored) return 'Not monitored';
+		if (e.wanted.state === 'missing' && !e.wanted.monitored) return tx.not_monitored_cap;
 		if (e.wanted.state === 'missing' && !aired(e)) return notOut(e.air_date);
 		return '';
 	}
 	function seasonCount(x: S['SeasonOut']): string {
 		const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length;
-		return x.episodes.length ? `${got} of ${x.episodes.length} in your library` : 'no episodes yet';
+		return x.episodes.length ? tx.n_of_m_in_library(got, x.episodes.length) : tx.no_episodes_yet;
 	}
 	// ---- music ----
-	const ARTIST_MODES: [string, string][] = [
-		['all', 'All their albums'],
-		['future', 'Only new albums'],
-		['latest', 'The latest album, and new ones'],
-		['none', 'Nothing']
-	];
-	const KIND_NAMES: [string, string][] = [
-		['album', 'Albums'],
-		['ep', 'EPs'],
-		['single', 'Singles'],
-		['live', 'Live'],
-		['compilation', 'Compilations'],
-		['other', 'Remixes, soundtracks and more']
-	];
+	const ARTIST_MODES: [string, string][] = $derived([
+		['all', tx.artist_all_albums],
+		['future', tx.artist_new_albums],
+		['latest', tx.artist_latest_album],
+		['none', tx.nothing]
+	]);
+	const KIND_NAMES: [string, string][] = $derived([
+		['album', tx.albums_album],
+		['ep', tx.albums_ep],
+		['single', tx.albums_single],
+		['live', tx.albums_live],
+		['compilation', tx.albums_compilation],
+		['other', tx.remixes_more]
+	]);
 	// Yours first: what you have or want, when that's some of their music (an artist added
 	// for one album or song, of 1,270): then everything else, by kind
 	const mine = (a: S['AlbumOut']) => a.wanted.monitored || a.wanted.state !== 'missing';
 	const yours = $derived(albums.filter(mine));
 	const splitYours = $derived(yours.length > 0 && yours.length < albums.length && yours.length <= 24);
 	const albumKinds = $derived([
-		...(splitYours ? [{ kind: 'yours', label: 'Yours', items: yours }] : []),
+		...(splitYours ? [{ kind: 'yours', label: tx.yours, items: yours }] : []),
 		...KIND_NAMES.map(([k, l]) => ({
 			kind: k,
 			label: l,
@@ -469,9 +469,9 @@
 		act('monitor', () => patch(`/wanted/${a.wanted.id}`, { monitored: on }, a.wanted.etag));
 	// an album wanted for some songs only: all of it from now on
 	const wantWhole = (a: S['AlbumOut']) =>
-		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), `All of ${a.name} is wanted now; it's searched for.`);
+		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), tx.all_of_wanted(a.name));
 	const searchAlbum = (a: S['AlbumOut']) =>
-		act('search', () => post(`/wanted/${a.wanted.id}/search`), `Searching for ${a.name}; the best release is grabbed automatically.`);
+		act('search', () => post(`/wanted/${a.wanted.id}/search`), tx.searching_for_best(a.name));
 	const chooseAlbum = (a: S['AlbumOut']) =>
 		act('interactive', async () => {
 			releases = null;
@@ -490,23 +490,23 @@
 		}
 	}
 	const chooseEdition = (a: S['AlbumOut'], mbid: string) =>
-		act('edition', () => put(`/albums/${a.id}/edition`, { edition_mbid: mbid }), 'Edition changed: its track list is now the one wanted.');
+		act('edition', () => put(`/albums/${a.id}/edition`, { edition_mbid: mbid }), tx.edition_changed);
 	const editionLabel = (e: S['EditionOut']) =>
-		[e.date?.slice(0, 4), e.country, e.formats.join('+'), `${e.tracks} tracks`, fmtLen(e.length_ms)].filter(Boolean).join(' · ');
+		[e.date?.slice(0, 4), e.country, e.formats.join('+'), tx.n_tracks_plain(e.tracks), fmtLen(e.length_ms)].filter(Boolean).join(' · ');
 
-	const MODES: [string, string][] = [
-		['all', 'All episodes'],
-		['future', 'Only new episodes'],
-		['missing', 'Episodes without a file, and new ones'],
-		['first_season', 'First season'],
-		['latest_season', 'Latest season'],
-		['none', 'Nothing']
-	];
-	const AVAIL: [string, string][] = [
-		['released', 'Once released (digital or disc)'],
-		['in_cinemas', 'Once in cinemas'],
-		['announced', 'Right away']
-	];
+	const MODES: [string, string][] = $derived([
+		['all', tx.import_mode_all],
+		['future', tx.import_mode_future],
+		['missing', tx.import_mode_missing],
+		['first_season', tx.first_season],
+		['latest_season', tx.latest_season_opt],
+		['none', tx.nothing]
+	]);
+	const AVAIL: [string, string][] = $derived([
+		['released', tx.when_released],
+		['in_cinemas', tx.when_in_cinemas],
+		['announced', tx.right_away]
+	]);
 	const monitor = (on: boolean) =>
 		act('monitor', () => patch(`/wanted/${wanted!.id}`, { monitored: on }, wanted!.etag));
 	const setProfile = (pid: string) =>
