@@ -9011,7 +9011,7 @@ export interface components {
             };
             /**
              * Plugin
-             * @description The plugin that added it
+             * @description The plugin that added it; "fetchbox": the download came with it
              */
             plugin: string;
             /**

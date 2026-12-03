@@ -11552,7 +11552,7 @@
       "type": "object"
      },
      "plugin": {
-      "description": "The plugin that added it",
+      "description": "The plugin that added it; \"fetchbox\": the download came with it",
       "title": "Plugin",
       "type": "string"
      },
