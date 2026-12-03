@@ -44,12 +44,12 @@
 		if (!subs) return;
 		const l = [...subs.languages];
 		[l[i], l[i + by]] = [l[i + by], l[i]];
-		save({ ...subs, languages: l }, 'Saved.');
+		save({ ...subs, languages: l }, tx.saved_dot);
 	}
-	const remove = (code: string) => subs && save({ ...subs, languages: subs.languages.filter((x) => x !== code) }, 'Saved.');
+	const remove = (code: string) => subs && save({ ...subs, languages: subs.languages.filter((x) => x !== code) }, tx.saved_dot);
 	function add() {
 		if (!subs || !adding) return;
-		save({ ...subs, languages: [...subs.languages, adding] }, 'Saved.');
+		save({ ...subs, languages: [...subs.languages, adding] }, tx.saved_dot);
 		adding = '';
 	}
 </script>
@@ -64,7 +64,7 @@
 				type="checkbox"
 				checked={subs.keep}
 				disabled={busy}
-				onchange={(e) => subs && save({ ...subs, keep: e.currentTarget.checked }, 'Saved: it applies to downloads from now on.')}
+				onchange={(e) => subs && save({ ...subs, keep: e.currentTarget.checked }, tx.saved_from_now_on)}
 			/>
 			{tx.keep_the_subtitles_a_download_comes}
 		</label>

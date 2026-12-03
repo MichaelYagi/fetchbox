@@ -30,7 +30,7 @@
 {#each result.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
 {#if result.releases.length === 0}
 	<p class="empty card">
-		{tx.no_releases_found(result.indexers_searched === 0 ? 'Add an indexer in Settings.' : '')}
+		{tx.no_releases_found(result.indexers_searched === 0 ? tx.add_an_indexer_in_settings : '')}
 	</p>
 {:else}
 	<div class="card table-wrap">
@@ -53,7 +53,7 @@
 								class={r.accepted ? 'primary' : ''}
 								onclick={() => onGrab(r)}
 								disabled={busy}
-								title={r.accepted ? '' : 'Rejected: grab anyway'}>{tx.grab}</button
+								title={r.accepted ? '' : tx.rejected_grab_anyway}>{tx.grab}</button
 							>
 						</td>
 					</tr>

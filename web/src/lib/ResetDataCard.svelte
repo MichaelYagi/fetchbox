@@ -17,9 +17,9 @@
 		e.preventDefault();
 		if (!ready) return;
 		const what = deleteFiles
-			? 'all data AND the media files in your library folders'
-			: 'all data (your media files stay)';
-		if (!(await ask(`Delete ${what}?\n\nSettings are kept, and a backup is made first.`, 'Delete', true))) return;
+			? tx.reset_what_files
+			: tx.reset_what_data;
+		if (!(await ask(tx.reset_confirm(what), tx.delete, true))) return;
 		busy = true;
 		error = '';
 		result = null;
@@ -62,7 +62,7 @@
 				<span>{tx.type} <code>{PHRASE}</code> {tx.to_confirm}</span>
 				<input bind:value={typed} autocomplete="off" spellcheck="false" placeholder={PHRASE} />
 			</label>
-			<button class="danger solid" disabled={!ready || busy}>{busy ? 'Deleting…' : 'Delete all data'}</button>
+			<button class="danger solid" disabled={!ready || busy}>{busy ? tx.deleting_ellipsis : tx.delete_all_data}</button>
 		</div>
 	</form>
 	{#if error}<p class="err">{error}</p>{/if}

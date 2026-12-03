@@ -121,7 +121,7 @@
 	const ticks = $derived(
 		[0.01, 0.1, 1, 10, 100, 1000, 10000].filter((t) => t > lo * 1.05 && t < hi / 1.05).map((t) => [t, at(t, 'right')] as const)
 	);
-	const NAMES: Record<Handle, string> = { min: 'Smallest', preferred: 'Ideal', max: 'Largest' };
+	const NAMES: Record<Handle, string> = $derived({ min: tx.size_smallest, preferred: tx.size_ideal, max: tx.size_largest });
 	let typed = $state('');
 	$effect(() => {
 		const h = sel;
@@ -192,7 +192,7 @@
 			<button type="button" class="small" aria-label={tx.smaller} onclick={() => nudge(sel!, -1)}>◀</button>
 			<label class="value">
 				<span class="muted small">{NAMES[sel]}</span>
-				<input inputmode="decimal" bind:value={typed} onchange={typedIn} placeholder={sel === 'max' ? '∞' : sel === 'preferred' ? 'any' : '0'} aria-label={tx.size_3(label, NAMES[sel].toLowerCase(), unit)} />
+				<input inputmode="decimal" bind:value={typed} onchange={typedIn} placeholder={sel === 'max' ? '∞' : sel === 'preferred' ? tx.size_any : '0'} aria-label={tx.size_3(label, NAMES[sel].toLowerCase(), unit)} />
 				<span class="muted small">{unit}</span>
 			</label>
 			<button type="button" class="small" aria-label={tx.bigger} onclick={() => nudge(sel!, 1)}>▶</button>

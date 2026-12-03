@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import type { Title } from './api.ts';
 
 	export type Stage = 'acquired' | 'missing' | 'downloading' | 'unmonitored' | 'upcoming';
@@ -27,9 +28,9 @@
 
 	/** A show's, artist's or plugin title's counts (a movie has none). */
 	export function counts(t: Title): { acquired: number; monitored: number; missing: number; total: number; noun: string } | null {
-		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: 'episodes' };
-		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: 'albums' };
-		if (t.items) return { ...t.items, total: t.items.items, noun: 'items' };
+		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: tx.noun_episodes };
+		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: tx.noun_albums };
+		if (t.items) return { ...t.items, total: t.items.items, noun: tx.noun_items };
 		return null;
 	}
 
@@ -40,16 +41,16 @@
 		const c = counts(t);
 		const label =
 			stage === 'acquired'
-				? '✓ In library'
+				? tx.chip_in_library
 				: stage === 'downloading'
-					? 'Downloading'
+					? tx.chip_downloading
 					: stage === 'unmonitored'
-						? 'Not monitored'
+						? tx.chip_not_monitored
 						: stage === 'upcoming'
-							? 'Not out yet'
+							? tx.chip_not_out_yet
 							: c && c.acquired > 0
-							? `Missing ${c.noun}`
-							: 'Missing';
+							? tx.chip_missing_some(c.noun)
+							: tx.chip_missing;
 		return { label, tone: stage };
 	}
 	// (the generated poster lives in Cover.svelte; re-exported for older imports)
@@ -57,7 +58,6 @@
 </script>
 
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
 	import Cover from './Cover.svelte';
 
 	let {

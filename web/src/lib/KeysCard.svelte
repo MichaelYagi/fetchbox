@@ -42,7 +42,7 @@
 		}
 	}
 	async function revoke(k: K) {
-		if (!(await ask(`Revoke "${k.name}"? Apps using it stop working.`, 'Revoke', true))) return;
+		if (!(await ask(tx.revoke_key_confirm(k.name), tx.revoke, true))) return;
 		try {
 			await del(`/auth/keys/${k.id}`);
 			await load();
@@ -71,7 +71,7 @@
 			<span>{tx.your_new_key_for} <strong>{made.name}</strong> {tx.shown_once}</span>
 			<div class="row">
 				<input readonly value={made.key} onfocus={(e) => e.currentTarget.select()} aria-label={tx.new_key} />
-				<button class="small" onclick={copy}>{copied ? 'Copied ✓' : 'Copy'}</button>
+				<button class="small" onclick={copy}>{copied ? tx.copied_check : tx.copy_cap}</button>
 				<button class="small" onclick={() => (made = null)}>{tx.done}</button>
 			</div>
 		</div>
@@ -80,8 +80,8 @@
 	{#each keys as k (k.id)}
 		<div class="spread key">
 			<div>
-				<strong>{k.name}</strong> <span class="muted small">{full(k) ? 'Full access' : 'Read only'}</span>
-				<div class="muted small">{k.last_used_at ? `Used ${ago(k.last_used_at)}` : 'Not used yet'}</div>
+				<strong>{k.name}</strong> <span class="muted small">{full(k) ? tx.full_access : tx.read_only}</span>
+				<div class="muted small">{k.last_used_at ? tx.used_ago(ago(k.last_used_at)) : tx.not_used_yet}</div>
 			</div>
 			<button class="small danger" onclick={() => revoke(k)}>{tx.revoke}</button>
 		</div>

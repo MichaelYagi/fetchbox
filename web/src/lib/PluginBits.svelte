@@ -25,7 +25,6 @@
 		}
 		return `${a.label}: still working (see Activity)`;
 	}
-	export const NO_FILE = "No file yet: this works once it's downloaded";
 
 	export function pluginActions(): Promise<Act[]> {
 		cache ??= get<S['PluginOut'][]>('/plugins')
@@ -105,7 +104,7 @@
 
 	async function run(a: Act) {
 		busy = `${a.plugin}/${a.method}`;
-		notes[a.plugin] = 'Working…';
+		notes[a.plugin] = tx.working_ellipsis;
 		try {
 			notes[a.plugin] = await runAction(a, a.on === 'title' ? titleId : itemId);
 			await loadPanels(); // its status, as it is now
@@ -134,7 +133,7 @@
 			{#if shownActs(c).length}
 				<div class="row">
 					{#each shownActs(c) as a (`${a.addon}/${a.method}`)}
-						<button class="small" onclick={() => run(a)} disabled={!!busy || off(a)} title={off(a) ? NO_FILE : undefined}>{a.label}</button>
+						<button class="small" onclick={() => run(a)} disabled={!!busy || off(a)} title={off(a) ? tx.no_file_yet_works_once : undefined}>{a.label}</button>
 					{/each}
 					{#if notes[c.plugin]}<span class="muted small">{notes[c.plugin]}</span>{/if}
 				</div>

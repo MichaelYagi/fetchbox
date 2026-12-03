@@ -238,13 +238,13 @@
 		</div>
 		<p class="muted small note">
 			{#if showing === 'popular'}
-				{#if pop?.source === 'TMDB'}{tx.trending_on_tmdb(windowName === 'day' ? 'today' : 'this week')}
-				{:else if pop?.source === 'Trakt'}{tx.what_trakt_s_users_are(windowName === 'day' ? 'watching right now' : 'watching most this week')}
+				{#if pop?.source === 'TMDB'}{tx.trending_on_tmdb(windowName === 'day' ? tx.window_today : tx.window_this_week)}
+				{:else if pop?.source === 'Trakt'}{tx.what_trakt_s_users_are(windowName === 'day' ? tx.trakt_watching_now : tx.trakt_watching_week)}
 				{:else if pop?.source === 'ListenBrainz'}{tx.the_albums_listenbrainz_s_users_listened}
 				{:else}{tx.what_the_world_is_watching_or}{/if}
 			{:else}
-				{tx.what_other_people_are_downloading_most(data?.updated_at ? ` · read ${ago(data.updated_at)}` : '')}
-				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? 'Reading…' : 'Read now'}</button>{/if}
+				{tx.what_other_people_are_downloading_most(data?.updated_at ? tx.read_ago(ago(data.updated_at)) : '')}
+				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? tx.reading_ellipsis : tx.read_now}</button>{/if}
 			{/if}
 		</p>
 
@@ -256,9 +256,9 @@
 			</ol>
 		{:else if !cards.length}
 			<p class="empty muted small">
-				{#if showing === 'popular'}{pop?.note || 'Nothing to show right now.'}
+				{#if showing === 'popular'}{pop?.note || tx.nothing_to_show_now}
 				{:else if data?.reading}{tx.reading_your_indexers_newest_releases_the}
-				{:else}{tx.no_in_your_indexers_newest_releases(plural, windowName === 'day' ? 'today' : 'this week')} <a href="/settings/indexers">{tx.indexers}</a>{/if}
+				{:else}{tx.no_in_your_indexers_newest_releases(plural, windowName === 'day' ? tx.window_today : tx.window_this_week)} <a href="/settings/indexers">{tx.indexers}</a>{/if}
 			</p>
 		{:else}
 			<!-- as Add's search results (the same card), with Trending's rank and figures -->
@@ -272,24 +272,24 @@
 							rating={c.rating}
 							detail={square && c.detail ? c.name : c.detail}
 							status={c.titleId
-								? (statusOf(c.titleId) ?? { label: '✓ In library', tone: 'acquired' })
+								? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
 								: c.tmdb && inServer(c.tmdb)
-									? { label: `In ${serverApp}`, tone: 'inplex' }
+									? { label: tx.in_app(serverApp), tone: 'inplex' }
 									: null}
 							stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
-							overview={c.overview || (!c.pick && !c.titleId ? 'Not matched to a title: click to search for it.' : '')}
+							overview={c.overview || (!c.pick && !c.titleId ? tx.not_matched_click_to_search : '')}
 							link={c.link}
 							rank={n + 1}
 							{square}
 							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `${requesting ? 'Request' : 'Add'} ${square && c.detail ? `${c.detail} by ${c.name}` : c.name}` : `Search for ${c.name}`}
+							label={c.titleId ? tx.card_open_title(c.name, (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : c.name) : tx.search_for(c.name)}
 						/>
 					</li>
 				{/each}
 			</ol>
 			{#if cards.length > SHOWN}
-				<button class="all" onclick={() => (more = !more)}>{more ? 'Show fewer' : `Show all ${Math.min(40, cards.length)}`}</button>
+				<button class="all" onclick={() => (more = !more)}>{more ? tx.show_fewer : tx.show_all_n(Math.min(40, cards.length))}</button>
 			{/if}
 		{/if}
 	</section>

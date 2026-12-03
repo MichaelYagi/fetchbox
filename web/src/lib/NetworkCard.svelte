@@ -42,7 +42,7 @@
 				}
 			});
 			await load();
-			saved = 'Saved.';
+			saved = tx.saved_dot;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
 		} finally {
@@ -101,7 +101,7 @@
 	</p>
 
 	<div class="row">
-		<button class="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+		<button class="primary" disabled={busy}>{busy ? tx.saving_ellipsis : tx.save}</button>
 		{#if saved}<span class="small">{saved}</span>{/if}
 	</div>
 </form>

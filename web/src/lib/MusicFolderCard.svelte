@@ -23,16 +23,16 @@
 	});
 	// Artist - Album (Year) has no artist folder to put type folders in
 	const flat = $derived(naming.folder === 'artist - album (year)');
-	const FOLDERS: [string, string][] = [
-		['artist/album (year)', 'Artist / Album (Year)'],
-		['artist/album', 'Artist / Album'],
-		['artist - album (year)', 'Artist - Album (Year)']
-	];
-	const TRACKS: [string, string][] = [
-		['nn - title', '01 - Title'],
-		['nn. title', '01. Title'],
-		['artist - nn - title', 'Artist - 01 - Title']
-	];
+	const FOLDERS: [string, string][] = $derived([
+		['artist/album (year)', tx.music_folder_artist_album_year],
+		['artist/album', tx.music_folder_artist_album],
+		['artist - album (year)', tx.music_folder_flat]
+	]);
+	const TRACKS: [string, string][] = $derived([
+		['nn - title', tx.music_track_nn_title],
+		['nn. title', tx.music_track_nn_dot_title],
+		['artist - nn - title', tx.music_track_artist_nn_title]
+	]);
 	function example(n: Naming, multi: boolean, disc: number, num: number, title: string, type = 'Album', album = 'Dummy', year = 1994): string {
 		const typed = n.type_folders ? `${type}/` : '';
 		const folder =
@@ -55,14 +55,14 @@
 		act('naming', async () => {
 			naming = { ...naming, ...patchIt };
 			await patch('/system/config', { music: naming });
-		}, 'Naming saved: it applies to albums imported from now on.');
+		}, tx.naming_saved_albums);
 
-	const MODES: [string, string][] = [
-		['hardlink_or_copy', 'Hardlink when possible, else copy (recommended)'],
-		['hardlink_only', 'Hardlink only (fail rather than use double space)'],
-		['copy', 'Always copy'],
-		['move', 'Move (after seeding is done)']
-	];
+	const MODES: [string, string][] = $derived([
+		['hardlink_or_copy', tx.mode_hardlink_or_copy_rec],
+		['hardlink_only', tx.mode_hardlink_only_fail],
+		['copy', tx.mode_always_copy],
+		['move', tx.mode_move_after_seeding]
+	]);
 
 	async function act(name: string, fn: () => Promise<unknown>, done = '') {
 		busy = name;
@@ -82,7 +82,7 @@
 		act('folder', async () => {
 			await patch(`/destinations/${dest!.id}`, { path: folder.trim() }, dest!.etag);
 			editing = false;
-		}, `Folder saved. New artists go there. Artists already in the old folder stay there, with new albums (as "${dest!.name} (old folder)"); nothing is moved.`);
+		}, tx.music_folder_saved(dest!.name));
 	};
 	const setMode = (mode: string) =>
 		act('mode', () => patch(`/destinations/${dest!.id}`, { link_mode: mode }, dest!.etag), 'Saved.');
@@ -141,7 +141,7 @@
 					><input type="checkbox" checked={naming.disc_folders} onchange={(e) => saveNaming({ disc_folders: e.currentTarget.checked })} disabled={!!busy} />
 					{tx.a_folder_per_disc}</label
 				>
-				<label class="inline small" title={flat ? 'Needs an artist folder: choose Artist / Album' : 'Album, EP, Single, Broadcast or Other (as Lidarr names them)'}
+				<label class="inline small" title={flat ? tx.needs_artist_folder : tx.album_types_lidarr}
 					><input type="checkbox" checked={naming.type_folders && !flat} onchange={(e) => saveNaming({ type_folders: e.currentTarget.checked })} disabled={!!busy || flat} />
 					{tx.a_folder_per_type}</label
 				>

@@ -81,7 +81,7 @@
 					said = typeof res.message === 'string' ? res.message : 'done';
 					break;
 				}
-				if (j.status === 'failed' || j.status === 'cancelled') throw new Error(j.error ?? 'failed (see Activity)');
+				if (j.status === 'failed' || j.status === 'cancelled') throw new Error(j.error ?? tx.failed_see_activity);
 			}
 			close(`${o.label.replace(/…$/, '')}: ${said}`);
 		} catch (e) {
@@ -154,11 +154,11 @@
 
 		<footer class="bottom">
 			{#if error && data}<p class="notice error small">{error}</p>{/if}
-			<span class="muted small">{picked.size ? `${picked.size} chosen` : 'None chosen'}</span>
+			<span class="muted small">{picked.size ? tx.n_chosen(picked.size) : tx.none_chosen}</span>
 			<div class="buttons">
 				<button onclick={() => close()} disabled={busy}>{tx.cancel}</button>
 				<button class="primary" onclick={confirm} disabled={busy || !picked.size}>
-					{busy ? 'Downloading…' : `${data?.confirm ?? 'Download'}${picked.size > 1 ? ` ${picked.size}` : ''}`}
+					{busy ? tx.downloading_ellipsis : `${data?.confirm ?? tx.download}${picked.size > 1 ? ` ${picked.size}` : ''}`}
 				</button>
 			</div>
 		</footer>

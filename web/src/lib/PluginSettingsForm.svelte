@@ -73,7 +73,7 @@
 		error = message = '';
 		try {
 			await put(`/plugins/${plugin}/settings/${part.id}`, { values: body() });
-			message = 'Saved';
+			message = tx.saved_plain;
 			onsaved();
 		} catch (e) {
 			error = e instanceof ApiError ? [e.message, ...e.fields.map((x) => x.message)].join(' · ') : String(e);
@@ -141,7 +141,7 @@
 				{:else if p.type === 'integer' || p.type === 'number'}
 					<input type="number" bind:value={values[key]} min={p.minimum} max={p.maximum} step={p.type === 'integer' ? 1 : 'any'} />
 				{:else if p.writeOnly || p.format === 'password'}
-					<input type="password" autocomplete="off" bind:value={values[key]} placeholder={part.values?.[key] === MASK ? 'Set: type to replace it' : ''} />
+					<input type="password" autocomplete="off" bind:value={values[key]} placeholder={part.values?.[key] === MASK ? tx.set_type_to_replace : ''} />
 				{:else}
 					<input type="text" bind:value={values[key]} placeholder={p['x-fetchbox'] === 'folder' ? '/path/to/a/folder' : p['x-fetchbox'] === 'url' ? 'https://' : ''} />
 				{/if}

@@ -50,7 +50,7 @@
 	}
 	async function removeTitle(m: Missing) {
 		if (!m.title_id) return;
-		const ok = await ask(`Remove ${m.title} from the library? Its file is already gone; nothing is downloaded.`, 'Remove', true);
+		const ok = await ask(tx.remove_missing_confirm(m.title), tx.remove, true);
 		if (!ok) return;
 		acting = m.file_id;
 		error = message = '';
@@ -90,7 +90,7 @@
 	}
 
 	async function forget() {
-		if (!report || !(await ask(`Forget ${report.missing.length} missing file(s)? Fetchbox will search for them again.`, 'Forget'))) return;
+		if (!report || !(await ask(tx.forget_missing_confirm(report.missing.length), tx.forget))) return;
 		try {
 			const r = await post<{ forgotten: number }>('/library/check/forget', { file_ids: report.missing.map((m) => m.file_id) });
 			message = `${r.forgotten} forgotten; they'll be searched for again.`;
@@ -107,14 +107,14 @@
 			<h3>{tx.check_library}</h3>
 			<div class="muted small">{tx.finds_files_gone_from_disk_duplicates}</div>
 		</div>
-		<button onclick={run} disabled={busy}>{busy ? `Checking…${progress != null ? ` ${Math.round(progress * 100)}%` : ''}` : 'Check now'}</button>
+		<button onclick={run} disabled={busy}>{busy ? tx.checking_progress(progress != null ? ` ${Math.round(progress * 100)}%` : '') : tx.check_now}</button>
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	{#if report}
 		<p class="small">
 			{#if report.checked_at}<span class="muted">{tx.last_check(new Date(report.checked_at).toLocaleString())}</span>{/if}
-			{tx.file_checked(report.files, report.files === 1 ? '' : 's', report.not_checked ? `, ${report.not_checked} in offline folders not checked` : '')}
+			{tx.file_checked(report.files, report.files === 1 ? '' : 's', report.not_checked ? tx.offline_not_checked(report.not_checked) : '')}
 			{#if !report.missing.length && !report.duplicates.length && !report.unknown_count}<strong>{tx.all_good}</strong>{/if}
 		</p>
 		{#if report.missing.length}

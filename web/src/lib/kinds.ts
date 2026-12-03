@@ -2,6 +2,8 @@
 // Movies, TV and music are built in, always first and in this order. Plugin kinds join
 // this list later (from the server), and the pages that read it show them the same way.
 
+import { tx } from './i18n/index.svelte.ts';
+
 export type CoreKind = 'movie' | 'series' | 'music';
 
 export type MediaKind = {
@@ -17,40 +19,83 @@ export type MediaKind = {
 	defaultProfile: string; // picked first when adding
 };
 
+// (getters: each read is in the current language)
 export const CORE_KINDS: readonly (MediaKind & { key: CoreKind })[] = [
 	{
 		key: 'movie',
-		tab: 'Movies',
-		noun: 'movie',
-		label: 'Movie',
-		plural: 'movies',
-		placeholder: 'Movie title, e.g. Dune',
-		folder: 'Movie folder',
-		possessive: "movie's",
+		get tab() {
+			return tx.kind_movie_tab;
+		},
+		get noun() {
+			return tx.kind_movie_noun;
+		},
+		get label() {
+			return tx.kind_movie_label;
+		},
+		get plural() {
+			return tx.kind_movie_plural;
+		},
+		get placeholder() {
+			return tx.kind_movie_placeholder;
+		},
+		get folder() {
+			return tx.kind_movie_folder;
+		},
+		get possessive() {
+			return tx.kind_movie_possessive;
+		},
 		profileMedia: 'video',
 		defaultProfile: '1080p'
 	},
 	{
 		key: 'series',
-		tab: 'TV shows',
-		noun: 'TV show',
-		label: 'TV show',
-		plural: 'TV shows',
-		placeholder: 'Show title, e.g. Severance',
-		folder: 'Show folder',
-		possessive: "show's",
+		get tab() {
+			return tx.kind_series_tab;
+		},
+		get noun() {
+			return tx.kind_series_noun;
+		},
+		get label() {
+			return tx.kind_series_label;
+		},
+		get plural() {
+			return tx.kind_series_plural;
+		},
+		get placeholder() {
+			return tx.kind_series_placeholder;
+		},
+		get folder() {
+			return tx.kind_series_folder;
+		},
+		get possessive() {
+			return tx.kind_series_possessive;
+		},
 		profileMedia: 'video',
 		defaultProfile: '1080p'
 	},
 	{
 		key: 'music',
-		tab: 'Music',
-		noun: 'music artist',
-		label: 'Music artist',
-		plural: 'music artists',
-		placeholder: 'Song, album or artist, e.g. Song 2',
-		folder: 'Artist folder',
-		possessive: "artist's",
+		get tab() {
+			return tx.kind_music_tab;
+		},
+		get noun() {
+			return tx.kind_music_noun;
+		},
+		get label() {
+			return tx.kind_music_label;
+		},
+		get plural() {
+			return tx.kind_music_plural;
+		},
+		get placeholder() {
+			return tx.kind_music_placeholder;
+		},
+		get folder() {
+			return tx.kind_music_folder;
+		},
+		get possessive() {
+			return tx.kind_music_possessive;
+		},
 		profileMedia: 'music',
 		defaultProfile: 'Lossless'
 	}

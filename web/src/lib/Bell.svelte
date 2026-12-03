@@ -44,7 +44,7 @@
 </script>
 
 <div class="bell" bind:this={box}>
-	<button class="small icon" onclick={toggle} aria-expanded={open} aria-label={data.unread ? `Notifications: ${data.unread} new` : 'Notifications'} title={tx.notifications}>
+	<button class="small icon" onclick={toggle} aria-expanded={open} aria-label={data.unread ? tx.notifications_new(data.unread) : tx.notifications} title={tx.notifications}>
 		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z" /></svg>
 		{#if data.unread}<span class="count">{data.unread > 9 ? '9+' : data.unread}</span>{/if}
 	</button>

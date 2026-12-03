@@ -12,14 +12,14 @@
 	let error = $state('');
 	let message = $state('');
 
-	const REASONS: Record<string, string> = {
-		manual: 'Made by hand',
-		scheduled: 'Weekly',
-		'pre-migration': 'Before an update',
-		'before-restore': 'Before a restore',
-		'before-reset': 'Before deleting all data',
-		uploaded: 'Uploaded'
-	};
+	const REASONS: Record<string, string> = $derived({
+		manual: tx.backup_manual,
+		scheduled: tx.backup_scheduled,
+		'pre-migration': tx.backup_pre_migration,
+		'before-restore': tx.backup_before_restore,
+		'before-reset': tx.backup_before_reset,
+		uploaded: tx.backup_uploaded
+	});
 
 	async function load() {
 		try {
@@ -47,20 +47,20 @@
 	}
 
 	const make = () =>
-		act('make', () => post('/backups', withKey ? { password } : {}), 'Backup made.').then(() => {
+		act('make', () => post('/backups', withKey ? { password } : {}), tx.backup_made).then(() => {
 			password = '';
 			withKey = false;
 		});
-	const remove = async (b: Backup) => (await ask(`Delete the backup from ${when(b.created_at)}?`, 'Delete', true)) && act(`rm-${b.id}`, () => del(`/backups/${b.id}`));
+	const remove = async (b: Backup) => (await ask(tx.backup_delete_confirm(when(b.created_at)), tx.delete, true)) && act(`rm-${b.id}`, () => del(`/backups/${b.id}`));
 	async function restore(b: Backup) {
-		if (!(await ask(`Restore the backup from ${when(b.created_at)}?\n\nFetchbox restarts, and everything since then is replaced (your current data is kept as a "Before a restore" backup).`, 'Restore', true))) return;
-		const pw = b.includes_secrets_key ? await askText("The backup's password (it holds the secrets key):", { ok: 'Restore', password: true }) : null;
+		if (!(await ask(tx.backup_restore_confirm(when(b.created_at)), tx.restore, true))) return;
+		const pw = b.includes_secrets_key ? await askText(tx.backup_password_prompt, { ok: tx.restore, password: true }) : null;
 		if (b.includes_secrets_key && pw === null) return;
 		act(`restore-${b.id}`, async () => {
 			const r = await post<S['RestoreOut']>(`/backups/${b.id}/restore`, pw ? { password: pw } : {});
 			message = r.restarting
-				? 'Restoring: Fetchbox is restarting. Reload this page in a moment.'
-				: 'Staged: restart Fetchbox to finish restoring.';
+				? tx.restoring_restarting
+				: tx.staged_restart;
 		});
 	}
 	const onFile = (e: Event) => {
@@ -78,7 +78,7 @@
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	<div class="row">
-		<button class="primary" onclick={make} disabled={!!busy || (withKey && password.length < 8)}>{busy === 'make' ? 'Backing up…' : 'Back up now'}</button>
+		<button class="primary" onclick={make} disabled={!!busy || (withKey && password.length < 8)}>{busy === 'make' ? tx.backing_up : tx.back_up_now}</button>
 		<label class="inline"><input type="checkbox" bind:checked={withKey} /> {tx.include_the_secrets_key_to_restore}</label>
 		{#if withKey}<input type="password" placeholder={tx.password_for_it_8_characters} bind:value={password} autocomplete="new-password" />{/if}
 	</div>
@@ -89,7 +89,7 @@
 					{#each backups as b (b.id)}
 						<tr>
 							<td>{when(b.created_at)}</td>
-							<td class="muted small">{REASONS[b.reason] ?? b.reason}{b.includes_secrets_key ? ' · with key' : ''}</td>
+							<td class="muted small">{REASONS[b.reason] ?? b.reason}{b.includes_secrets_key ? tx.with_key : ''}</td>
 							<td class="muted small">{bytes(b.size)} · v{b.app_version}</td>
 							<td>
 								<div class="row end">

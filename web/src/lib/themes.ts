@@ -1,7 +1,9 @@
+import { tx } from './i18n/index.svelte.ts';
+
 // Colour themes: the tokens are in app.css ([data-theme='…']); the choice is per browser.
 export const THEMES = [
-	{ id: 'dark', name: 'Dark', swatch: ['#0f1216', '#5b8def', '#e6e9ee'] },
-	{ id: 'light', name: 'Light', swatch: ['#ffffff', '#2563eb', '#1c2129'] },
+	{ id: 'dark', get name() { return tx.theme_dark; }, swatch: ['#0f1216', '#5b8def', '#e6e9ee'] },
+	{ id: 'light', get name() { return tx.theme_light; }, swatch: ['#ffffff', '#2563eb', '#1c2129'] },
 	{ id: 'nord', name: 'Nord', swatch: ['#2e3440', '#88c0d0', '#e5e9f0'] },
 	{ id: 'carnival', name: 'Carnival', swatch: ['#1a1025', '#ffb627', '#ff6ec7'] },
 	{ id: 'garbagefire', name: 'Garbagefire', swatch: ['#ffff00', '#ff00ff', '#0000ff'] }

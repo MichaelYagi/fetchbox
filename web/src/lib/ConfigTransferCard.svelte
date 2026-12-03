@@ -12,20 +12,20 @@
 	let error = $state('');
 	let message = $state('');
 
-	const AREAS: Record<string, string> = {
-		quality_profile: 'Quality profiles',
-		custom_format: 'Custom formats',
-		naming_template: 'Naming',
-		indexer_definition: 'Indexer definitions',
-		indexer: 'Indexers',
-		download_client: 'Download clients',
-		storage_node: 'Storage',
-		destination: 'Library folders',
-		media_server: 'Media servers',
-		notification_target: 'Notifications',
-		schedule: 'Schedules',
-		system: 'System settings'
-	};
+	const AREAS: Record<string, string> = $derived({
+		quality_profile: tx.area_quality_profile,
+		custom_format: tx.area_custom_format,
+		naming_template: tx.area_naming_template,
+		indexer_definition: tx.area_indexer_definition,
+		indexer: tx.area_indexer,
+		download_client: tx.area_download_client,
+		storage_node: tx.area_storage_node,
+		destination: tx.area_destination,
+		media_server: tx.area_media_server,
+		notification_target: tx.area_notification_target,
+		schedule: tx.area_schedule,
+		system: tx.area_system
+	});
 
 	async function act(name: string, fn: () => Promise<unknown>) {
 		busy = name;
@@ -48,7 +48,7 @@
 			a.download = `fetchbox-settings-${new Date().toISOString().slice(0, 10)}.json`;
 			a.click();
 			URL.revokeObjectURL(a.href);
-			message = password ? 'Exported, with secrets encrypted by your password.' : 'Exported (without passwords and API keys).';
+			message = password ? tx.exported_encrypted : tx.exported_plain;
 			password = '';
 		});
 
@@ -74,7 +74,7 @@
 			const r = await post<S['ConfigImportOut']>('/config/import', { document: doc, password: importPassword || null, apply: true });
 			plan = null;
 			doc = null;
-			message = r.restarting ? 'Imported: Fetchbox is restarting. Reload this page in a moment.' : 'Imported: restart Fetchbox to use everything.';
+			message = r.restarting ? tx.imported_restarting : tx.imported_restart;
 		});
 	const changes = (p: S['ConfigImportOut']) =>
 		Object.values(p.plan).reduce((n, x) => n + x.create.length + x.update.length, 0);
@@ -94,7 +94,7 @@
 		<label class="small muted">{tx.import} <input type="file" accept=".json,application/json" onchange={onFile} /></label>
 		{#if doc}
 			<input type="password" placeholder={tx.its_password_if_it_has_secrets} bind:value={importPassword} autocomplete="off" />
-			<button onclick={preview} disabled={!!busy}>{busy === 'preview' ? 'Comparing…' : 'Show what changes'}</button>
+			<button onclick={preview} disabled={!!busy}>{busy === 'preview' ? tx.comparing : tx.show_what_changes}</button>
 		{/if}
 	</div>
 	{#if plan}
@@ -110,7 +110,7 @@
 				{/if}
 			{/each}
 			<p class="muted small">{tx.nothing_is_deleted_applying_restarts_fetchbox}</p>
-			<div><button class="primary" onclick={apply} disabled={!!busy || changes(plan) === 0}>{busy === 'apply' ? 'Importing…' : 'Import these changes'}</button></div>
+			<div><button class="primary" onclick={apply} disabled={!!busy || changes(plan) === 0}>{busy === 'apply' ? tx.importing_ellipsis : tx.import_these_changes}</button></div>
 		</div>
 	{/if}
 </div>
