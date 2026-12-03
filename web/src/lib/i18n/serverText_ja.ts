@@ -131,6 +131,16 @@ export const SERVER_JA: [string, string][] = [
 	['Episode title', 'エピソード名'],
 	['Air date, YYYY-MM-DD', '放送日（YYYY-MM-DD）'],
 
+	// ---- plugins' permissions, built-in names, who did it (activity) ----
+	['Uses the network', 'ネットワークを使う'],
+	['Reads and writes files in your library folders', 'ライブラリフォルダのファイルを読み書きする'],
+	["Changes what's wanted and searches for it", '監視するものを変更し、検索する'],
+	['Sends messages through your notification targets', '通知先からメッセージを送る'],
+	['Direct downloads', '直接ダウンロード'],
+	['Built-in', '組み込み'],
+	['automatic search', '自動検索'],
+	['Library check', 'ライブラリの確認'],
+
 	// ---- common answers ----
 	['Not Found', '見つかりません'],
 	['Conflict', '競合'],

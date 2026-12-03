@@ -797,7 +797,7 @@
 										<button class="tiny" title={tx.move_up_2} aria-label={tx.move_up(c.name)} onclick={() => move(c, -1)} disabled={!!busy || n === 0}>▲</button>
 										<button class="tiny" title={tx.move_down_2} aria-label={tx.move_down(c.name)} onclick={() => move(c, 1)} disabled={!!busy || n === torrentClients.length - 1}>▼</button>
 									</div>
-									<strong>{c.name}</strong>
+									<strong>{srv(c.name)}</strong>
 									{#if c.id === inUse}<span class="badge info">{tx.used_for_torrents}</span>{/if}
 									{#if c.id === usenetInUse}<span class="badge info">{tx.used_for_usenet}</span>{/if}
 								</div>
@@ -1007,7 +1007,7 @@
 					{/each}
 					{#each directClients as c (c.id)}
 						<tr class="direct">
-							<td><div class="row"><span class="order"></span><strong>{c.name}</strong>
+							<td><div class="row"><span class="order"></span><strong>{srv(c.name)}</strong>
 								{#if c.enabled && c.running}<span class="badge">{tx.used_for_direct_files}</span>{/if}</div>
 								<div class="muted small where">{tx.saves_into_each_library_folder}</div></td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>

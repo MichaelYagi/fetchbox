@@ -22,9 +22,11 @@ WORDS = {"ok", "online", "offline", "unmounted", "warning", "error", "degraded",
 def _server_source() -> str:
     """The server's code, with adjacent string literals joined ("a " "b" -> "a b") and
     f-string expressions taken out ({x} -> nothing), as the rules' fragments are."""
-    text = "\n".join(
-        p.read_text(encoding="utf-8") for p in (ROOT / "src" / "fetchbox").rglob("*.py")
-    )
+    files = [
+        *(ROOT / "src" / "fetchbox").rglob("*.py"),
+        *(ROOT / "plugin-api" / "src").rglob("*.py"),
+    ]
+    text = "\n".join(p.read_text(encoding="utf-8") for p in files)
     text = re.sub(r"(['\"])\s*\n\s*f?(['\"])", "", text)  # implicit concatenation
     text = re.sub(r"(['\"])\s*\+\s*f?(['\"])", "", text)
     text = re.sub(r"\{[^{}\n]*\}", "", text)

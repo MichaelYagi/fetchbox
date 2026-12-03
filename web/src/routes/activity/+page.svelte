@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { activityLine } from '#lib/i18n/serverText.ts';
+	import { activityLine, srv } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, type S } from '#lib/api.ts';
@@ -132,7 +132,7 @@
 									{activityLine(e)}
 									{#if tid}<a class="small" href="/title/{tid}">{names[tid]}</a>{/if}
 								</td>
-								<td class="who muted small">{e.actor ?? ''}</td>
+								<td class="who muted small">{srv(e.actor ?? '')}</td>
 							</tr>
 						{/each}
 					</tbody>
