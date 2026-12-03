@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, post, put, type S } from './api.ts';
 
 	// A plugin's settings form, drawn from its settings model (JSON Schema): plugins write no
@@ -106,27 +107,27 @@
 			<label class="check"><input type="checkbox" bind:checked={values[key] as boolean} /> {label}</label>
 		{:else if p.type === 'array' && choices}
 			<div class="field">
-				<span>{label}{#if needed}<span class="needed"> · needed</span>{/if}</span>
+				<span>{label}{#if needed}<span class="needed"> {tx.needed}</span>{/if}</span>
 				<div class="chosen">
 					{#each picked(key) as v, i (v)}
 						<span class="chip">
 							{choices[v] ?? v}
-							{#if i > 0}<button type="button" class="x" title="Move earlier" aria-label="Move {choices[v] ?? v} earlier" onclick={() => earlier(key, i)}>↑</button>{/if}
-							<button type="button" class="x" title="Remove" aria-label="Remove {choices[v] ?? v}" onclick={() => drop(key, v)}>×</button>
+							{#if i > 0}<button type="button" class="x" title={tx.move_earlier} aria-label={tx.move_earlier_2(choices[v] ?? v)} onclick={() => earlier(key, i)}>↑</button>{/if}
+							<button type="button" class="x" title={tx.remove} aria-label={tx.remove_2(choices[v] ?? v)} onclick={() => drop(key, v)}>×</button>
 						</span>
 					{:else}
-						<span class="muted small">None yet</span>
+						<span class="muted small">{tx.none_yet}</span>
 					{/each}
 				</div>
-				<select aria-label="Add to {label}" onchange={(e) => (add(key, e.currentTarget.value), (e.currentTarget.value = ''))}>
-					<option value="">Add…</option>
+				<select aria-label={tx.add_to(label)} onchange={(e) => (add(key, e.currentTarget.value), (e.currentTarget.value = ''))}>
+					<option value="">{tx.add_3}</option>
 					{#each Object.entries(choices).filter(([v]) => !picked(key).includes(v)).sort((a, b) => a[1].localeCompare(b[1])) as [v, name] (v)}<option value={v}>{name}</option>{/each}
 				</select>
 				{#if p.description}<span class="muted small">{p.description}</span>{/if}
 			</div>
 		{:else}
 			<label class="field">
-				<span>{label}{#if needed}<span class="needed"> · needed</span>{/if}</span>
+				<span>{label}{#if needed}<span class="needed"> {tx.needed}</span>{/if}</span>
 				{#if choices}
 					<select bind:value={values[key]}>
 						{#each Object.entries(choices) as [v, name] (v)}<option value={v}>{name}</option>{/each}
@@ -136,7 +137,7 @@
 						{#each p.enum as opt (String(opt))}<option value={opt}>{String(opt)}</option>{/each}
 					</select>
 				{:else if p.type === 'array'}
-					<textarea rows="3" bind:value={values[key]} placeholder="One per line"></textarea>
+					<textarea rows="3" bind:value={values[key]} placeholder={tx.one_per_line_2}></textarea>
 				{:else if p.type === 'integer' || p.type === 'number'}
 					<input type="number" bind:value={values[key]} min={p.minimum} max={p.maximum} step={p.type === 'integer' ? 1 : 'any'} />
 				{:else if p.writeOnly || p.format === 'password'}
@@ -149,8 +150,8 @@
 		{/if}
 	{/each}
 	<div class="row">
-		<button class="primary" disabled={busy}>Save</button>
-		{#if part.has_test}<button type="button" onclick={test} disabled={busy}>Test</button>{/if}
+		<button class="primary" disabled={busy}>{tx.save}</button>
+		{#if part.has_test}<button type="button" onclick={test} disabled={busy}>{tx.test}</button>{/if}
 		{#if message}<span class="ok small">{message}</span>{/if}
 	</div>
 	{#if error}<p class="notice error small">{error}</p>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import Path from './Path.svelte';
 	import { ApiError, get, patch, post, put, type S } from './api.ts';
@@ -209,32 +210,31 @@
 	{#if message}<p class="notice">{message}</p>{/if}
 
 	<div class="field">
-		<div class="label">Folder</div>
+		<div class="label">{tx.folder}</div>
 		{#if dest && !editingFolder}
 			<div class="row">
 				<Path path={dest.path} />
-				<button class="small" onclick={() => ((folder = dest.path), (editingFolder = true))}>Change</button>
-				<a class="button small" href="/library/import?dest={dest.id}">Import what's already here</a>
+				<button class="small" onclick={() => ((folder = dest.path), (editingFolder = true))}>{tx.change_2}</button>
+				<a class="button small" href="/library/import?dest={dest.id}">{tx.import_what_s_already_here}</a>
 			</div>
 			{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{dest.status_message}</div>{/if}
 		{:else if dest}
 			<form class="row" onsubmit={saveFolder}>
-				<input class="grow" bind:value={folder} required aria-label="{tv ? 'TV' : 'Movies'} folder" />
-				<button class="primary" disabled={!!busy}>Save</button>
-				<button type="button" onclick={() => (editingFolder = false)}>Cancel</button>
+				<input class="grow" bind:value={folder} required aria-label={tx.folder_2(tv ? 'TV' : 'Movies')} />
+				<button class="primary" disabled={!!busy}>{tx.save}</button>
+				<button type="button" onclick={() => (editingFolder = false)}>{tx.cancel}</button>
 			</form>
 			<FolderTest path={folder} />
-			<div class="muted small">Checked when you save: it must exist or be creatable, be writable, and have free space.</div>
+			<div class="muted small">{tx.checked_when_you_save_it_must}</div>
 		{/if}
 	</div>
 
 	{#if dest}
 		<p class="muted small">
-			Downloads go straight into this folder (a hidden .incomplete folder while they download), are filed here when
-			finished (and seed from there, if seeding is on): one file each, nowhere else.
+			{tx.downloads_go_straight_into_this_folder}
 		</p>
 		<div class="field">
-			<label class="label" for="linkmode-{kind}">Downloads from other clients (qBittorrent, Transmission, Deluge)</label>
+			<label class="label" for="linkmode-{kind}">{tx.downloads_from_other_clients_qbittorrent_transmi}</label>
 			<select id="linkmode-{kind}" value={dest.link_mode} onchange={(e) => setLinkMode(e.currentTarget.value)} disabled={!!busy}>
 				{#each LINK_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 			</select>
@@ -243,7 +243,7 @@
 
 	{#if saved}
 		<div class="field">
-			<div class="label">Naming style</div>
+			<div class="label">{tx.naming_style}</div>
 			<div class="presets" role="radiogroup">
 				{#each options.presets as p (p.id)}
 					<button class="preset" class:on={presetId === p.id} role="radio" aria-checked={presetId === p.id} onclick={() => pickPreset(p.id)}>
@@ -252,21 +252,21 @@
 					</button>
 				{/each}
 				<button class="preset" class:on={presetId === 'custom'} role="radio" aria-checked={presetId === 'custom'} onclick={() => pickPreset('custom')}>
-					<strong>Custom</strong>
-					<span class="muted small">Build your own from tokens</span>
+					<strong>{tx.custom}</strong>
+					<span class="muted small">{tx.build_your_own_from_tokens}</span>
 				</button>
 			</div>
 		</div>
 
 		{#if tv}
 			<div class="field">
-				<div class="label">Season folders</div>
+				<div class="label">{tx.season_folders}</div>
 				<div class="row seg" role="radiogroup">
 					{#each options.season_folders as sf (sf.pattern)}
 						<button class:on={draft.season_folder === sf.pattern} role="radio" aria-checked={draft.season_folder === sf.pattern}
 							onclick={() => (draft = { ...draft, season_folder: sf.pattern })}>{sf.label}</button>
 					{/each}
-					{#if !seasonChoice}<span class="muted small">custom: <code>{draft.season_folder}</code></span>{/if}
+					{#if !seasonChoice}<span class="muted small">{tx.custom_2} <code>{draft.season_folder}</code></span>{/if}
 				</div>
 			</div>
 		{/if}
@@ -279,30 +279,29 @@
 				</label>
 				{#if tv}
 					<label>
-						Season folder <span class="muted small">(empty: none)</span>
+						{tx.season_folder} <span class="muted small">{tx.empty_none}</span>
 						<input data-key="season_folder" bind:value={draft.season_folder} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
 					</label>
 				{/if}
 				<label>
-					{tv ? 'Episode file' : 'Movie file'} <span class="muted small">(the extension is added)</span>
+					{tv ? 'Episode file' : 'Movie file'} <span class="muted small">{tx.the_extension_is_added}</span>
 					<input data-key={FILE} bind:value={draft[FILE]} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
 				</label>
 				<div class="tokens">
-					<span class="muted small">Click to insert at the cursor:</span>
+					<span class="muted small">{tx.click_to_insert_at_the_cursor}</span>
 					{#each tokens as [t, help] (t)}
 						<button class="token small" title={help} onmousedown={(e) => e.preventDefault()} onclick={() => insert(t)}>{t}</button>
 					{/each}
 				</div>
 				<p class="muted small hint">
-					<code>[ … ]</code> is optional: it disappears when a token inside it is empty, e.g.
-					<code>[ - {'{'}Quality{'}'}]</code>. <code>{'{'}Season:00{'}'}</code> pads to two digits. Characters
-					Windows can't use are replaced automatically.
+					<code>[ … ]</code> {tx.is_optional_it_disappears_when_a}
+					<code>[ - {'{'}Quality{'}'}]</code>. <code>{'{'}Season:00{'}'}</code> {tx.pads_to_two_digits_characters_windows}
 				</p>
 			</div>
 		{/if}
 
 		<div class="field">
-			<div class="label">Preview</div>
+			<div class="label">{tx.preview}</div>
 			{#if previewError}
 				<p class="notice error">{previewError}</p>
 			{:else}
@@ -323,21 +322,21 @@
 		</div>
 
 		<div class="row">
-			<button class="primary" onclick={save} disabled={!dirty || !!busy || !!previewError}>Save naming</button>
-			{#if dirty}<button onclick={() => ((draft = { ...saved!.patterns }), (custom = saved!.preset === 'custom'))} disabled={!!busy}>Undo changes</button>{/if}
-			{#if dirty}<span class="muted small">Not saved yet.</span>{/if}
+			<button class="primary" onclick={save} disabled={!dirty || !!busy || !!previewError}>{tx.save_naming}</button>
+			{#if dirty}<button onclick={() => ((draft = { ...saved!.patterns }), (custom = saved!.preset === 'custom'))} disabled={!!busy}>{tx.undo_changes}</button>{/if}
+			{#if dirty}<span class="muted small">{tx.not_saved_yet}</span>{/if}
 		</div>
 
 		<label class="inline small">
 			<input type="checkbox" checked={allowRename} disabled={!!busy} onchange={(e) => setAllowRename(e.currentTarget.checked)} />
-			Rename files already in the library
-			<span class="muted">— off: only new downloads get this naming; what's already there (and in Plex) keeps its name</span>
+			{tx.rename_files_already_in_the_library}
+			<span class="muted">{tx.off_only_new_downloads_get_this}</span>
 		</label>
 
 		{#if allowRename && renames && renames.length > 0}
 			<div class="notice warn stack">
 				<div class="spread">
-					<span>{renames.length} file{renames.length === 1 ? '' : 's'} already in the library {renames.length === 1 ? 'has' : 'have'} different names than this naming gives.</span>
+					<span>{tx.file_already_in_the_library_different(renames.length, renames.length === 1 ? '' : 's', renames.length === 1 ? 'has' : 'have')}</span>
 					<button class="small" onclick={() => (showRenames = !showRenames)}>{showRenames ? 'Hide' : 'Review renames'}</button>
 				</div>
 				{#if showRenames}
@@ -353,7 +352,7 @@
 						<button class="primary" onclick={rename} disabled={!!busy || dirty}>
 							{busy === 'rename' ? 'Renaming…' : `Rename ${renames.length} file${renames.length === 1 ? '' : 's'}`}
 						</button>
-						<span class="muted small">Files are renamed in place (same disk, nothing copied); seeding is not affected.</span>
+						<span class="muted small">{tx.files_are_renamed_in_place_same}</span>
 					</div>
 				{/if}
 			</div>

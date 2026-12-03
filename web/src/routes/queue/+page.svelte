@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import Path from '#lib/Path.svelte';
 	import { ago, ApiError, bytes, del, duration, get, post, rate, type Download, type S } from '#lib/api.ts';
@@ -146,10 +147,10 @@
 
 <main>
 	<div class="spread">
-		<h1>Queue</h1>
+		<h1>{tx.queue}</h1>
 		<div class="row" hidden={active.length === 0}>
-			<button onclick={() => act('pause', () => post('/downloads/pause-all'))} disabled={!!busy || active.length === 0}>Pause all</button>
-			<button onclick={() => act('resume', () => post('/downloads/resume-all'))} disabled={!!busy || active.length === 0}>Resume all</button>
+			<button onclick={() => act('pause', () => post('/downloads/pause-all'))} disabled={!!busy || active.length === 0}>{tx.pause_all}</button>
+			<button onclick={() => act('resume', () => post('/downloads/resume-all'))} disabled={!!busy || active.length === 0}>{tx.resume_all}</button>
 		</div>
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
@@ -157,15 +158,15 @@
 
 	{#each attention as i (i.download_id)}
 		<div class="notice warn spread">
-			<span><strong>Import needs attention:</strong> {i.name} — {i.error} {i.retry_at ? `(retrying ${ago(i.retry_at)})` : ''}</span>
-			<button onclick={() => act(i.download_id, () => post(`/imports/${i.download_id}/retry`))} disabled={!!busy}>Retry now</button>
+			<span><strong>{tx.import_needs_attention}</strong> {i.name} — {i.error} {i.retry_at ? `(retrying ${ago(i.retry_at)})` : ''}</span>
+			<button onclick={() => act(i.download_id, () => post(`/imports/${i.download_id}/retry`))} disabled={!!busy}>{tx.retry_now}</button>
 		</div>
 	{/each}
 
 	{#if downloads === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{tx.loading}</p>
 	{:else if active.length === 0}
-		<p class="empty card">Nothing downloading. What you add is searched for and appears here.</p>
+		<p class="empty card">{tx.nothing_downloading_what_you_add_is}</p>
 	{:else}
 		<div class="row selectbar">
 			<label class="inline check">
@@ -179,10 +180,10 @@
 				{chosen.length ? `${chosen.length} selected` : 'Select all'}
 			</label>
 			{#if chosen.length}
-				<button onclick={() => batch('pause')} disabled={!!busy || !chosen.some((d) => d.status !== 'paused')}>Pause</button>
-				<button onclick={() => batch('resume')} disabled={!!busy || !chosen.some((d) => d.status === 'paused')}>Resume</button>
-				<button class="danger" onclick={() => batch('remove')} disabled={!!busy}>Remove</button>
-				<button class="link small" onclick={() => (picked = new Set())} disabled={!!busy}>Clear</button>
+				<button onclick={() => batch('pause')} disabled={!!busy || !chosen.some((d) => d.status !== 'paused')}>{tx.pause}</button>
+				<button onclick={() => batch('resume')} disabled={!!busy || !chosen.some((d) => d.status === 'paused')}>{tx.resume}</button>
+				<button class="danger" onclick={() => batch('remove')} disabled={!!busy}>{tx.remove}</button>
+				<button class="link small" onclick={() => (picked = new Set())} disabled={!!busy}>{tx.clear}</button>
 			{/if}
 		</div>
 		<div class="stack">
@@ -192,7 +193,7 @@
 						<label class="inline check name">
 							<input
 								type="checkbox"
-								aria-label="Select {d.name}"
+								aria-label={tx.select(d.name)}
 								checked={picked.has(d.id)}
 								onchange={(e) => pick(d.id, e.currentTarget.checked)}
 								disabled={!!busy}
@@ -202,26 +203,26 @@
 						<div class="row">
 							<span class="badge {tone(d)}">{label(d)}</span>
 							{#if d.status === 'paused'}
-								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/resume`))} disabled={!!busy}>Resume</button>
+								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/resume`))} disabled={!!busy}>{tx.resume}</button>
 							{:else}
-								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/pause`))} disabled={!!busy}>Pause</button>
+								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/pause`))} disabled={!!busy}>{tx.pause}</button>
 							{/if}
-							<button class="danger" onclick={() => remove(d)} disabled={!!busy}>Remove</button>
+							<button class="danger" onclick={() => remove(d)} disabled={!!busy}>{tx.remove}</button>
 						</div>
 					</div>
-					<div class="progress" aria-label="Progress"><div style="width: {Math.round(d.progress * 100)}%"></div></div>
+					<div class="progress" aria-label={tx.progress}><div style="width: {Math.round(d.progress * 100)}%"></div></div>
 					<div class="row small muted">
-						<span>{Math.floor(d.progress * 100)}% of {bytes(d.size)}</span>
+						<span>{tx.of(Math.floor(d.progress * 100), bytes(d.size))}</span>
 						{#if d.live}
 							<span>· ↓ {rate(d.live.download_rate)}</span>
 							<span>· ↑ {rate(d.live.upload_rate)}</span>
-							{#if !usenet.has(d.client_id ?? '')}<span>· {d.live.seeds} seeds, {d.live.peers} peers</span>{/if}
-							{#if d.live.eta_seconds}<span>· {duration(d.live.eta_seconds)} left</span>{/if}
+							{#if !usenet.has(d.client_id ?? '')}<span>{tx.seeds_peers(d.live.seeds, d.live.peers)}</span>{/if}
+							{#if d.live.eta_seconds}<span>{tx.left(duration(d.live.eta_seconds))}</span>{/if}
 						{/if}
-						{#if d.stalls}<span>· stalled {d.stalls}×</span>{/if}
+						{#if d.stalls}<span>{tx.stalled(d.stalls)}</span>{/if}
 					</div>
 					<div class="small muted">
-						Saving to {#if d.save_path}<Path path={d.save_path} />{:else}the client's own folder{/if}
+						{tx.saving_to} {#if d.save_path}<Path path={d.save_path} />{:else}{tx.the_client_s_own_folder}{/if}
 					</div>
 				</div>
 			{/each}
@@ -231,26 +232,26 @@
 	{#if done.length}
 	<h2>
 		<button class="link" onclick={() => (showDone = !showDone)}>
-			{showDone ? '▾' : '▸'} Finished ({done.length})
+			{tx.finished(showDone ? '▾' : '▸', done.length)}
 		</button>
 	</h2>
 	{#if showDone}
 		<div class="card table-wrap">
 			<table>
-				<thead><tr><th>Name</th><th>Status</th><th>Size</th><th>Ratio</th><th>Finished</th><th></th></tr></thead>
+				<thead><tr><th>{tx.name}</th><th>{tx.status}</th><th>{tx.size}</th><th>{tx.ratio}</th><th>{tx.finished_2}</th><th></th></tr></thead>
 				<tbody>
 					{#each done as d (d.id)}
 						<tr>
 							<td class="name">
 								{d.name}
-								{#if d.save_path && d.imported_as !== 'in_place'}<div class="small muted">Downloaded to <Path path={d.save_path} /></div>{/if}
+								{#if d.save_path && d.imported_as !== 'in_place'}<div class="small muted">{tx.downloaded_to} <Path path={d.save_path} /></div>{/if}
 								{#if d.imported_to}
 									<div class="small muted">
-										Imported to <Path path={d.imported_to} />
+										{tx.imported_to} <Path path={d.imported_to} />
 										{#if d.imported_as === 'copy'}<span
 												class="badge warn"
-												title="A second full copy: the library folder and the download folder are on different drives"
-												>copy</span
+												title={tx.a_second_full_copy_the_library}
+												>{tx.copy}</span
 											>{/if}
 									</div>
 								{/if}
@@ -263,10 +264,10 @@
 							<td>
 								<div class="row">
 									{#if seeding(d)}
-										<button class="small" onclick={() => remove(d)} disabled={!!busy}>Stop seeding</button>
+										<button class="small" onclick={() => remove(d)} disabled={!!busy}>{tx.stop_seeding}</button>
 									{/if}
 									{#if d.completed_at || d.status === 'failed'}
-										<button class="small" onclick={() => again(d)} disabled={!!busy}>Download again</button>
+										<button class="small" onclick={() => again(d)} disabled={!!busy}>{tx.download_again}</button>
 									{/if}
 								</div>
 							</td>

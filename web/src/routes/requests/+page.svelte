@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Requests. An admin: everyone's, what's waiting first, grouped (by person, status,
 	// title, kind or date); approve (as asked or with changes), decline with a reason, and
 	// say how long what's here is kept. A requester: My requests, only their own.
@@ -213,20 +214,20 @@
 		<h1>{admin ? 'Requests' : 'My requests'}</h1>
 		{#if admin}
 			<div class="controls">
-				<label class="small">Group by
+				<label class="small">{tx.group_by}
 					<select bind:value={group}>{#each GROUPS as [g, l] (g)}<option value={g}>{l}</option>{/each}</select>
 				</label>
-				<label class="check small"><input type="checkbox" bind:checked={waitingOnly} /> Waiting only{pendingCount ? ` (${pendingCount})` : ''}</label>
-				<label class="check small"><input type="checkbox" bind:checked={showEnded} /> Show ended</label>
+				<label class="check small"><input type="checkbox" bind:checked={waitingOnly} /> {tx.waiting_only(pendingCount ? ` (${pendingCount})` : '')}</label>
+				<label class="check small"><input type="checkbox" bind:checked={showEnded} /> {tx.show_ended}</label>
 			</div>
 		{:else}
-			<a class="button primary" href="/discover">Request something</a>
+			<a class="button primary" href="/discover">{tx.request_something}</a>
 		{/if}
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	{#if rows === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{tx.loading}</p>
 	{:else if visible.length === 0}
 		<p class="empty">
 			{admin
@@ -241,7 +242,7 @@
 				<h2>
 					{name}
 					<span class="muted small">
-						{list.length} request{list.length === 1 ? '' : 's'}{admin && waiting(list) ? ` · ${waiting(list)} waiting` : ''}
+						{tx.request_3(list.length, list.length === 1 ? '' : 's', admin && waiting(list) ? ` · ${waiting(list)} waiting` : '')}
 					</span>
 				</h2>
 				<ul class="rows">
@@ -249,7 +250,7 @@
 						{@const b = badge(r)}
 						<li class="card row-card" class:pending={r.state === 'pending'}>
 							{#if admin && r.title_id && r.state === 'approved'}
-								<a class="art" href="/title/{r.title_id}" aria-label="Open {r.name}"><Cover src={r.poster_url} name={r.name} width="100%" radius="6px" ratio={r.kind === 'music' ? '1' : '2 / 3'} /></a>
+								<a class="art" href="/title/{r.title_id}" aria-label={tx.open(r.name)}><Cover src={r.poster_url} name={r.name} width="100%" radius="6px" ratio={r.kind === 'music' ? '1' : '2 / 3'} /></a>
 							{:else}
 								<span class="art"><Cover src={r.poster_url} name={r.name} width="100%" radius="6px" ratio={r.kind === 'music' ? '1' : '2 / 3'} /></span>
 							{/if}
@@ -258,7 +259,7 @@
 									<div class="title">
 										{#if admin && r.title_id && r.state === 'approved'}<a class="name" href="/title/{r.title_id}">{r.name}</a>{:else}<strong class="name">{r.name}</strong>{/if}
 										{#if r.year}<span class="muted">{r.year}</span>{/if}
-										{#if r.tmdb_id}<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a>{/if}
+										{#if r.tmdb_id}<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer">{tx.tmdb}</a>{/if}
 									</div>
 									{#if admin || b.label !== name}<span class="status small {b.tone}">{b.label}</span>{/if}
 								</div>
@@ -268,29 +269,29 @@
 									{#if choices(r)} · {choices(r)}{/if}
 								</div>
 								{#if r.note}<p class="note small">“{r.note}”</p>{/if}
-								{#if r.state === 'declined' && r.reason}<p class="small muted">Why: {r.reason}</p>{/if}
+								{#if r.state === 'declined' && r.reason}<p class="small muted">{tx.why(r.reason)}</p>{/if}
 								{#if r.keep_asked && r.state === 'approved'}<p class="small asked">{admin ? `${r.user} asks to keep it` : 'Asked to keep'}</p>{/if}
 								<div class="actions">
 									{#if admin}
 										{#if r.state === 'pending'}
-											<button class="small primary" disabled={busy === r.id} onclick={() => act(r, 'approve')}>Approve</button>
-											<button class="small" disabled={busy === r.id} onclick={() => change(r)}>Approve with changes…</button>
-											<button class="small" disabled={busy === r.id} onclick={() => decline(r)}>Decline…</button>
+											<button class="small primary" disabled={busy === r.id} onclick={() => act(r, 'approve')}>{tx.approve}</button>
+											<button class="small" disabled={busy === r.id} onclick={() => change(r)}>{tx.approve_with_changes}</button>
+											<button class="small" disabled={busy === r.id} onclick={() => decline(r)}>{tx.decline}</button>
 										{:else if r.state === 'approved' && !r.owned_before}
-											{#if r.keep !== 'forever'}<button class="small" disabled={busy === r.id} onclick={() => act(r, 'keep', { action: 'forever' })}>Keep for good</button>{/if}
-											{#if r.available_at && r.keep !== 'forever'}<button class="small" disabled={busy === r.id} onclick={() => extend(r)}>Extend…</button>{/if}
-											<button class="small danger" disabled={busy === r.id} onclick={() => remove(r)}>Remove now</button>
+											{#if r.keep !== 'forever'}<button class="small" disabled={busy === r.id} onclick={() => act(r, 'keep', { action: 'forever' })}>{tx.keep_for_good}</button>{/if}
+											{#if r.available_at && r.keep !== 'forever'}<button class="small" disabled={busy === r.id} onclick={() => extend(r)}>{tx.extend}</button>{/if}
+											<button class="small danger" disabled={busy === r.id} onclick={() => remove(r)}>{tx.remove_now}</button>
 										{:else if r.state === 'declined'}
-											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'approve')}>Approve after all</button>
+											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'approve')}>{tx.approve_after_all}</button>
 										{:else if r.restorable}
-											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'restore')} title="Put it back from the recycle folder (while it still has the files)">Restore</button>
+											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'restore')} title={tx.put_it_back_from_the_recycle}>{tx.restore}</button>
 										{/if}
 									{:else}
 										{#if r.state === 'pending'}
-											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'cancel')}>Cancel request</button>
+											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'cancel')}>{tx.cancel_request}</button>
 										{:else if r.state === 'approved' && r.available_at && !r.owned_before && r.keep !== 'forever'}
-											{#if !r.keep_asked}<button class="small" disabled={busy === r.id} onclick={() => act(r, 'ask-keep')}>Ask to keep it</button>{/if}
-											<button class="small" disabled={busy === r.id} onclick={() => remove(r)}>I'm done with it</button>
+											{#if !r.keep_asked}<button class="small" disabled={busy === r.id} onclick={() => act(r, 'ask-keep')}>{tx.ask_to_keep_it}</button>{/if}
+											<button class="small" disabled={busy === r.id} onclick={() => remove(r)}>{tx.i_m_done_with_it}</button>
 										{/if}
 									{/if}
 								</div>
@@ -303,32 +304,32 @@
 	{/if}
 </main>
 
-<dialog bind:this={dialog} onclose={() => (editing = null)} aria-label="Approve with changes">
+<dialog bind:this={dialog} onclose={() => (editing = null)} aria-label={tx.approve_with_changes_2}>
 	{#if editing}
 		<form class="stack" onsubmit={approveChanged}>
-			<h2>Approve {editing.name}, with changes</h2>
-			<label>Quality
+			<h2>{tx.approve_with_changes_3(editing.name)}</h2>
+			<label>{tx.quality}
 				<select bind:value={eProfile}>
-					<option value="">The default</option>
+					<option value="">{tx.the_default}</option>
 					{#each profileList as [id, name] (id)}<option value={id}>{name}</option>{/each}
 				</select>
 			</label>
 			{#if editing.kind === 'series'}
-				<label>Episodes
+				<label>{tx.episodes}
 					<select bind:value={eMode}>{#each Object.entries(MODE).filter(([k]) => k !== 'none') as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
 			{/if}
-			<label>Keep it
+			<label>{tx.keep_it}
 				<select bind:value={eKeep}>
-					<option value="watched">Until they've watched it</option>
-					<option value="days:30">For 30 days</option>
-					<option value="days:90">For 90 days</option>
-					<option value="forever">For good</option>
+					<option value="watched">{tx.until_they_ve_watched_it}</option>
+					<option value="days:30">{tx.for_30_days}</option>
+					<option value="days:90">{tx.for_90_days}</option>
+					<option value="forever">{tx.for_good}</option>
 				</select>
 			</label>
 			<div class="row end">
-				<button type="button" onclick={() => dialog?.close()}>Cancel</button>
-				<button class="primary">Approve</button>
+				<button type="button" onclick={() => dialog?.close()}>{tx.cancel}</button>
+				<button class="primary">{tx.approve}</button>
 			</div>
 		</form>
 	{/if}

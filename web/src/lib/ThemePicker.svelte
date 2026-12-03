@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { applyTheme, currentTheme, THEMES, type ThemeId } from './themes.ts';
+	import { i18n, LANGUAGES, tx, type Lang } from './i18n/index.svelte.ts';
+	import { patch } from './api.ts';
 
-	// The colour theme, as swatches in the top bar.
+	// The colour theme, as swatches in the top bar; and the language (kept with the account).
 	let theme = $state<ThemeId>(currentTheme());
 	let open = $state(false);
 	let root = $state<HTMLElement>();
@@ -11,6 +13,16 @@
 		theme = id;
 		applyTheme(id);
 		open = false;
+	}
+	async function speak(lang: Lang) {
+		open = false;
+		if (lang === i18n.lang) return;
+		await i18n.use(lang);
+		try {
+			await patch('/auth/me', { language: lang });
+		} catch {
+			// not kept (an API key session): this browser still remembers it
+		}
 	}
 	$effect(() => {
 		if (!open) return;
@@ -39,18 +51,27 @@
 		class="small trigger"
 		aria-haspopup="menu"
 		aria-expanded={open}
-		title="Theme: {now.name}"
-		aria-label="Theme: {now.name}"
+		title={tx.theme(now.name)}
+		aria-label={tx.theme(now.name)}
 		onclick={() => (open = !open)}>{@render swatch(now.swatch)}</button
 	>
 	{#if open}
-		<div class="menu" role="menu" aria-label="Theme">
-			{#each THEMES as t (t.id)}
-				<button type="button" role="menuitemradio" aria-checked={t.id === theme} class:on={t.id === theme} onclick={() => pick(t.id)}>
-					{@render swatch(t.swatch)}
-					<span>{t.name}</span>
+		<div class="menu" role="menu" aria-label={tx.theme_2}>
+			{#each THEMES as th (th.id)}
+				<button type="button" role="menuitemradio" aria-checked={th.id === theme} class:on={th.id === theme} onclick={() => pick(th.id)}>
+					{@render swatch(th.swatch)}
+					<span>{th.name}</span>
 				</button>
 			{/each}
+			<div class="sep" role="separator"></div>
+			<div class="group" role="group" aria-label={tx.language}>
+				<div class="label">{tx.language}</div>
+				{#each LANGUAGES as l (l.code)}
+					<button type="button" role="menuitemradio" lang={l.code} aria-checked={l.code === i18n.lang} class:on={l.code === i18n.lang} onclick={() => speak(l.code)}>
+						<span>{l.name}</span>
+					</button>
+				{/each}
+			</div>
 		</div>
 	{/if}
 </div>
@@ -103,6 +124,20 @@
 	}
 	.menu button:hover {
 		background: var(--surface-2);
+	}
+	.sep {
+		height: 1px;
+		margin: 0.25rem 0.2rem;
+		background: var(--border);
+	}
+	.group {
+		display: grid;
+		gap: 0.1rem;
+	}
+	.label {
+		padding: 0.2rem 0.55rem 0;
+		font-size: 0.75rem;
+		color: var(--muted);
 	}
 	.menu button.on {
 		color: var(--accent);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { page } from '$app/state';
 	import Path from '#lib/Path.svelte';
 	import Cover from '#lib/Cover.svelte';
@@ -177,44 +178,42 @@
 </script>
 
 <main>
-	<p><a href="/settings/library">← Library settings</a></p>
-	<h1>Import existing {destId ? noun : 'files'}</h1>
+	<p><a href="/settings/library">{tx.library_settings}</a></p>
+	<h1>{tx.import_existing(destId ? noun : 'files')}</h1>
 	{#if !destId}
 		<!-- opened without a folder: choose one -->
-		<p class="muted">Which library folder? Its files are adopted where they are.</p>
+		<p class="muted">{tx.which_library_folder_its_files_are}</p>
 		<div class="card stack">
 			{#each folders.filter((f) => f.media_kind in FOLDER_KIND).sort((a, b) => Object.keys(FOLDER_KIND).indexOf(a.media_kind) - Object.keys(FOLDER_KIND).indexOf(b.media_kind)) as f (f.id)}
 				<a class="row" href="?dest={f.id}"><strong>{FOLDER_KIND[f.media_kind]}</strong> <Path path={f.path} /></a>
 			{:else}
-				<p class="muted">No library folders yet: add one in <a href="/settings/library">Library settings</a>.</p>
+				<p class="muted">{tx.no_library_folders_yet_add_one} <a href="/settings/library">{tx.library_settings_2}</a>.</p>
 			{/each}
 		</div>
 	{:else if dest}
-		<p class="muted">From <Path path={dest.path} /></p>
+		<p class="muted">{tx.from} <Path path={dest.path} /></p>
 		<p class="muted small">
-			Scanning only reads the folder: {isMusic ? 'albums are found by their tags (or Artist/Album folders) and looked up on MusicBrainz' : `each folder inside it is one ${tv ? 'show' : 'movie'}`}. Nothing is
-			added, moved or renamed until you click Import, and even then files stay exactly where they are.
+			{tx.scanning_only_reads_the_folder_nothing(isMusic ? 'albums are found by their tags (or Artist/Album folders) and looked up on MusicBrainz' : `each folder inside it is one ${tv ? 'show' : 'movie'}`)}
 		</p>
 	{/if}
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	{#if result}
 		<div class="card stack">
-			<h2>Done</h2>
+			<h2>{tx.done}</h2>
 			<p>
-				{result.added.filter((a) => a.new).length} {noun} added, {result.files} file{result.files === 1 ? '' : 's'} recorded.
-				{#if result.added.some((a) => !a.new)}{result.added.filter((a) => !a.new).length} were already in Fetchbox.{/if}
+				{tx.added_file_recorded(result.added.filter((a) => a.new).length, noun, result.files, result.files === 1 ? '' : 's')}
+				{#if result.added.some((a) => !a.new)}{tx.were_already_in_fetchbox(result.added.filter((a) => !a.new).length)}{/if}
 			</p>
 			{#if result.skipped.length}
-				<p class="notice warn">Skipped: {result.skipped.map((s) => `${s.folder} (${s.reason})`).join('; ')}</p>
+				<p class="notice warn">{tx.skipped(result.skipped.map((s) => `${s.folder} (${s.reason})`).join('; '))}</p>
 			{/if}
 			<p class="muted small">
-				Fetchbox searches for what's missing or below your quality target within the hour. To rename the files to
-				your naming style, use “Review renames” in Library settings.
+				{tx.fetchbox_searches_for_what_s_missing}
 			</p>
 			<div class="row">
-				<a class="button primary" href="/">Go to the library</a>
-				<button onclick={runScan}>Scan again</button>
+				<a class="button primary" href="/">{tx.go_to_the_library}</a>
+				<button onclick={runScan}>{tx.scan_again}</button>
 			</div>
 		</div>
 	{:else if !scan}
@@ -230,14 +229,14 @@
 			{/each}
 		</div>
 		{#if scan.items.length === 0}
-			<p class="empty">No {noun} found in this folder.</p>
+			<p class="empty">{tx.no_found_in_this_folder(noun)}</p>
 		{/if}
 		<div class="list">
 			{#each shown as item (item.folder)}
 				<div class="card item" class:off={!chosen[item.folder] || item.status === 'imported'}>
 					<input
 						type="checkbox"
-						aria-label="Import {item.folder}"
+						aria-label={tx.import_2(item.folder)}
 						bind:checked={chosen[item.folder]}
 						disabled={item.status === 'imported' || !item.match}
 					/>
@@ -245,24 +244,24 @@
 					<div class="body">
 						<div class="folder" title={item.folder}>{item.folder}</div>
 						<div class="muted small">
-							{item.files.length} file{item.files.length === 1 ? '' : 's'} · {bytes(item.size)}{item.quality ? ` · ${item.quality}` : ''}
+							{tx.file(item.files.length, item.files.length === 1 ? '' : 's', bytes(item.size), item.quality ? ` · ${item.quality}` : '')}
 						</div>
 						<div class="row match">
 							{#if item.match}
 								<span>→ <strong>{matchName(item.match)}</strong> {item.match.year ?? ''}</span>
 							{:else}
-								<span class="muted">Not found on {isMusic ? 'MusicBrainz' : 'the movie and show sources'}</span>
+								<span class="muted">{tx.not_found_on(isMusic ? 'MusicBrainz' : 'the movie and show sources')}</span>
 							{/if}
 							<span class="badge {CONF[item.confidence][0]}">{CONF[item.confidence][1]}</span>
-							{#if item.status === 'in_library'}<span class="badge">Already in Fetchbox: files are added to it</span>{/if}
-							{#if item.status === 'imported'}<span class="badge ok">Already imported</span>{/if}
-							{#if item.status !== 'imported' && !isMusic}<button class="small" onclick={() => startFix(item)}>Change</button>{/if}
+							{#if item.status === 'in_library'}<span class="badge">{tx.already_in_fetchbox_files_are_added}</span>{/if}
+							{#if item.status === 'imported'}<span class="badge ok">{tx.already_imported}</span>{/if}
+							{#if item.status !== 'imported' && !isMusic}<button class="small" onclick={() => startFix(item)}>{tx.change_2}</button>{/if}
 						</div>
 						{#if fixing === item.folder}
 							<form class="row" onsubmit={search}>
-								<input class="grow" bind:value={query} aria-label="Search for the title" />
-								<button>Search</button>
-								<button type="button" onclick={() => (fixing = null)}>Cancel</button>
+								<input class="grow" bind:value={query} aria-label={tx.search_for_the_title} />
+								<button>{tx.search}</button>
+								<button type="button" onclick={() => (fixing = null)}>{tx.cancel}</button>
 							</form>
 							{#each found as m (m.tmdb_id)}
 								<button class="pick" onclick={() => pick(item, m)}>
@@ -278,20 +277,20 @@
 
 		<div class="card footer">
 			<label class="inline">
-				Quality
+				{tx.quality}
 				<select bind:value={profile}>
 					{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 				</select>
 			</label>
 			{#if tv}
 				<label class="inline">
-					Download
+					{tx.download}
 					<select bind:value={monitorMode}>
 						{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 					</select>
 				</label>
 			{:else if !isMusic}
-				<label class="inline"><input type="checkbox" bind:checked={monitored} /> Look for upgrades</label>
+				<label class="inline"><input type="checkbox" bind:checked={monitored} /> {tx.look_for_upgrades}</label>
 			{/if}
 			<button class="primary" onclick={runImport} disabled={picked.length === 0 || !!job || !profile}>
 				{job ? `Importing… ${job.progress != null ? Math.round(job.progress * 100) + '%' : ''}` : `Import ${picked.length} ${noun}`}

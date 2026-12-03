@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
@@ -524,16 +525,15 @@
 				class="grow"
 				placeholder={info.placeholder}
 				bind:value={q}
-				aria-label="Search"
+				aria-label={tx.search}
 			/>
 			<button class="primary" disabled={!q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
 		</div>
 		{#if kind === 'music'}
-			<p class="muted small hint">A song or an album downloads just that; an artist, what you choose of theirs.</p>
+			<p class="muted small hint">{tx.a_song_or_an_album_downloads}</p>
 		{:else if !tmdbKey && (kind === 'movie' || kind === 'series')}
 			<p class="muted small hint">
-				{kind === 'series' ? 'Shows come from TVmaze' : 'Movies come from Wikidata and Wikipedia'}, no key needed. Not finding it, or want
-				a poster for every movie? <a href="/settings/sources#tmdb">Add a TMDB key</a> (optional).
+				{tx.no_key_needed_not_finding_it(kind === 'series' ? 'Shows come from TVmaze' : 'Movies come from Wikidata and Wikipedia')} <a href="/settings/sources#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
 			</p>
 		{/if}
 	</form>
@@ -542,17 +542,17 @@
 		<div class="notice error">
 			{error.message}
 			{#if error.slug === 'metadata-not-configured'}
-				— get a free key at
+				{tx.get_a_free_key_at}
 				<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer"
-					>themoviedb.org/settings/api</a
-				>, then <a href="/settings/sources#tmdb">paste it in Settings</a>.
+					>{tx.themoviedb_org_settings_api}</a
+				>{tx.then} <a href="/settings/sources#tmdb">{tx.paste_it_in_settings}</a>.
 			{/if}
 		</div>
 	{/if}
 
 	{#snippet songGroup()}
 		{#if songs.length}
-			<h2 class="group">Songs</h2>
+			<h2 class="group">{tx.songs}</h2>
 			<div class="results">
 				{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
 					{@const open = () =>
@@ -567,7 +567,7 @@
 						onopen={() => pickIf(addingArtist === null && !!profile, open)}
 						busy={addingArtist !== null || !profile}
 						chosen={pending?.kind === 'music' && pending.release?.what === 'song' && pending.release.name === sg.title && pending.release.artist === sg.artist}
-						label="Add the song {sg.title} by {sg.artist}"
+						label={tx.add_the_song_by(sg.title, sg.artist)}
 					/>
 				{/each}
 			</div>
@@ -575,7 +575,7 @@
 	{/snippet}
 	{#snippet albumGroup()}
 		{#if records.length}
-			<h2 class="group">Albums</h2>
+			<h2 class="group">{tx.albums}</h2>
 			<div class="results">
 				{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
 					{@const open = () =>
@@ -589,7 +589,7 @@
 						onopen={() => pickIf(addingArtist === null && !!profile, open)}
 						busy={addingArtist !== null || !profile}
 						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
-						label="Add the album {rc.title} by {rc.artist}"
+						label={tx.add_the_album_by(rc.title, rc.artist)}
 					/>
 				{/each}
 			</div>
@@ -597,7 +597,7 @@
 	{/snippet}
 	{#snippet artistGroup()}
 		{#if artists?.length}
-			<h2 class="group">Artists</h2>
+			<h2 class="group">{tx.artists}</h2>
 			<div class="results">
 				{#each artists as a (a.mbid)}
 					{@const open = () => (a.in_library ? goto(`/title/${a.in_library}`) : ask({ kind: 'music', a }))}
@@ -623,7 +623,7 @@
 							<div class="spread">
 								<span class="a-title">
 									<strong>{a.name}</strong>
-									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title="{a.name} on MusicBrainz" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>MusicBrainz</a>
+									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title={tx.on_musicbrainz(a.name)} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{tx.musicbrainz}</a>
 								</span>
 								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small {st.tone}">{st.label}</span>{/if}
 							</div>
@@ -642,9 +642,9 @@
 
 	{#if artists !== null}
 		{#if !artists.length && !songs.length && !records.length}
-			<p class="empty">Nothing found for “{searched}”.</p>
+			<p class="empty">{tx.nothing_found_for(searched)}</p>
 		{:else}
-			{#if musicProblem}<p class="muted small">{musicProblem}: search again to try again.</p>{/if}
+			{#if musicProblem}<p class="muted small">{tx.search_again_to_try_again(musicProblem)}</p>{/if}
 			<!-- the group that answers the search best first: "Blur" the band, "Song 2" the song -->
 			{#if musicFirst === 'artists'}
 				{@render artistGroup()}{@render albumGroup()}{@render songGroup()}
@@ -680,7 +680,7 @@
 
 	{#if results !== null}
 		{#if results.length === 0}
-			<p class="empty">No {info.plural} found for “{searched}”.</p>
+			<p class="empty">{tx.no_found_for(info.plural, searched)}</p>
 		{:else}
 			<div class="results">
 				{#each results as r (r.tmdb_id)}
@@ -718,34 +718,33 @@
 						<Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager />
 					{/if}
 					<div>
-						<h2 id="add-title">Add {name}</h2>
+						<h2 id="add-title">{tx.add(name)}</h2>
 						<p class="muted small">
 							{#if rel}
-								{rel.what === 'song' ? 'Song' : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? 'album').replace(/^./, (c) => c.toUpperCase())}
-								by {rel.pick?.artist ?? rel.artist}{rel.what === 'album' && rel.pick?.year ? ` · ${rel.pick.year}` : ''}
+								{tx.by(rel.what === 'song' ? 'Song' : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? 'album').replace(/^./, (c) => c.toUpperCase()), rel.pick?.artist ?? rel.artist, rel.what === 'album' && rel.pick?.year ? ` · ${rel.pick.year}` : '')}
 							{:else}
-								{kindOf(pending.kind).label} · nothing is added or downloaded until you confirm
+								{tx.nothing_is_added_or_downloaded_until(kindOf(pending.kind).label)}
 							{/if}
 						</p>
 						<!-- to be sure it's the right one before anything downloads -->
 						{#if rel}
 							{#if rel.pick}
-								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
+								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
 								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
-									<span class="have-badge small">In your library</span>
+									<span class="have-badge small">{tx.in_your_library}</span>
 								{:else if rel.pick.have === 'wanted'}
-									<span class="have-badge small">On its way</span>
+									<span class="have-badge small">{tx.on_its_way}</span>
 								{/if}
 							{/if}
 						{:else if pending.kind === 'music'}
-							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">Check it on MusicBrainz ↗</a>
+							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
 						{:else}
-							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">Check it on TMDB ↗</a>
+							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
 							<!-- what's there already: a badge (it's added without searching) -->
 							{#if inServer(pending.kind, pending.r.tmdb_id)}
-								<span class="have-badge small">In {server.app}</span>
+								<span class="have-badge small">{tx.in_2(server.app)}</span>
 							{:else if onDisk}
-								<span class="have-badge small" title={onDisk.name}>In your library folder · {onDisk.files} file{onDisk.files === 1 ? '' : 's'}</span>
+								<span class="have-badge small" title={onDisk.name}>{tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}</span>
 							{/if}
 						{/if}
 					</div>
@@ -755,14 +754,13 @@
 					{#if rel.problem}
 						<p class="notice error small">{rel.problem}</p>
 					{:else if !rel.pick}
-						<p class="muted small">Finding it on MusicBrainz…</p>
+						<p class="muted small">{tx.finding_it_on_musicbrainz}</p>
 					{:else if rel.what === 'song'}
 						<p class="small about">
-							From the {KIND_WORD[rel.pick.album_kind] ?? 'release'} <strong>{rel.pick.album}</strong>{rel.pick.year ? ` (${rel.pick.year})` : ''}.
-							Only this song is downloaded{rel.pick.album_kind === 'single' ? '' : ', not the rest of the album'}.
+							{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? 'release')} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : ', not the rest of the album')}
 						</p>
 					{:else}
-						<p class="small about">Only this {KIND_WORD[rel.pick.album_kind] ?? 'album'} is downloaded, not the rest of {rel.pick.artist}'s music.</p>
+						<p class="small about">{tx.only_this_is_downloaded_not_the(KIND_WORD[rel.pick.album_kind] ?? 'album', rel.pick.artist)}</p>
 					{/if}
 				{/if}
 				<!-- what it's about: to be sure it's the right one (search results and Trending) -->
@@ -773,7 +771,7 @@
 				{#if shots.length}
 					<div class="shots">
 						{#each shots as url, i (url)}
-							<button type="button" class="shot" onclick={() => (viewing = i)} aria-label="Show scene {i + 1} of {shots.length} larger">
+							<button type="button" class="shot" onclick={() => (viewing = i)} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
 								<img src={url} alt="" loading="lazy" />
 							</button>
 						{/each}
@@ -781,7 +779,7 @@
 				{/if}
 				{#if cast.length}
 					<div class="cast-row">
-						<span class="small muted">Cast</span>
+						<span class="small muted">{tx.cast}</span>
 						<CastList {cast} />
 					</div>
 				{/if}
@@ -790,10 +788,10 @@
 				<summary>
 					{profiles.find((x) => x.id === profile)?.name ?? ''}
 					{#if pending.kind === 'series'}· {MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
-					<span class="muted small">(from <a href="/settings/rules">Download rules</a>) · Change for this title</span>
+					<span class="muted small">{tx.from_2} <a href="/settings/rules">{tx.download_rules}</a>{tx.change_for_this_title}</span>
 				</summary>
 				<label class="field">
-					Quality
+					{tx.quality}
 					<select bind:value={profile} required>
 						{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 					</select>
@@ -801,27 +799,27 @@
 
 				{#if pending.kind === 'series'}
 					<label class="field">
-						Download
+						{tx.download}
 						<select bind:value={monitorMode}>
 							{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 						</select>
 					</label>
 				{:else if pending.kind === 'music' && !rel}
 					<label class="field">
-						Download
+						{tx.download}
 						<select bind:value={artistMode}>
 							{#each ARTIST_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 						</select>
 					</label>
 					<fieldset class="kinds">
-						<legend class="small">Which kinds</legend>
+						<legend class="small">{tx.which_kinds}</legend>
 						{#each KINDS as [v, l] (v)}
 							<label class="inline check small"><input type="checkbox" value={v} bind:group={albumKinds} /> {l}</label>
 						{/each}
 					</fieldset>
 				{:else if pending.kind !== 'music'}
 					<label class="field">
-						Start searching
+						{tx.start_searching}
 						<select bind:value={availability}>
 							{#each AVAIL as [v, l] (v)}<option value={v}>{l}</option>{/each}
 						</select>
@@ -830,18 +828,18 @@
 				</details>
 
 				<label class="field">
-					Library folder
+					{tx.library_folder}
 					<input bind:value={folder} list="folder-choices" spellcheck="false" autocomplete="off" />
 					<datalist id="folder-choices">
 						{#each foldersFor(pending.kind) as d (d.id)}<option value={d.path}>{d.name}</option>{/each}
 					</datalist>
 					<span class="muted small">
 						{#if !folder.trim() || folder.trim() === defaultFolder(pending.kind)?.path}
-							The {defaultFolder(pending.kind)?.name ?? ''} folder from Settings (it follows any change there).
+							{tx.the_folder_from_settings_it_follows(defaultFolder(pending.kind)?.name ?? '')}
 						{:else if foldersFor(pending.kind).some((d) => d.path === folder.trim())}
-							One of your library folders.
+							{tx.one_of_your_library_folders}
 						{:else}
-							A new folder: it's created, and added to Settings → Library with the same naming.
+							{tx.a_new_folder_it_s_created}
 						{/if}
 					</span>
 				</label>
@@ -853,52 +851,51 @@
 						{#if own.own}
 							{@const it = own.own}
 							<div class="notice warn stack">
-								<span><strong>{it.name}</strong> looks like the {kindOf(pending.kind).possessive} own folder ({found(pending.kind, it)}), not a library folder.</span>
-								<button type="button" onclick={() => (folder = it.library_folder)}>Use {it.library_folder} as the library folder</button>
+								<span><strong>{it.name}</strong> {tx.looks_like_the_own_folder_not(kindOf(pending.kind).possessive, found(pending.kind, it))}</span>
+								<button type="button" onclick={() => (folder = it.library_folder)}>{tx.use_as_the_library_folder(it.library_folder)}</button>
 							</div>
 						{/if}
 						{#each own.choices as ch (ch.name)}
 							<label class="check">
 								<input type="radio" name="own" value="use:{ch.name}" bind:group={ownPick} />
-								<span>Use existing: <strong>{ch.name}</strong> <span class="muted small">found, {found(pending.kind, ch)}</span></span>
+								<span>{tx.use_existing} <strong>{ch.name}</strong> <span class="muted small">{tx.found(found(pending.kind, ch))}</span></span>
 							</label>
 						{/each}
 						<label class="check">
 							<input type="radio" name="own" value="new" bind:group={ownPick} />
-							<span>{own.choices.length ? 'New folder: ' : ''}<strong>{own.suggested}</strong> <span class="muted small">(created when the first file arrives)</span></span>
+							<span>{own.choices.length ? 'New folder: ' : ''}<strong>{own.suggested}</strong> <span class="muted small">{tx.created_when_the_first_file_arrives}</span></span>
 						</label>
 						<label class="check">
 							<input type="radio" name="own" value="other" bind:group={ownPick} />
-							<span class="grow-row">Other:
-								<input class="grow" bind:value={ownOther} onfocus={() => (ownPick = 'other')} placeholder="a folder name in there" spellcheck="false" aria-label="Other folder name" /></span>
+							<span class="grow-row">{tx.other}
+								<input class="grow" bind:value={ownOther} onfocus={() => (ownPick = 'other')} placeholder={tx.a_folder_name_in_there} spellcheck="false" aria-label={tx.other_folder_name} /></span>
 						</label>
-						<span class="muted small">New files go into this folder, whatever the naming says.</span>
+						<span class="muted small">{tx.new_files_go_into_this_folder}</span>
 					</fieldset>
 				{/if}
 
 				{#if rel || !(pending.kind !== 'movie' && (isMusic ? artistMode : monitorMode) === 'none')}
 					<label class="inline check">
-						<input type="checkbox" bind:checked={searchNow} /> Search for it right away
+						<input type="checkbox" bind:checked={searchNow} /> {tx.search_for_it_right_away}
 					</label>
 				{/if}
 				<p class="muted small hint">
 					{#if pending.kind === 'series' && monitorMode === 'future'}
-						Episodes that have already aired aren't downloaded; new ones are, as they air.
+						{tx.episodes_that_have_already_aired_aren}
 					{:else if rel}
-						You can change this later on {rel.pick?.artist ?? rel.artist}'s page.
+						{tx.you_can_change_this_later_on(rel.pick?.artist ?? rel.artist)}
 					{:else if pending.kind === 'music' && artistMode === 'future'}
-						Albums already out aren't downloaded; new ones are, when they're released.
+						{tx.albums_already_out_aren_t_downloaded}
 					{:else if pending.kind === 'movie'}
-						“Any” quality also accepts releases that don't name theirs, such as public-domain films from Internet
-						Archive.
+						{tx.any_quality_also_accepts_releases_that}
 					{:else}
-						You can change this later on its page.
+						{tx.you_can_change_this_later_on_2}
 					{/if}
 				</p>
 
 				{#if error}<p class="notice error">{error.message}</p>{/if}
 				<div class="row end">
-					<button type="button" onclick={close} disabled={adding !== null || addingArtist !== null}>Cancel</button>
+					<button type="button" onclick={close} disabled={adding !== null || addingArtist !== null}>{tx.cancel}</button>
 					<button
 						class="primary"
 						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !rel.pick)}
@@ -906,24 +903,24 @@
 						{#if adding !== null || addingArtist !== null}
 							{isMusic ? 'Adding… (asking MusicBrainz)' : 'Adding…'}
 						{:else}
-							Add
+							{tx.add_4}
 						{/if}
 					</button>
 				</div>
 			</form>
 		{/if}
 	</dialog>
-	<dialog class="viewer" bind:this={viewer} onclose={() => (viewing = null)} onkeydown={viewerKey} aria-label="Scene">
+	<dialog class="viewer" bind:this={viewer} onclose={() => (viewing = null)} onkeydown={viewerKey} aria-label={tx.scene}>
 		{#if viewing !== null && shots[viewing]}
 			<!-- a click anywhere but the picture or the arrows closes it (keys: Esc, ← →) -->
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="stage" onclick={(e) => { if (e.target === e.currentTarget) viewer?.close(); }}>
 				{#if shots.length > 1}
-					<button type="button" class="nav prev" onclick={() => step(-1)} aria-label="Previous scene">‹</button>
+					<button type="button" class="nav prev" onclick={() => step(-1)} aria-label={tx.previous_scene}>‹</button>
 				{/if}
-				<img src={shots[viewing]} alt="Scene {viewing + 1} of {shots.length}" />
+				<img src={shots[viewing]} alt={tx.scene_of(viewing + 1, shots.length)} />
 				{#if shots.length > 1}
-					<button type="button" class="nav next" onclick={() => step(1)} aria-label="Next scene">›</button>
+					<button type="button" class="nav next" onclick={() => step(1)} aria-label={tx.next_scene}>›</button>
 				{/if}
 			</div>
 		{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Settings > Users (admins): who signs in. Add someone (invite-only: there's no sign-up),
 	// say who they are on your media server, and send them their invite: a message to copy
 	// or share, or to email when email is set up. Switch them on or off; how their requests
@@ -324,45 +325,45 @@
 
 <div class="card stack">
 	<p class="muted small">
-		Friends and family can ask for movies and shows (and music); you approve, and they watch in {opts?.server || 'your media server'}.
-		<a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">How it works</a>
+		{tx.friends_and_family_can_ask_for(opts?.server || 'your media server')}
+		<a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
 	{#if noServer}
 		<p class="notice warn small">
-			Requests need a media server, where people watch what they asked for. <a href="/settings/connections#media-servers">Connect Plex, Jellyfin or Emby</a> first.
+			{tx.requests_need_a_media_server_where} <a href="/settings/connections#media-servers">{tx.connect_plex_jellyfin_or_emby}</a> {tx.first}
 		</p>
 	{:else}
 		<div class="adders">
-			{#if hasPlex}<button class:primary={adding_mode !== 'plex'} class:on={adding_mode === 'plex'} onclick={() => (adding_mode = adding_mode === 'plex' ? null : 'plex')}>Add from Plex</button>{/if}
-			<button class:on={adding_mode === 'invite'} onclick={() => (adding_mode = adding_mode === 'invite' ? null : 'invite')}>Invite someone</button>
+			{#if hasPlex}<button class:primary={adding_mode !== 'plex'} class:on={adding_mode === 'plex'} onclick={() => (adding_mode = adding_mode === 'plex' ? null : 'plex')}>{tx.add_from_plex}</button>{/if}
+			<button class:on={adding_mode === 'invite'} onclick={() => (adding_mode = adding_mode === 'invite' ? null : 'invite')}>{tx.invite_someone}</button>
 		</div>
 
 		{#if adding_mode === 'plex'}
 			<!-- the people you share Plex with, not in Fetchbox yet: one click each -->
 			<div class="panel">
-				<p class="small muted">People you share Plex with. They sign in with Plex; a managed Plex Home user gets an invite link for a password instead.</p>
+				<p class="small muted">{tx.people_you_share_plex_with_they}</p>
 				{#if notAdded.length}
 					<ul class="plexlist">
 						{#each notAdded as m (key(m))}
 							<li>
 								<span>{m.name} <span class="muted small">{m.where === 'home' ? (m.managed ? 'Plex Home · managed' : 'Plex Home') : 'friend'}</span></span>
-								<button class="small" disabled={adding} onclick={() => addFromPlex(m)}>Add</button>
+								<button class="small" disabled={adding} onclick={() => addFromPlex(m)}>{tx.add_4}</button>
 							</li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="small">Everyone you share Plex with is here already. To add someone new, share Plex with them first (Plex › Manage Library Access).</p>
+					<p class="small">{tx.everyone_you_share_plex_with_is}</p>
 				{/if}
 			</div>
 		{:else if adding_mode === 'invite'}
 			<!-- anyone else: a link to choose a password -->
 			<form class="panel add" onsubmit={add}>
-				<label class="grow">Name <input bind:value={name} placeholder="Sam" maxlength="100" /></label>
-				<label class="grow">Email <input type="email" bind:value={email} placeholder="Optional: to email the link" maxlength="320" /></label>
-				<label>Role
+				<label class="grow">{tx.name} <input bind:value={name} placeholder={tx.sam} maxlength="100" /></label>
+				<label class="grow">{tx.email} <input type="email" bind:value={email} placeholder={tx.optional_to_email_the_link} maxlength="320" /></label>
+				<label>{tx.role}
 					<select bind:value={role}>
-						<option value="requester">Requester</option>
-						<option value="admin">Admin</option>
+						<option value="requester">{tx.requester}</option>
+						<option value="admin">{tx.admin}</option>
 					</select>
 				</label>
 				<button class="primary" disabled={adding || !name.trim()}>{adding ? 'Adding…' : 'Create invite'}</button>
@@ -372,37 +373,37 @@
 
 	{#if invite}
 		<div class="notice info invite stack">
-			<strong>Send {invite.user.name} their invite</strong>
-			<textarea bind:value={invite.message} rows="4" aria-label="Invite message"></textarea>
+			<strong>{tx.send_their_invite(invite.user.name)}</strong>
+			<textarea bind:value={invite.message} rows="4" aria-label={tx.invite_message}></textarea>
 			{#if homeOnly}
-				<p class="small warn-text">This link only works on your home network. To let people in from anywhere, set a public address under <a href="/settings/network">Settings › Network</a>.</p>
+				<p class="small warn-text">{tx.this_link_only_works_on_your} <a href="/settings/network">{tx.settings_network}</a>.</p>
 			{/if}
 			<div class="row wrap">
 				<button class="small" onclick={copy}>{copied ? 'Copied ✓' : 'Copy message'}</button>
-				{#if canShare}<button class="small" onclick={share}>Share…</button>{/if}
+				{#if canShare}<button class="small" onclick={share}>{tx.share}</button>{/if}
 				{#if opts?.email}
 					<span class="mail">
-						<input type="email" bind:value={invite.to} placeholder="Their email" aria-label="Their email" />
+						<input type="email" bind:value={invite.to} placeholder={tx.their_email} aria-label={tx.their_email} />
 						<button class="small" onclick={sendEmail} disabled={sending || !invite.to.trim()}>{sending ? 'Sending…' : 'Send by email'}</button>
 					</span>
 				{/if}
-				<button class="small" onclick={() => (invite = null)}>Done</button>
+				<button class="small" onclick={() => (invite = null)}>{tx.done}</button>
 			</div>
-			{#if sent}<p class="small ok-text">Emailed to {sent} ✓</p>{/if}
-			{#if !opts?.email}<p class="small muted">To email invites, set up email under <a href="/settings/connections#notifications">Notifications</a>.</p>{/if}
+			{#if sent}<p class="small ok-text">{tx.emailed_to(sent)}</p>{/if}
+			{#if !opts?.email}<p class="small muted">{tx.to_email_invites_set_up_email} <a href="/settings/connections#notifications">{tx.notifications}</a>.</p>{/if}
 		</div>
 	{/if}
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	{#if !noServer && hasPlex}
 		<div class="ways small">
-			<label class="switch"><input type="checkbox" checked={openPlex} onchange={(e) => setOpen(e.currentTarget.checked)} /> Anyone I share Plex with can sign in</label>
-			<span class="muted">(off: only people added here)</span>
+			<label class="switch"><input type="checkbox" checked={openPlex} onchange={(e) => setOpen(e.currentTarget.checked)} /> {tx.anyone_i_share_plex_with_can}</label>
+			<span class="muted">{tx.off_only_people_added_here}</span>
 		</div>
 	{/if}
 
 	{#if users === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{tx.loading}</p>
 	{:else}
 		<ul class="users">
 			{#each users as u (u.id)}
@@ -415,10 +416,10 @@
 							<span class="line1">
 								<strong>{u.name}{u.id === me ? ' (you)' : ''}</strong>
 								<span class="tag">{u.role === 'admin' ? 'Admin' : 'Requester'}</span>
-								{#if !u.enabled}<span class="tag warn">Off</span>{/if}
-								{#if u.invite_pending}<span class="tag warn">Invite not used</span>{/if}
-								{#if u.watchlist?.error}<span class="tag warn">Watchlist problem</span>{/if}
-								{#if u.waiting}<span class="tag accent">{u.waiting} waiting</span>{/if}
+								{#if !u.enabled}<span class="tag warn">{tx.off}</span>{/if}
+								{#if u.invite_pending}<span class="tag warn">{tx.invite_not_used}</span>{/if}
+								{#if u.watchlist?.error}<span class="tag warn">{tx.watchlist_problem}</span>{/if}
+								{#if u.waiting}<span class="tag accent">{tx.waiting(u.waiting)}</span>{/if}
 							</span>
 							<span class="muted small">{summary(u)}</span>
 						</span>
@@ -430,7 +431,7 @@
 							{#if u.role === 'requester'}
 								<section>
 									<h4>{opts?.server || 'Media server'}</h4>
-									<label class="field">Who they are there
+									<label class="field">{tx.who_they_are_there}
 										<select
 											value={key(u.media_user)}
 											disabled={busy === u.id}
@@ -441,7 +442,7 @@
 												else change(u, { media_user: who });
 											}}
 										>
-											<option value="">Not linked</option>
+											<option value="">{tx.not_linked}</option>
 											{#if u.media_user && !byKey(key(u.media_user))}<option value={key(u.media_user)}>{u.media_user.name}</option>{/if}
 											{#each people as m (key(m))}<option value={key(m)}>{label(m)}</option>{/each}
 										</select>
@@ -470,7 +471,7 @@
 															<span class="fate {t.state}">{fate(t)}</span>
 														</li>
 													{:else}
-														<li class="small muted">Nothing read from it yet.</li>
+														<li class="small muted">{tx.nothing_read_from_it_yet}</li>
 													{/each}
 												</ul>
 											{/if}
@@ -479,16 +480,16 @@
 								</section>
 
 								<section>
-									<h4>Requests</h4>
-									<label class="field">When they request something
+									<h4>{tx.requests}</h4>
+									<label class="field">{tx.when_they_request_something}
 										<select value={u.auto_approve ? 'auto' : 'ask'} disabled={busy === u.id} onchange={(e) => change(u, { auto_approve: e.currentTarget.value === 'auto' })}>
-											<option value="ask">Ask me first</option>
-											<option value="auto">Approve it automatically</option>
+											<option value="ask">{tx.ask_me_first}</option>
+											<option value="auto">{tx.approve_it_automatically}</option>
 										</select>
 									</label>
 									<div class="field">
-										<span>They can request</span>
-										<span class="checks" role="group" aria-label="What they can request">
+										<span>{tx.they_can_request}</span>
+										<span class="checks" role="group" aria-label={tx.what_they_can_request}>
 											{#each KINDS as [k, label] (k)}
 												<label class="switch"><input type="checkbox" checked={allows(u, k)} disabled={busy === u.id} onchange={(e) => toggleKind(u, k, e.currentTarget.checked)} /> {label}</label>
 											{/each}
@@ -496,31 +497,31 @@
 									</div>
 									<label class="switch">
 										<input type="checkbox" checked={u.keep_forever} disabled={busy === u.id} onchange={(e) => change(u, { keep_forever: e.currentTarget.checked })} />
-										They can choose to keep things for good
+										{tx.they_can_choose_to_keep_things}
 									</label>
 								</section>
 							{/if}
 
 							<section>
-								<h4>Notify them</h4>
-								<p class="hint small">Besides the bell in Fetchbox.</p>
+								<h4>{tx.notify_them}</h4>
+								<p class="hint small">{tx.besides_the_bell_in_fetchbox}</p>
 								<div class="notify">
 									<label class="switch">
 										<input type="checkbox" checked={u.notify_email} disabled={busy === u.id || !opts?.email} onchange={(e) => change(u, { notify_email: e.currentTarget.checked })} />
-										By email
+										{tx.by_email}
 									</label>
 									<input
 										type="email"
-										placeholder="Their email"
+										placeholder={tx.their_email}
 										value={u.email ?? ''}
-										aria-label="Their email"
+										aria-label={tx.their_email}
 										onchange={(e) => change(u, { email: e.currentTarget.value })}
 									/>
 								</div>
-								{#if !opts?.email}<p class="hint small">To email, set up email under <a href="/settings/connections#notifications">Notifications</a>.</p>{/if}
-								<label class="field">Push to their phone (ntfy)
+								{#if !opts?.email}<p class="hint small">{tx.to_email_set_up_email_under} <a href="/settings/connections#notifications">{tx.notifications}</a>.</p>{/if}
+								<label class="field">{tx.push_to_their_phone_ntfy}
 									<input
-										placeholder="https://ntfy.sh/a-topic-only-they-know"
+										placeholder={tx.https_ntfy_sh_a_topic_only}
 										value={u.ntfy_url ?? ''}
 										spellcheck="false"
 										onchange={(e) => change(u, { ntfy_url: e.currentTarget.value })}
@@ -528,27 +529,27 @@
 								</label>
 								{#if u.notify_email || u.ntfy_url}
 									<div class="actions">
-										<button class="small" onclick={() => testNotify(u)}>Send a test</button>
+										<button class="small" onclick={() => testNotify(u)}>{tx.send_a_test}</button>
 										{#if tested[u.id]}<span class="small muted">{tested[u.id]}</span>{/if}
 									</div>
 								{/if}
 							</section>
 
 							<section>
-								<h4>Account</h4>
+								<h4>{tx.account}</h4>
 								<label class="switch" title={u.id === me ? "You can't switch yourself off" : ''}>
 									<input type="checkbox" checked={u.enabled} disabled={busy === u.id || u.id === me} onchange={(e) => change(u, { enabled: e.currentTarget.checked })} />
-									Allowed to sign in
+									{tx.allowed_to_sign_in}
 								</label>
 								<p class="hint small">
-									Signs in with {u.invite_pending ? 'nothing yet (invite not used)' : u.signs_in_with.map((w) => WAYS[w] ?? w).join(' or ') || '—'}{u.email ? ` · ${u.email}` : ''}
+									{tx.signs_in_with(u.invite_pending ? 'nothing yet (invite not used)' : u.signs_in_with.map((w) => WAYS[w] ?? w).join(' or ') || '—', u.email ? ` · ${u.email}` : '')}
 								</p>
 								<div class="actions">
 									<button class="small" onclick={() => newLink(u)}>{u.invite_pending ? 'Send a new invite' : 'Send a link to set a new password'}</button>
 									{#if u.id !== me}
-										<button class="small" onclick={() => post(`/users/${u.id}/sign-out`, {})}>Sign out everywhere</button>
+										<button class="small" onclick={() => post(`/users/${u.id}/sign-out`, {})}>{tx.sign_out_everywhere}</button>
 										<button class="small" onclick={() => change(u, { role: u.role === 'admin' ? 'requester' : 'admin' })}>{u.role === 'admin' ? 'Make requester' : 'Make admin'}</button>
-										<button class="small danger" onclick={() => remove(u)}>Delete</button>
+										<button class="small danger" onclick={() => remove(u)}>{tx.delete}</button>
 									{/if}
 								</div>
 							</section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, type S } from '#lib/api.ts';
 
@@ -96,11 +97,11 @@
 
 <main>
 	<div class="spread">
-		<h1>Activity</h1>
+		<h1>{tx.activity}</h1>
 		<div class="row tabs" role="tablist">
-			<button role="tab" aria-selected={tab === 'history'} class:active={tab === 'history'} onclick={() => (tab = 'history')}>History</button>
+			<button role="tab" aria-selected={tab === 'history'} class:active={tab === 'history'} onclick={() => (tab = 'history')}>{tx.history}</button>
 			<button role="tab" aria-selected={tab === 'blocklist'} class:active={tab === 'blocklist'} onclick={() => (tab = 'blocklist')}>
-				Blocklist{#if blocks?.length} ({blocks.length}){/if}
+				{tx.blocklist}{#if blocks?.length} ({blocks.length}){/if}
 			</button>
 		</div>
 	</div>
@@ -108,15 +109,15 @@
 
 	{#if tab === 'history'}
 		<div class="row small filters">
-			<select bind:value={category} aria-label="What">
+			<select bind:value={category} aria-label={tx.what}>
 				{#each CATEGORIES as [value, name] (value)}<option {value}>{name}</option>{/each}
 			</select>
-			<label class="inline"><input type="checkbox" bind:checked={problems} /> Only problems</label>
+			<label class="inline"><input type="checkbox" bind:checked={problems} /> {tx.only_problems}</label>
 		</div>
 		{#if entries === null}
-			<p class="muted">Loading…</p>
+			<p class="muted">{tx.loading}</p>
 		{:else if entries.length === 0}
-			<p class="muted">Nothing yet{category || problems ? ' for that' : ''}.</p>
+			<p class="muted">{tx.nothing_yet_2(category || problems ? ' for that' : '')}</p>
 		{:else}
 			<div class="table-wrap">
 				<table class="log">
@@ -139,11 +140,11 @@
 			{#if cursor}<button onclick={() => loadHistory(true)} disabled={busy}>{busy ? 'Loading…' : 'Older'}</button>{/if}
 		{/if}
 	{:else if blocks === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{tx.loading}</p>
 	{:else if blocks.length === 0}
-		<p class="muted">Nothing is blocklisted. A release is, when you use Redownload or when its download fails, so it isn't grabbed again.</p>
+		<p class="muted">{tx.nothing_is_blocklisted_a_release_is}</p>
 	{:else}
-		<p class="muted small">Releases Fetchbox won't grab again. Unblock one to let it be grabbed.</p>
+		<p class="muted small">{tx.releases_fetchbox_won_t_grab_again}</p>
 		<div class="table-wrap">
 			<table class="log">
 				<tbody>
@@ -155,7 +156,7 @@
 								{#if b.title_id && names[b.title_id]}<a class="small" href="/title/{b.title_id}">{names[b.title_id]}</a>{/if}
 								{#if b.reason}<div class="muted small">{b.reason}</div>{/if}
 							</td>
-							<td class="act"><button class="small" onclick={() => unblock(b)}>Unblock</button></td>
+							<td class="act"><button class="small" onclick={() => unblock(b)}>{tx.unblock}</button></td>
 						</tr>
 					{/each}
 				</tbody>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, patch, post, type S } from './api.ts';
 
@@ -157,12 +158,9 @@
 </script>
 
 <div class="card stack">
-	<h3>Plex</h3>
+	<h3>{tx.plex}</h3>
 	<p class="muted small">
-		Anything bookmarked with <strong>+ Watchlist</strong> in a Plex app (TV, phone, plex.tv) is added here and downloaded, then
-		shows up in Plex. Sign in once for each person whose watchlist to follow: it's Plex's own page, so no password is
-		typed here (or, with Plex under Media servers, use the token it was added with). A title removed from the
-		library isn't added back.
+		{tx.anything_bookmarked_with} <strong>{tx.watchlist}</strong> {tx.in_a_plex_app_tv_phone}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
@@ -171,9 +169,9 @@
 		<div class="spread account">
 			<div>
 				<strong>{a.username}</strong>
-				{#if !a.enabled}<span class="badge">Paused</span>{/if}
+				{#if !a.enabled}<span class="badge">{tx.paused}</span>{/if}
 				<div class="muted small">
-					{#if a.last_error}<span class="warn-text">{a.last_error}</span>{:else if a.last_sync_at}Read {ago(a.last_sync_at)}{countText(a.last_count)}{:else}Not read yet{/if}
+					{#if a.last_error}<span class="warn-text">{a.last_error}</span>{:else if a.last_sync_at}{tx.read(ago(a.last_sync_at), countText(a.last_count))}{:else}{tx.not_read_yet}{/if}
 				</div>
 			</div>
 			<div class="row">
@@ -183,7 +181,7 @@
 					disabled={!!busy}
 					onclick={async () =>
 						(await ask(`Stop following ${a.username}'s watchlist? What it added stays in the library.`, 'Stop following', true)) &&
-						act(a.id, () => del(`/watchlist/accounts/${a.id}`))}>Remove</button
+						act(a.id, () => del(`/watchlist/accounts/${a.id}`))}>{tx.remove}</button
 				>
 			</div>
 		</div>
@@ -197,32 +195,30 @@
 					disabled={!!busy || signingIn}
 					onclick={() =>
 						act('server', () => post('/watchlist/accounts/from-server', { server_id: srv.id }), `Following the watchlist of the Plex account ${srv.name} was added with.`)}
-					>Use {srv.name}'s token</button
+					>{tx.use_s_token(srv.name)}</button
 				>
 			{/each}
 		{/if}
 		<button class={accounts.length || servers.length ? '' : 'primary'} onclick={signIn} disabled={signingIn}>
 			{signingIn ? 'Waiting for Plex… (approve Fetchbox in the tab that opened)' : accounts.length ? 'Sign in another Plex account' : 'Sign in with Plex'}
 		</button>
-		{#if signingIn}<button class="link" onclick={() => (signingIn = false)}>Cancel</button>{/if}
+		{#if signingIn}<button class="link" onclick={() => (signingIn = false)}>{tx.cancel}</button>{/if}
 		{#if following}
 			<button onclick={checkNow} disabled={!!busy}>{busy === 'sync' ? 'Checking…' : 'Check now'}</button>
 		{/if}
 	</div>
 
-	<h3>Trakt</h3>
+	<h3>{tx.trakt}</h3>
 	<p class="muted small">
-		Follow anyone's public Trakt watchlist the same way (Trakt works with Plex, Jellyfin and Emby alike). Trakt asks for a
-		free <a href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noreferrer">API app</a>: any name, redirect
-		URI <code>urn:ietf:wg:oauth:2.0:oob</code>; paste its Client ID here.
+		{tx.follow_anyone_s_public_trakt_watchlist} <a href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noreferrer">{tx.api_app}</a>{tx.any_name_redirect_uri} <code>urn:ietf:wg:oauth:2.0:oob</code>{tx.paste_its_client_id_here}
 	</p>
 	{#each trakt as u (u.id)}
 		<div class="spread account">
 			<div>
-				<strong>{u.username}</strong> <span class="muted small">on Trakt</span>
-				{#if !u.enabled}<span class="badge">Paused</span>{/if}
+				<strong>{u.username}</strong> <span class="muted small">{tx.on_trakt}</span>
+				{#if !u.enabled}<span class="badge">{tx.paused}</span>{/if}
 				<div class="muted small">
-					{#if u.last_error}<span class="warn-text">{u.last_error}</span>{:else if u.last_sync_at}Read {ago(u.last_sync_at)}{countText(u.last_count)}{:else}Not read yet{/if}
+					{#if u.last_error}<span class="warn-text">{u.last_error}</span>{:else if u.last_sync_at}{tx.read(ago(u.last_sync_at), countText(u.last_count))}{:else}{tx.not_read_yet}{/if}
 				</div>
 			</div>
 			<div class="row">
@@ -232,7 +228,7 @@
 					disabled={!!busy}
 					onclick={async () =>
 						(await ask(`Stop following ${u.username}'s Trakt watchlist? What it added stays in the library.`, 'Stop following', true)) &&
-						act(u.id, () => del(`/watchlist/trakt/${u.id}`))}>Remove</button
+						act(u.id, () => del(`/watchlist/trakt/${u.id}`))}>{tx.remove}</button
 				>
 			</div>
 		</div>
@@ -242,29 +238,29 @@
 			class="row"
 			onsubmit={(e) => (e.preventDefault(), act('trakt-key', async () => { await patch('/system/config', { watchlist: { trakt_client_id: traktKey.trim() } }); cfg = { ...cfg!, trakt_client_id: '********' }; traktKey = ''; }, 'Trakt Client ID saved.'))}
 		>
-			<input class="grow" type="password" placeholder="Trakt Client ID" bind:value={traktKey} autocomplete="off" required />
-			<button disabled={!!busy}>Save</button>
+			<input class="grow" type="password" placeholder={tx.trakt_client_id} bind:value={traktKey} autocomplete="off" required />
+			<button disabled={!!busy}>{tx.save}</button>
 		</form>
 	{:else if cfg}
 		<form
 			class="row"
 			onsubmit={(e) => (e.preventDefault(), act('trakt-user', async () => { await post('/watchlist/trakt', { username: traktUser.trim() }); traktUser = ''; }, 'Following that Trakt watchlist.'))}
 		>
-			<input class="grow" placeholder="Trakt username" bind:value={traktUser} autocomplete="off" required />
-			<button disabled={!!busy}>Follow</button>
-			<button type="button" class="link small" onclick={() => (cfg = { ...cfg!, trakt_client_id: null })}>Change Client ID</button>
+			<input class="grow" placeholder={tx.trakt_username} bind:value={traktUser} autocomplete="off" required />
+			<button disabled={!!busy}>{tx.follow}</button>
+			<button type="button" class="link small" onclick={() => (cfg = { ...cfg!, trakt_client_id: null })}>{tx.change_client_id}</button>
 		</form>
 	{/if}
 
-	<h3>Lists</h3>
-	<p class="muted small">Follow a public list the same way: a Letterboxd list or watchlist, or a TMDB list or collection (TMDB needs your key). IMDb lists can't be read by apps: import one into a TMDB list first.</p>
+	<h3>{tx.lists}</h3>
+	<p class="muted small">{tx.follow_a_public_list_the_same}</p>
 	{#each lists as l (l.id)}
 		<div class="spread account">
 			<div>
 				<a href={l.url} target="_blank" rel="noreferrer"><strong>{l.name}</strong></a> <span class="muted small">{LIST_SITE[l.kind] ?? l.kind}</span>
-				{#if !l.enabled}<span class="badge">Paused</span>{/if}
+				{#if !l.enabled}<span class="badge">{tx.paused}</span>{/if}
 				<div class="muted small">
-					{#if l.last_error}<span class="warn-text">{l.last_error}</span>{:else if l.last_sync_at}Read {ago(l.last_sync_at)}{countText(l.last_count)}{:else}Not read yet{/if}
+					{#if l.last_error}<span class="warn-text">{l.last_error}</span>{:else if l.last_sync_at}{tx.read(ago(l.last_sync_at), countText(l.last_count))}{:else}{tx.not_read_yet}{/if}
 				</div>
 			</div>
 			<div class="row">
@@ -273,36 +269,35 @@
 					class="small danger"
 					disabled={!!busy}
 					onclick={async () => (await ask(`Stop following ${l.name}? What it added stays in the library.`, 'Stop following', true)) && act(l.id, () => del(`/watchlist/lists/${l.id}`))}
-					>Remove</button
+					>{tx.remove}</button
 				>
 			</div>
 		</div>
 	{/each}
 	<form class="row" onsubmit={(e) => (e.preventDefault(), act('list', async () => { await post('/watchlist/lists', { url: listUrl.trim() }); listUrl = ''; }, 'Following that list.'))}>
-		<input class="grow" placeholder="https://letterboxd.com/you/list/…  or  https://www.themoviedb.org/list/…" bind:value={listUrl} autocomplete="off" required />
-		<button disabled={!!busy}>Follow</button>
+		<input class="grow" placeholder={tx.https_letterboxd_com_you_list_or} bind:value={listUrl} autocomplete="off" required />
+		<button disabled={!!busy}>{tx.follow}</button>
 	</form>
 
 	{#if following && cfg}
 		<p class="muted small">
-			Watchlisted titles get the defaults in <a href="/settings/rules">Download rules</a>: the quality for movies and for
-			shows, and which episodes of a show.
+			{tx.watchlisted_titles_get_the_defaults_in} <a href="/settings/rules">{tx.download_rules}</a>{tx.the_quality_for_movies_and_for}
 		</p>
 		<label class="check">
 			<input type="checkbox" checked={cfg.ask_first} onchange={(e) => save({ ask_first: e.currentTarget.checked })} />
-			Ask me first: watchlisted titles wait here for approval instead of downloading
+			{tx.ask_me_first_watchlisted_titles_wait}
 		</label>
 	{/if}
 
 	{#if waiting.length}
 		<div class="block">
-			<strong>Waiting for you ({waiting.length})</strong>
+			<strong>{tx.waiting_for_you(waiting.length)}</strong>
 			{#each waiting as i (i.id)}
 				<div class="spread line">
 					<span>{i.name} <span class="muted">{i.year ?? ''} · {i.kind === 'series' ? 'show' : 'movie'} · {who(i)}</span></span>
 					<span class="row">
-						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added, and being searched for.`)}>Approve</button>
-						<button class="small" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/dismiss`))}>Dismiss</button>
+						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added, and being searched for.`)}>{tx.approve}</button>
+						<button class="small" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/dismiss`))}>{tx.dismiss}</button>
 					</span>
 				</div>
 			{/each}
@@ -311,7 +306,7 @@
 
 	{#if recent.length}
 		<div class="block">
-			<strong>Recently from the watchlists</strong>
+			<strong>{tx.recently_from_the_watchlists}</strong>
 			{#each recent as i (i.id)}
 				<div class="line small">
 					<span class="badge {STATE[i.state]?.[0] ?? ''}">{STATE[i.state]?.[1] ?? i.state}</span>
@@ -319,7 +314,7 @@
 					<span class="muted">{i.year ?? ''} · {who(i)} · {ago(i.updated_at)}</span>
 					{#if i.state === 'skipped' && i.reason}<span class="muted">· {i.reason}</span>{/if}
 					{#if i.state === 'skipped' && i.tmdb_id}
-						<button class="link small" onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added.`)}>Try again</button>
+						<button class="link small" onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added.`)}>{tx.try_again}</button>
 					{/if}
 				</div>
 			{/each}

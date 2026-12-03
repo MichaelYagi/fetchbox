@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, post, type S } from './api.ts';
 
 	// Move settings between installs: export to a JSON file, import with a preview first.
@@ -81,35 +82,34 @@
 
 <div class="card stack">
 	<p class="muted small">
-		Copy every setting (profiles, indexers, clients, folders, naming, connections) to another Fetchbox, not your library
-		itself. Passwords and API keys are only included with a password, and then encrypted.
+		{tx.copy_every_setting_profiles_indexers_clients}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	<div class="row">
-		<button onclick={exportNow} disabled={!!busy || (password.length > 0 && password.length < 8)}>Export settings</button>
-		<input class="grow" type="password" placeholder="Password to include secrets (optional)" bind:value={password} autocomplete="new-password" />
+		<button onclick={exportNow} disabled={!!busy || (password.length > 0 && password.length < 8)}>{tx.export_settings}</button>
+		<input class="grow" type="password" placeholder={tx.password_to_include_secrets_optional} bind:value={password} autocomplete="new-password" />
 	</div>
 	<div class="row">
-		<label class="small muted">Import: <input type="file" accept=".json,application/json" onchange={onFile} /></label>
+		<label class="small muted">{tx.import} <input type="file" accept=".json,application/json" onchange={onFile} /></label>
 		{#if doc}
-			<input type="password" placeholder="Its password, if it has secrets" bind:value={importPassword} autocomplete="off" />
+			<input type="password" placeholder={tx.its_password_if_it_has_secrets} bind:value={importPassword} autocomplete="off" />
 			<button onclick={preview} disabled={!!busy}>{busy === 'preview' ? 'Comparing…' : 'Show what changes'}</button>
 		{/if}
 	</div>
 	{#if plan}
 		<div class="plan">
-			<strong>{fileName}: {changes(plan)} change{changes(plan) === 1 ? '' : 's'}</strong>
+			<strong>{tx.change(fileName, changes(plan), changes(plan) === 1 ? '' : 's')}</strong>
 			{#each Object.entries(plan.plan) as [area, p] (area)}
 				{#if p.create.length || p.update.length}
 					<div class="small">
 						<span class="area">{AREAS[area] ?? area}</span>
 						{#if p.create.length}<span class="badge ok">+ {p.create.join(', ')}</span>{/if}
-						{#if p.update.length}<span class="badge">changed: {p.update.join(', ')}</span>{/if}
+						{#if p.update.length}<span class="badge">{tx.changed(p.update.join(', '))}</span>{/if}
 					</div>
 				{/if}
 			{/each}
-			<p class="muted small">Nothing is deleted. Applying restarts Fetchbox; a backup first is a good idea.</p>
+			<p class="muted small">{tx.nothing_is_deleted_applying_restarts_fetchbox}</p>
 			<div><button class="primary" onclick={apply} disabled={!!busy || changes(plan) === 0}>{busy === 'apply' ? 'Importing…' : 'Import these changes'}</button></div>
 		</div>
 	{/if}

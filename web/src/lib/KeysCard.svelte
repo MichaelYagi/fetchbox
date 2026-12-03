@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Settings > General: API keys, for apps that talk to Fetchbox (Bazarr, nzb360, LunaSea
 	// through its Sonarr/Radarr addresses; scripts). A new key is shown once.
 	import { ago, ApiError, del, get, post, type S } from './api.ts';
@@ -63,16 +64,15 @@
 
 <div class="card stack">
 	<p class="muted small">
-		For apps that talk to Fetchbox: Bazarr, nzb360 and LunaSea connect as Sonarr (base URL <code>/sonarr</code>) or Radarr
-		(<code>/radarr</code>) with a key. <a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/compatibility.md" target="_blank" rel="noreferrer">How</a>
+		{tx.for_apps_that_talk_to_fetchbox} <code>/sonarr</code>{tx.or_radarr}<code>/radarr</code>{tx.with_a_key} <a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/compatibility.md" target="_blank" rel="noreferrer">{tx.how}</a>
 	</p>
 	{#if made}
 		<div class="notice info stack">
-			<span>Your new key for <strong>{made.name}</strong> (shown once):</span>
+			<span>{tx.your_new_key_for} <strong>{made.name}</strong> {tx.shown_once}</span>
 			<div class="row">
-				<input readonly value={made.key} onfocus={(e) => e.currentTarget.select()} aria-label="New key" />
+				<input readonly value={made.key} onfocus={(e) => e.currentTarget.select()} aria-label={tx.new_key} />
 				<button class="small" onclick={copy}>{copied ? 'Copied ✓' : 'Copy'}</button>
-				<button class="small" onclick={() => (made = null)}>Done</button>
+				<button class="small" onclick={() => (made = null)}>{tx.done}</button>
 			</div>
 		</div>
 	{/if}
@@ -83,16 +83,16 @@
 				<strong>{k.name}</strong> <span class="muted small">{full(k) ? 'Full access' : 'Read only'}</span>
 				<div class="muted small">{k.last_used_at ? `Used ${ago(k.last_used_at)}` : 'Not used yet'}</div>
 			</div>
-			<button class="small danger" onclick={() => revoke(k)}>Revoke</button>
+			<button class="small danger" onclick={() => revoke(k)}>{tx.revoke}</button>
 		</div>
 	{/each}
 	<form class="row new" onsubmit={create}>
-		<input class="grow" bind:value={name} placeholder="What it's for (Bazarr)" required maxlength="100" />
-		<select bind:value={access} aria-label="Access">
-			<option value="full">Full access</option>
-			<option value="read">Read only</option>
+		<input class="grow" bind:value={name} placeholder={tx.what_it_s_for_bazarr} required maxlength="100" />
+		<select bind:value={access} aria-label={tx.access}>
+			<option value="full">{tx.full_access}</option>
+			<option value="read">{tx.read_only}</option>
 		</select>
-		<button class="primary" disabled={busy || !name.trim()}>New key</button>
+		<button class="primary" disabled={busy || !name.trim()}>{tx.new_key}</button>
 	</form>
 </div>
 

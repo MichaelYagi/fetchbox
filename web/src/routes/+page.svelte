@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
@@ -185,22 +186,22 @@
 
 <main>
 	<div class="spread">
-		<h1>Library</h1>
+		<h1>{tx.library}</h1>
 		<div class="row tools">
-			<input placeholder="Filter" bind:value={filter} aria-label="Filter titles" />
-			<select bind:value={show} aria-label="Show">
-				<option value="all">Any status</option>
-				<option value="acquired">In library</option>
-				<option value="active">Downloading</option>
-				<option value="missing">Missing</option>
-				<option value="upcoming">Not out yet</option>
-				<option value="unmonitored">Not monitored</option>
+			<input placeholder={tx.filter} bind:value={filter} aria-label={tx.filter_titles} />
+			<select bind:value={show} aria-label={tx.show}>
+				<option value="all">{tx.any_status}</option>
+				<option value="acquired">{tx.in_library}</option>
+				<option value="active">{tx.downloading}</option>
+				<option value="missing">{tx.missing}</option>
+				<option value="upcoming">{tx.not_out_yet_2}</option>
+				<option value="unmonitored">{tx.not_monitored}</option>
 				{#if asked.size}
-					<option value="requested">Requested</option>
-					<option value="leaving">Leaving soon</option>
+					<option value="requested">{tx.requested}</option>
+					<option value="leaving">{tx.leaving_soon}</option>
 				{/if}
 			</select>
-			<a class="button primary" href="/add">Add</a>
+			<a class="button primary" href="/add">{tx.add_4}</a>
 		</div>
 	</div>
 
@@ -215,14 +216,13 @@
 	{#if error}
 		<p class="notice error">{error}</p>
 	{:else if titles === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{tx.loading}</p>
 	{:else if titles.length === 0}
 		<div class="empty card">
-			<p>Nothing here yet.</p>
-			<p><a class="button primary" href="/add">Add your first title</a></p>
+			<p>{tx.nothing_here_yet}</p>
+			<p><a class="button primary" href="/add">{tx.add_your_first_title}</a></p>
 			<p class="muted small">
-				Already have movies, shows or music on disk? <a href="/settings/library">Import them</a> from your library folders,
-				or <a href="/library/migrate">move from Radarr, Sonarr or Lidarr</a>.
+				{tx.already_have_movies_shows_or_music} <a href="/settings/library">{tx.import_them}</a> {tx.from_your_library_folders_or} <a href="/library/migrate">{tx.move_from_radarr_sonarr_or_lidarr_2}</a>.
 			</p>
 		</div>
 	{:else}
@@ -230,7 +230,7 @@
 			{#if leavingSoon.length}
 				<!-- what friends and family asked for, about to be removed (Keep it on its page) -->
 				<section class="shelf">
-					<h2>Leaving soon</h2>
+					<h2>{tx.leaving_soon}</h2>
 					<div class="row-scroll">
 						{#each leavingSoon as t (t.id)}<div class="slot"><PosterCard title={t} caption={askedLine(t)} subtitle={sub(t)} /></div>{/each}
 					</div>
@@ -238,7 +238,7 @@
 			{/if}
 			{#if active.length}
 				<section class="shelf">
-					<h2>Downloading now</h2>
+					<h2>{tx.downloading_now}</h2>
 					<div class="row-scroll">
 						{#each active as t (t.id)}<div class="slot"><PosterCard title={t} progress={progress.get(t.id) ?? 0} caption="{Math.round((progress.get(t.id) ?? 0) * 100)}%" subtitle={sub(t)} /></div>{/each}
 					</div>
@@ -246,7 +246,7 @@
 			{/if}
 			{#if upcoming.length}
 				<section class="shelf">
-					<h2>Coming up this week</h2>
+					<h2>{tx.coming_up_this_week}</h2>
 					<div class="row-scroll">
 						{#each upcoming as u (u.t.id)}<div class="slot"><PosterCard title={u.t} caption={u.when} subtitle={sub(u.t)} /></div>{/each}
 					</div>
@@ -254,7 +254,7 @@
 			{/if}
 			{#if recent.length}
 				<section class="shelf">
-					<h2>Recently added</h2>
+					<h2>{tx.recently_added}</h2>
 					<div class="row-scroll">
 						{#each recent as t (t.id)}<div class="slot"><PosterCard title={t} progress={progress.get(t.id) ?? null} subtitle={sub(t)} /></div>{/each}
 					</div>
@@ -265,21 +265,21 @@
 		<div class="spread grid-head">
 			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? 'All') : 'All titles'} <span class="muted small">{shown.length}</span></h2>
 			<div class="row">
-				<select bind:value={sort} aria-label="Sort">
-					<option value="added">Recently added</option>
-					<option value="name">Name</option>
-					<option value="year">Year</option>
-					{#if asked.size}<option value="left">Time left (requests)</option>{/if}
+				<select bind:value={sort} aria-label={tx.sort}>
+					<option value="added">{tx.recently_added}</option>
+					<option value="name">{tx.name}</option>
+					<option value="year">{tx.year}</option>
+					{#if asked.size}<option value="left">{tx.time_left_requests}</option>{/if}
 				</select>
-				<div class="sizes" role="group" aria-label="Poster size">
+				<div class="sizes" role="group" aria-label={tx.poster_size}>
 					{#each [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] as [v, l] (v)}
-						<button class:active={size === v} aria-pressed={size === v} title="{l} posters" onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
+						<button class:active={size === v} aria-pressed={size === v} title={tx.posters(l)} onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
 					{/each}
 				</div>
 			</div>
 		</div>
 		{#if shown.length === 0}
-			<p class="empty">No titles match.</p>
+			<p class="empty">{tx.no_titles_match}</p>
 		{:else}
 			<div class="grid size-{size}">
 				{#each shown as t (t.id)}<PosterCard title={t} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/each}

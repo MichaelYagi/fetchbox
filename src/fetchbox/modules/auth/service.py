@@ -365,6 +365,15 @@ class AuthService:
         async with self.db.sessionmaker() as s:
             return list((await s.execute(select(AppUser).order_by(AppUser.id))).scalars())
 
+    async def set_language(self, user_id: str, language: str | None) -> None:
+        """The language someone reads Fetchbox in (None: English)."""
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            user.language = language
+            await s.commit()
+
     async def user(self, user_id: str) -> AppUser:
         async with self.db.sessionmaker() as s:
             user = await s.get(AppUser, user_id)

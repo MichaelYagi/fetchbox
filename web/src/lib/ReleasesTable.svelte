@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { bytes, type S } from './api.ts';
 
 	// Results of an interactive search (movie, episode or season), with a Grab button.
@@ -24,23 +25,22 @@
 </script>
 
 <p class="muted small">
-	{result.releases.length} result{result.releases.length === 1 ? '' : 's'} from {result.indexers_searched}
-	indexer{result.indexers_searched === 1 ? '' : 's'}; the best are first. Rejected ones say why.
+	{tx.result_from_indexer_the_best_are(result.releases.length, result.releases.length === 1 ? '' : 's', result.indexers_searched, result.indexers_searched === 1 ? '' : 's')}
 </p>
 {#each result.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
 {#if result.releases.length === 0}
 	<p class="empty card">
-		No releases found. {result.indexers_searched === 0 ? 'Add an indexer in Settings.' : ''}
+		{tx.no_releases_found(result.indexers_searched === 0 ? 'Add an indexer in Settings.' : '')}
 	</p>
 {:else}
 	<div class="card table-wrap">
 		<table>
-			<thead><tr><th>Release</th><th>Quality</th><th>Size</th><th title="Seeders; for Usenet, how often it was downloaded">Seeds</th><th>Indexer</th><th></th></tr></thead>
+			<thead><tr><th>{tx.release}</th><th>{tx.quality}</th><th>{tx.size}</th><th title={tx.seeders_for_usenet_how_often_it}>{tx.seeds}</th><th>{tx.indexer}</th><th></th></tr></thead>
 			<tbody>
 				{#each result.releases as r (r.release_id)}
 					<tr class:rejected={!r.accepted}>
 						<td>
-							<div class="name">{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title="An NZB, for SABnzbd or NZBGet">Usenet</span> {/if}{r.candidate.title}</div>
+							<div class="name">{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title={tx.an_nzb_for_sabnzbd_or_nzbget}>{tx.usenet}</span> {/if}{r.candidate.title}</div>
 							{#if covers(r)}<div class="small muted">{covers(r)}</div>{/if}
 							{#each r.rejections as rej}<div class="small reason">{rej.message}</div>{/each}
 						</td>
@@ -53,7 +53,7 @@
 								class={r.accepted ? 'primary' : ''}
 								onclick={() => onGrab(r)}
 								disabled={busy}
-								title={r.accepted ? '' : 'Rejected: grab anyway'}>Grab</button
+								title={r.accepted ? '' : 'Rejected: grab anyway'}>{tx.grab}</button
 							>
 						</td>
 					</tr>

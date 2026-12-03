@@ -224,7 +224,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Me
+         * @description Your own preferences: the language you read Fetchbox in. Signed-in people only (an
+         *     API key has no account to keep it in).
+         */
+        patch: operations["update_me_api_v1_auth_me_patch"];
         trace?: never;
     };
     "/api/v1/auth/scopes": {
@@ -6717,6 +6722,12 @@ export interface components {
              * @description This client's address, as Fetchbox sees it
              */
             ip?: string | null;
+            /**
+             * Language
+             * @description The language they read Fetchbox in: en (default) or ja
+             * @default en
+             */
+            language: string;
             /** Name */
             name: string;
             /** Scopes */
@@ -6725,6 +6736,15 @@ export interface components {
             type: string;
             /** Via */
             via: string;
+        };
+        /** MePatch */
+        MePatch: {
+            /**
+             * Language
+             * @description The language to read Fetchbox in
+             * @enum {string}
+             */
+            language: "en" | "ja";
         };
         /** MediaKindOut */
         MediaKindOut: {
@@ -10970,6 +10990,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    update_me_api_v1_auth_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

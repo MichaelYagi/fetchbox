@@ -57,6 +57,7 @@
 </script>
 
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import Cover from './Cover.svelte';
 
 	let {
@@ -96,7 +97,7 @@
 			{:else if stage === 'acquired'}✓{:else if stage === 'missing'}!{:else if stage === 'upcoming'}…{:else}–{/if}
 		</span>
 		{#if c && c.total > 0}
-			<span class="bar" title="{c.acquired} of {c.total} {c.noun} in your library" aria-label="{c.acquired} of {c.total} {c.noun} in your library">
+			<span class="bar" title={tx.of_in_your_library(c.acquired, c.total, c.noun)} aria-label={tx.of_in_your_library(c.acquired, c.total, c.noun)}>
 				<span style:width="{Math.min(100, (100 * c.acquired) / c.total)}%"></span>
 			</span>
 		{/if}
@@ -105,12 +106,12 @@
 	<div class="meta">
 		<div class="name">{title.name}</div>
 		<div class="muted small sub">
-			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title="Viewers' rating">★ {title.rating.toFixed(1)}</span>{/if}</span>{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
+			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title={tx.viewers_rating}>★ {title.rating.toFixed(1)}</span>{/if}</span>{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
 		</div>
 	</div>
 </a>
 	{#if away}
-		<a class="away" href={away[0]} target="_blank" rel="noreferrer" title="{title.name} on {away[1]}" aria-label="{title.name} on {away[1]}">↗</a>
+		<a class="away" href={away[0]} target="_blank" rel="noreferrer" title={tx.on(title.name, away[1])} aria-label={tx.on(title.name, away[1])}>↗</a>
 	{/if}
 </div>
 

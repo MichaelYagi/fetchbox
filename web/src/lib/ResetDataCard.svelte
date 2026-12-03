@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, post, type S } from './api.ts';
 
@@ -37,31 +38,28 @@
 
 <div class="card zone">
 	<p>
-		Deletes your movies, shows, artists and albums, what's monitored, history, the queue, the blocklist and the
-		activity log. Downloads in progress are stopped and their unfinished data deleted.
+		{tx.deletes_your_movies_shows_artists_and}
 	</p>
 	<p>
-		<strong>Kept:</strong> everything on this page: indexers, download clients, library folders, quality profiles,
-		naming, notifications, media servers, your login and API keys. A backup is made first, so you can undo this from
-		<a href="#backups">Backups</a>.
+		<strong>{tx.kept}</strong> {tx.everything_on_this_page_indexers_download}
+		<a href="#backups">{tx.backups}</a>.
 	</p>
 	<form onsubmit={run}>
 		<label class="check">
 			<input type="checkbox" bind:checked={deleteFiles} />
 			<span>
-				Also delete the media files in my library folders
-				<span class="muted small">(into each folder's recycle folder, if it has one turned on)</span>
+				{tx.also_delete_the_media_files_in}
+				<span class="muted small">{tx.into_each_folder_s_recycle_folder}</span>
 			</span>
 		</label>
 		{#if !deleteFiles}
 			<p class="muted small">
-				Your media files stay where they are. To bring them back in, use <em>Import what's already here</em> on each
-				folder under <a href="#library">Library</a>.
+				{tx.your_media_files_stay_where_they} <em>{tx.import_what_s_already_here}</em> {tx.on_each_folder_under} <a href="#library">{tx.library}</a>.
 			</p>
 		{/if}
 		<div class="row">
 			<label class="grow">
-				<span>Type <code>{PHRASE}</code> to confirm</span>
+				<span>{tx.type} <code>{PHRASE}</code> {tx.to_confirm}</span>
 				<input bind:value={typed} autocomplete="off" spellcheck="false" placeholder={PHRASE} />
 			</label>
 			<button class="danger solid" disabled={!ready || busy}>{busy ? 'Deleting…' : 'Delete all data'}</button>
@@ -70,15 +68,14 @@
 	{#if error}<p class="err">{error}</p>{/if}
 	{#if result}
 		<p class="ok">
-			All data deleted. {result.downloads_stopped} download{result.downloads_stopped === 1 ? '' : 's'} stopped{#if result.files_deleted},
-				{result.files_deleted} media file{result.files_deleted === 1 ? '' : 's'} deleted{/if}. Backup:
+			{tx.all_data_deleted_download_stopped(result.downloads_stopped, result.downloads_stopped === 1 ? '' : 's')}{#if result.files_deleted}{tx.media_file_deleted(result.files_deleted, result.files_deleted === 1 ? '' : 's')}{/if}{tx.backup}
 			<code>{result.backup}</code>.
 		</p>
 		{#if result.not_stopped.length}
-			<p class="err small">Couldn't stop (is the client running?): {result.not_stopped.join(', ')}</p>
+			<p class="err small">{tx.couldn_t_stop_is_the_client(result.not_stopped.join(', '))}</p>
 		{/if}
 		{#if result.not_deleted.length}
-			<p class="err small">Couldn't delete: {result.not_deleted.join(', ')}</p>
+			<p class="err small">{tx.couldn_t_delete(result.not_deleted.join(', '))}</p>
 		{/if}
 	{/if}
 </div>

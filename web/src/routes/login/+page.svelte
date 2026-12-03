@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, get, post, type S } from '#lib/api.ts';
@@ -103,19 +104,19 @@
 	<form class="card stack" onsubmit={submit}>
 		<div class="row">
 			<img src="/favicon.svg" alt="" width="32" height="32" />
-			<h1>Fetchbox</h1>
+			<h1>{tx.fetchbox}</h1>
 		</div>
 		{#if setup === null}
-			<p class="muted">Loading…</p>
+			<p class="muted">{tx.loading}</p>
 		{:else}
 			<p class="muted">
 				{setup
 					? 'Welcome. Choose the admin username and password for this Fetchbox.'
 					: 'Sign in to continue.'}
 			</p>
-			<label>Username <input bind:value={username} autocomplete="username" required /></label>
+			<label>{tx.username} <input bind:value={username} autocomplete="username" required /></label>
 			<label>
-				Password
+				{tx.password}
 				<input
 					type="password"
 					bind:value={password}
@@ -125,13 +126,13 @@
 			</label>
 			{#if setup}
 				<label>
-					Repeat password
+					{tx.repeat_password}
 					<input type="password" bind:value={repeat} autocomplete="new-password" required />
 				</label>
 			{/if}
 			{#if !setup}
-				<label class="check" title="Stay signed in until 14 days after you last use Fetchbox; unticked, until this browser closes">
-					<input type="checkbox" bind:checked={remember} /> Remember me
+				<label class="check" title={tx.stay_signed_in_until_14_days}>
+					<input type="checkbox" bind:checked={remember} /> {tx.remember_me}
 				</label>
 			{/if}
 			{#if error}<p class="notice error">{error}</p>{/if}
@@ -140,7 +141,7 @@
 			</button>
 			{#if !setup && (ways?.plex || jellyName)}
 				<!-- friends and family: invited, they sign in with their media server's account -->
-				<div class="or small muted"><span>or</span></div>
+				<div class="or small muted"><span>{tx.or}</span></div>
 				{#if ways?.plex}
 					<button type="button" class="plex" onclick={plex} disabled={plexWaiting}>
 						{plexWaiting ? 'Waiting for Plex… (approve it in the new tab)' : 'Sign in with Plex'}

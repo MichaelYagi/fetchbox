@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
 	import { goto } from '$app/navigation';
@@ -703,12 +704,12 @@
 {#snippet sizes()}
 	{#if sizeShown}
 		<label class="inline">
-			File sizes
-			<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy} title="This title only; Settings > Download rules has every title's">
-				<option value="">Normal: {upTo(1)}</option>
+			{tx.file_sizes}
+			<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy} title={tx.this_title_only_settings_download_rules}>
+				<option value="">{tx.normal(upTo(1))}</option>
 				{#each SIZE_STEPS as [k, name] (k)}<option value={String(k)}>{name}: {upTo(k)}</option>{/each}
 				{#each sizeExtra as k (k)}<option value={String(k)}>{upTo(k).replace(/^up/, 'Up')}</option>{/each}
-				<option value="any">Any size</option>
+				<option value="any">{tx.any_size}</option>
 			</select>
 		</label>
 	{/if}
@@ -719,29 +720,28 @@
 		{@const r = title.refused as { what: string; found: number; reasons: Record<string, number>; best: { title: string; size: number | null; seeders: number | null; reason: string }; allowance_needed: number | null }}
 		<div class="refused">
 			<p>
-				<strong>Found {r.what}, took none:</strong>
-				{#each Object.entries(r.reasons) as [code, n], i (code)}{i ? ' · ' : ''}{n} {REASONS[code] ?? code}{/each}.
-				Best: {[gbOf(r.best.size), r.best.seeders != null ? `${r.best.seeders} seeders` : ''].filter(Boolean).join(', ')}
+				<strong>{tx.found_took_none(r.what)}</strong>
+				{#each Object.entries(r.reasons) as [code, n], i (code)}{i ? ' · ' : ''}{n} {REASONS[code] ?? code}{/each}{tx.best([gbOf(r.best.size), r.best.seeders != null ? `${r.best.seeders} seeders` : ''].filter(Boolean).join(', '))}
 				<span class="muted">({r.best.title})</span>
 			</p>
 			<div class="row">
 				{#if r.reasons.size_too_large && r.allowance_needed}
-					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>Allow files {upTo(r.allowance_needed)} for this title</button>
+					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>{tx.allow_files_for_this_title(upTo(r.allowance_needed))}</button>
 				{/if}
 				{#if r.reasons.size_too_large || r.reasons.size_too_small}
-					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>Any size for this title</button>
+					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>{tx.any_size_for_this_title}</button>
 				{/if}
-				{#if title.kind === 'movie'}<button class="small" onclick={() => (interactive(), reveal())} disabled={!!busy}>Choose a release</button>{/if}
+				{#if title.kind === 'movie'}<button class="small" onclick={() => (interactive(), reveal())} disabled={!!busy}>{tx.choose_a_release}</button>{/if}
 			</div>
 		</div>
 	{/if}
 {/snippet}
 
 {#snippet plex()}
-	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title="Open it in {watchAt?.server}">▶ Open in {watchAt?.app || 'Plex'}</a>
+	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title={tx.open_it_in(watchAt?.server)}>{tx.open_in(watchAt?.app || 'Plex')}</a>
 {/snippet}
 {#snippet trailer()}
-	{#if extra.trailer_url}<a class="button" href={extra.trailer_url} target="_blank" rel="noreferrer">Trailer</a>{/if}
+	{#if extra.trailer_url}<a class="button" href={extra.trailer_url} target="_blank" rel="noreferrer">{tx.trailer}</a>{/if}
 {/snippet}
 
 <main>
@@ -749,15 +749,15 @@
 	{#if error && title === null}<p class="notice error">{error}</p>{/if}
 
 	{#if title === null}
-		{#if !error}<p class="muted">Loading…</p>{/if}
+		{#if !error}<p class="muted">{tx.loading}</p>{/if}
 	{:else}
 		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
 			<!-- the poster opens it in Plex when you have it, else on TMDB; every title has
 			     one: its name on its colour until the picture loads (or when there's none) -->
 			{#if posterHref}
 				{@const where = watchAt ? 'Plex' : 'TMDB'}
-				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title="{title.name} in {where}">
-					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} alt="{title.name} in {where}" fill eager /></span>
+				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title={tx.in_4(title.name, where)}>
+					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} alt={tx.in_4(title.name, where)} fill eager /></span>
 				</a>
 			{:else}
 				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} fill eager /></span>
@@ -769,10 +769,10 @@
 					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
 					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
-						{#if extra.rating}<span class="rating" title="Viewers' rating">★ {extra.rating.toFixed(1)}</span>{/if}
-						{#if title.runtime}<span>{title.runtime} min</span>{/if}
+						{#if extra.rating}<span class="rating" title={tx.viewers_rating}>★ {extra.rating.toFixed(1)}</span>{/if}
+						{#if title.runtime}<span>{tx.min(title.runtime)}</span>{/if}
 						{#if title.tmdb_id}
-							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a></span>
+							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
 						{/if}
 					</div>
 					{#if title.genres.length}
@@ -781,12 +781,12 @@
 					<!-- where it came from, without a TMDB key (their licences ask for credit) -->
 					{#if extra.credits?.length}
 						<div class="muted small credits">
-							Info from {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={cr.url} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
+							{tx.info_from} {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={cr.url} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
 						</div>
 					{/if}
 				</div>
 				{#if strip.length}
-					<div class="strip" aria-label="In library">
+					<div class="strip" aria-label={tx.in_library}>
 						{#each strip as [icon, text], i (i)}
 							<span class="strip-item" class:ok={icon === 'check'}>
 								<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -806,9 +806,9 @@
 					<!-- the title's folder, as this system sees it; Change moves it -->
 					<div class="small where">
 						<div class="where-head muted">
-							<span>Folder{#if title.kind === 'music' && folder.path === folder.library_folder_path} (one folder per album){/if}</span>
+							<span>{tx.folder}{#if title.kind === 'music' && folder.path === folder.library_folder_path} {tx.one_folder_per_album}{/if}</span>
 							{#if !(title.kind === 'music' && folder.path === folder.library_folder_path) && !editingFolder}
-								<button class="change" onclick={() => ((newFolder = folder!.path), (moveFiles = true), (editingFolder = true))}>Change</button>
+								<button class="change" onclick={() => ((newFolder = folder!.path), (moveFiles = true), (editingFolder = true))}>{tx.change_2}</button>
 							{/if}
 						</div>
 						<div><Path path={folder.path} /></div>
@@ -816,21 +816,20 @@
 					{#if editingFolder}
 						<form class="card stack small" onsubmit={saveFolder}>
 							<label class="stack">
-								<span>{series ? 'Show folder' : music ? 'Artist folder' : pluginTitle ? 'Folder' : 'Movie folder'} (full path)</span>
-								<input bind:value={newFolder} required spellcheck="false" aria-label="New folder" />
+								<span>{tx.full_path(series ? 'Show folder' : music ? 'Artist folder' : pluginTitle ? 'Folder' : 'Movie folder')}</span>
+								<input bind:value={newFolder} required spellcheck="false" aria-label={tx.new_folder} />
 							</label>
 							<label>
-								<input type="checkbox" bind:checked={moveFiles} /> Move what's in <Path path={folder.path} /> there
+								<input type="checkbox" bind:checked={moveFiles} /> {tx.move_what_s_in} <Path path={folder.path} /> {tx.there}
 							</label>
 							<span class="muted">
-								{moveFiles
+								{tx.new_files_go_there_whatever_the(moveFiles
 									? 'Everything in the folder moves (subtitles and artwork too); files a torrent seeds from move with it.'
-									: "Files stay where they are; new ones go to the new folder."}
-								New files go there whatever the naming says.
+									: "Files stay where they are; new ones go to the new folder.")}
 							</span>
 							<div class="row">
 								<button class="primary" disabled={busy === 'folder' || !newFolder.trim()}>{busy === 'folder' ? 'Moving…' : 'Save'}</button>
-								<button type="button" onclick={() => (editingFolder = false)}>Cancel</button>
+								<button type="button" onclick={() => (editingFolder = false)}>{tx.cancel}</button>
 							</div>
 						</form>
 					{/if}
@@ -840,7 +839,7 @@
 						{#if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
 							<span class="muted small">{notOut(title.available_from)}</span>
 						{:else}<Badge state={wanted.state} monitored={wanted.monitored} />{/if}
-						{#if wanted.lock}<span class="badge" title="Automatic search leaves it alone">Locked</span>{/if}
+						{#if wanted.lock}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if wanted.state === 'acquired'}
 							<span class="badge {wanted.cutoff_met ? 'ok' : 'warn'}">
 								{wanted.cutoff_met ? 'Quality target met' : 'Below quality target'}
@@ -852,7 +851,7 @@
 					</div>
 					<div class="row">
 						<label class="inline">
-							Quality
+							{tx.quality}
 							<select value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
 								{#each ownProfiles(title?.kind ?? '', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
@@ -860,68 +859,68 @@
 						{@render sizes()}
 						<label class="inline">
 							<input type="checkbox" checked={wanted.monitored} onchange={(e) => monitor(e.currentTarget.checked)} disabled={!!busy} />
-							Monitored
+							{tx.monitored}
 						</label>
 					</div>
 					{@render refusedNote()}
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>Search now</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>{tx.search_now}</button>{/if}
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search now</button>{/if}
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? 'Searching…' : 'Choose a release'}</button>
 								{#if wanted.state === 'acquired'}
-									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>Unlock</button>{/if}
-									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>Redownload</button>
+									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
+									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.redownload}</button>
 								{/if}
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
 					</div>
 					<div class="row small muted">
 						<label class="inline">
-							Start searching
+							{tx.start_searching}
 							<select value={title.minimum_availability} onchange={(e) => setAvailability(e.currentTarget.value)} disabled={!!busy}>
 								{#each AVAIL as [v, l] (v)}<option value={v} selected={v === title.minimum_availability}>{l}</option>{/each}
 							</select>
 						</label>
 						{#if title.available_from && wanted.state !== 'acquired'}
-							<span>Automatic search waits until {title.available_from}.</span>
+							<span>{tx.automatic_search_waits_until(title.available_from)}</span>
 						{/if}
 					</div>
 					{#if title.theatrical_date || title.digital_date || title.physical_date}
 						<div class="row small muted dots">
-							{#if title.theatrical_date}<span>Cinemas {title.theatrical_date}</span>{/if}
-							{#if title.digital_date}<span>Digital {title.digital_date}</span>{/if}
-							{#if title.physical_date}<span>Disc {title.physical_date}</span>{/if}
+							{#if title.theatrical_date}<span>{tx.cinemas(title.theatrical_date)}</span>{/if}
+							{#if title.digital_date}<span>{tx.digital(title.digital_date)}</span>{/if}
+							{#if title.physical_date}<span>{tx.disc(title.physical_date)}</span>{/if}
 						</div>
 					{/if}
 				{:else if music}
 					{#if title.albums}
 						<div class="row small">
-							<span class="badge ok">{title.albums.acquired} downloaded</span>
-							{#if title.albums.missing}<span class="badge warn">{title.albums.missing} missing</span>{/if}
-							<span class="muted">{title.albums.monitored} of {title.albums.albums} albums monitored</span>
+							<span class="badge ok">{tx.downloaded(title.albums.acquired)}</span>
+							{#if title.albums.missing}<span class="badge warn">{tx.missing_2(title.albums.missing)}</span>{/if}
+							<span class="muted">{tx.of_albums_monitored(title.albums.monitored, title.albums.albums)}</span>
 						</div>
 					{/if}
 					<div class="row">
 						<label class="inline">
-							Quality
+							{tx.quality}
 							<select value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
 								{#each ownProfiles('music', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
 						</label>
 						{@render sizes()}
 						<label class="inline">
-							Download
+							{tx.download}
 							<select value={title.monitor_mode} onchange={(e) => setMode(e.currentTarget.value)} disabled={!!busy}>
 								{#each ARTIST_MODES as [v, l] (v)}<option value={v} selected={v === title.monitor_mode}>{l}</option>{/each}
 							</select>
@@ -930,16 +929,16 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every monitored, released album still to get">Search all missing</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title={tx.every_monitored_released_album_still_to}>{tx.search_all_missing}</button>{/if}
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
-								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.musicbrainz}</a>{/if}
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
@@ -947,20 +946,20 @@
 				{:else if series}
 					{#if title.episodes}
 						<div class="row small">
-							<span class="badge ok">{title.episodes.acquired} downloaded</span>
-							{#if title.episodes.missing}<span class="badge warn">{title.episodes.missing} missing</span>{/if}
-							<span class="muted">{title.episodes.monitored} of {title.episodes.episodes} episodes monitored</span>
+							<span class="badge ok">{tx.downloaded(title.episodes.acquired)}</span>
+							{#if title.episodes.missing}<span class="badge warn">{tx.missing_2(title.episodes.missing)}</span>{/if}
+							<span class="muted">{tx.of_episodes_monitored(title.episodes.monitored, title.episodes.episodes)}</span>
 						</div>
 					{/if}
 					<div class="row">
 						<label class="inline">
-							Quality
+							{tx.quality}
 							<select value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
 								{#each ownProfiles(title?.kind ?? '', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
 						</label>
 						<label class="inline">
-							Download
+							{tx.download}
 							<select value={title.monitor_mode} onchange={(e) => setMode(e.currentTarget.value)} disabled={!!busy}>
 								{#each MODES as [v, l] (v)}<option value={v} selected={v === title.monitor_mode}>{l}</option>{/each}
 							</select>
@@ -970,17 +969,17 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every season with aired episodes still to get">Search all missing</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
@@ -988,62 +987,62 @@
 				{:else if pluginTitle}
 					{#if pluginItems.length}
 						<div class="row small">
-							<span class="badge ok">{pluginItems.filter((i) => i.state === 'acquired').length} downloaded</span>
-							<span class="muted">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} monitored</span>
+							<span class="badge ok">{tx.downloaded(pluginItems.filter((i) => i.state === 'acquired').length)}</span>
+							<span class="muted">{tx.of_monitored(pluginItems.filter((i) => i.monitored).length, pluginItems.length)}</span>
 						</div>
 					{/if}
 					{#if pq}
 						<div class="row small">
-							<span class="muted">Quality:</span>
+							<span class="muted">{tx.quality_2}</span>
 							{#each pq.available as q (q)}
 								<label class="inline"><input type="checkbox" checked={pq.qualities.includes(q)} onchange={(e) => togglePq(q, e.currentTarget.checked)} disabled={!!busy || (pq.qualities.length === 1 && pq.qualities.includes(q))} /> {q}</label>
 							{/each}
-							<label class="inline">good enough at
+							<label class="inline">{tx.good_enough_at_4}
 								<select bind:value={pq.cutoff} disabled={!!busy}>{#each pq.qualities as q (q)}<option value={q}>{q}</option>{/each}</select>
 							</label>
-							<button class="small" onclick={savePq} disabled={!!busy}>Save</button>
+							<button class="small" onclick={savePq} disabled={!!busy}>{tx.save}</button>
 						</div>
 					{/if}
 					<div class="row small">{@render sizes()}</div>
 					{@render refusedNote()}
 					<div class="row actions">
-						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every monitored, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
+						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title="Ask the plugin again for its items">Refresh</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
 					</div>
-					{#if busy === 'search'}<p class="muted small">Searching your indexers for each {itemWord}: this can take a minute.</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
+					{#if busy === 'search'}<p class="muted small">{tx.searching_your_indexers_for_each_this(itemWord)}</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
 				{/if}
 			</div>
 		</div>
 
 		{#if asks.length}
 			<!-- friends and family asked for it: it's kept as long as they asked (the longest wins) -->
-			<h2>Requested</h2>
+			<h2>{tx.requested}</h2>
 			<ul class="asks">
 				{#each asks as r (r.id)}
 					<li class="card">
 						<div>
 							<strong>{r.user}</strong>
-							<span class="muted small">asked {ago(r.created_at)}{r.source === 'watchlist' ? ' (Plex watchlist)' : ''} · {keptText(r)}</span>
-							{#if r.keep_asked}<span class="small warn-text">· asks to keep it</span>{/if}
+							<span class="muted small">{tx.asked(ago(r.created_at), r.source === 'watchlist' ? ' (Plex watchlist)' : '', keptText(r))}</span>
+							{#if r.keep_asked}<span class="small warn-text">{tx.asks_to_keep_it}</span>{/if}
 							{#if r.note}<div class="small muted">“{r.note}”</div>{/if}
 						</div>
 						<div class="row">
-							{#if r.keep !== 'forever'}<button class="small" onclick={() => keepAsk(r, 'forever')}>Keep for good</button>{/if}
+							{#if r.keep !== 'forever'}<button class="small" onclick={() => keepAsk(r, 'forever')}>{tx.keep_for_good}</button>{/if}
 							{#if r.expires_at}
-								<button class="small" onclick={() => keepAsk(r, 'extend')}>Extend…</button>
-								<button class="small" onclick={() => keepAsk(r, 'shorten')}>Shorten…</button>
+								<button class="small" onclick={() => keepAsk(r, 'extend')}>{tx.extend}</button>
+								<button class="small" onclick={() => keepAsk(r, 'shorten')}>{tx.shorten}</button>
 							{/if}
-							<button class="small danger" onclick={() => keepAsk(r, 'remove')}>Remove now</button>
+							<button class="small danger" onclick={() => keepAsk(r, 'remove')}>{tx.remove_now}</button>
 						</div>
 					</li>
 				{/each}
@@ -1051,7 +1050,7 @@
 		{/if}
 
 		{#if extra.cast.length}
-			<h2>Cast</h2>
+			<h2>{tx.cast}</h2>
 			<CastList cast={extra.cast} />
 		{/if}
 
@@ -1073,9 +1072,9 @@
 								</button>
 								<span class="a-meta small">
 									<!-- some songs wanted, not all of it: that, instead of its year -->
-									{#if a.songs && a.wanted.monitored}<span class="muted nowrap" title="Only {a.songs.join(', ')} ({a.release_date?.slice(0, 4) ?? ''})">{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{:else}<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>{/if}
-									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not monitored</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title="Monitored" aria-label="{a.name} monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									{#if a.songs && a.wanted.monitored}<span class="muted nowrap" title={tx.only(a.songs.join(', '), a.release_date?.slice(0, 4) ?? '')}>{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{:else}<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>{/if}
+									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">{tx.not_monitored}</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
+									<input type="checkbox" title={tx.monitored} aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 								</span>
 							</div>
 						{/each}
@@ -1093,26 +1092,26 @@
 									</div>
 									{#if a.songs && a.wanted.monitored}
 										<div class="small">
-											Only {a.songs.join(', ')}: the rest isn't downloaded.
-											<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>Get the whole {a.kind === 'single' ? 'single' : 'album'}</button>
+											{tx.only_the_rest_isn_t_downloaded(a.songs.join(', '))}
+											<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>{tx.get_the_whole(a.kind === 'single' ? 'single' : 'album')}</button>
 										</div>
 									{/if}
 								</div>
 								<div class="row">
 									{#if a.wanted.state === 'missing' && !a.wanted.monitored}
-										<span class="muted small">Not monitored</span>
+										<span class="muted small">{tx.not_monitored}</span>
 									{:else if a.wanted.state === 'missing' && !released(a)}
 										<span class="muted small">{notOut(a.release_date)}</span>
 									{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title="Monitored" aria-label="Monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
-									<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>Search</button>
-									<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>Choose a release</button>
+									<input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>{tx.search}</button>
+									<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>{tx.choose_a_release}</button>
 								</div>
 							</div>
 							{#if openAlbum[a.id]}
 								{#if editions[a.id]?.length}
 									<label class="inline small edition">
-										Edition
+										{tx.edition}
 										<select value={a.edition_mbid ?? ''} onchange={(e) => chooseEdition(a, e.currentTarget.value)} disabled={!!busy}>
 											{#each editions[a.id] as e (e.mbid)}<option value={e.mbid} selected={e.mbid === a.edition_mbid}>{editionLabel(e)}</option>{/each}
 										</select>
@@ -1131,7 +1130,7 @@
 										</tbody>
 									</table>
 								{:else}
-									<p class="muted small">The track list is fetched from MusicBrainz when the album is wanted.</p>
+									<p class="muted small">{tx.the_track_list_is_fetched_from}</p>
 								{/if}
 							{/if}
 						</div>
@@ -1151,11 +1150,11 @@
 					<thead>
 						<!-- every item at once, lined up with theirs: wanted, and Search for all missing -->
 						<tr class="season-head">
-							<td colspan="4"><strong>All {itemWord}s</strong> <span class="muted small">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} monitored</span></td>
+							<td colspan="4"><strong>{tx.all_s(itemWord)}</strong> <span class="muted small">{tx.of_monitored(pluginItems.filter((i) => i.monitored).length, pluginItems.length)}</span></td>
 							<td>
-								<input type="checkbox" title="Every {itemWord} monitored, or none" aria-label="All {itemWord}s monitored" checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
+								<input type="checkbox" title={tx.every_monitored_or_none(itemWord)} aria-label={tx.all_s_monitored(itemWord)} checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
 							</td>
-							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title="Every monitored, released {itemWord} still to get">Search</button></td>
+							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_still_to_get(itemWord)}>{tx.search}</button></td>
 							<td class="rest"></td>
 						</tr>
 					</thead>
@@ -1167,9 +1166,9 @@
 								<td>{i.name ?? `#${i.number ?? ''}`}<span class="phone-state">{@render itemState(i)}</span></td>
 								<td class="muted small date">{i.released ?? ''}</td>
 								<td class="state">{@render itemState(i)}</td>
-								<td><input type="checkbox" title="Monitored" aria-label="Monitored" checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
+								<td><input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
 								<td class="act">
-									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title="Search for this {itemWord} and grab the best release">Search</button>
+									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title={tx.search_for_this_and_grab_the(itemWord)}>{tx.search}</button>
 									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{a.label}</button>{/if}{/each}
 								</td>
 								<td class="rest"></td>
@@ -1181,7 +1180,7 @@
 		{/if}
 
 		{#if series}
-			<h2>Seasons</h2>
+			<h2>{tx.seasons}</h2>
 			{#each [...seasons].sort((a, b) => (a.number === 0 ? 1 : b.number === 0 ? -1 : b.number - a.number)) as x (x.number)}
 				<div class="card season">
 					<!-- the season's line shares the episodes' columns: its checkbox above theirs, its Search above theirs -->
@@ -1199,7 +1198,7 @@
 											{#if seasonPosters[x.number]}
 												{@const plexSeason = watchAt?.seasons?.[String(x.number)]}
 												{#if plexSeason}
-													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in {serverApp}"><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt="{seasonName(x.number)} in {serverApp}" fill radius="4px" /></span></a>
+													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title={tx.in_4(seasonName(x.number), serverApp)}><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt={tx.in_4(seasonName(x.number), serverApp)} fill radius="4px" /></span></a>
 												{:else}<span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											{:else if Object.keys(seasonPosters).length}<span class="season-poster"><Cover name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
@@ -1208,7 +1207,7 @@
 													<span class="muted small">{seasonCount(x)}</span>
 													{#if x.monitored && x.episodes.length && ticked(x) < x.episodes.length}
 														<!-- the season's own setting, said, not hidden in the checkbox -->
-														<span class="muted small new-eps">New episodes in this season will be downloaded</span>
+														<span class="muted small new-eps">{tx.new_episodes_in_this_season_will}</span>
 													{/if}
 													{#if x.episodes.length}
 														{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
@@ -1216,7 +1215,7 @@
 													{/if}
 												</span>
 											</button>
-											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">Choose a release</span><span class="short">Choose</span></button>
+											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
 											{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
 												{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
 													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{a.label}</button>
@@ -1233,7 +1232,7 @@
 										<input
 											type="checkbox"
 											title={x.episodes.length ? 'Want every episode of this season, or none' : 'Want this season’s episodes when they’re listed'}
-											aria-label="Whole season monitored"
+											aria-label={tx.whole_season_monitored}
 											checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
 											indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
 											onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
@@ -1241,7 +1240,7 @@
 										/>
 										{/if}
 									</td>
-									<td class="act">{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title="Search for the season's missing episodes">Search</button>{/if}</td>
+									<td class="act">{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title={tx.search_for_the_season_s_missing}>{tx.search}</button>{/if}</td>
 									<td class="rest"></td>
 								</tr>
 							</thead>
@@ -1253,10 +1252,10 @@
 											<td>
 												<span class="ep-name">
 													{#if stills[`${x.number}:${e.number}`]}
-														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in {serverApp}"><img class="still" src={stills[`${x.number}:${e.number}`]} alt="Watch in {serverApp}" loading="lazy" /></a>
+														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><img class="still" src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></a>
 														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
 													{/if}
-													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in {serverApp}">{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
+													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>
@@ -1266,10 +1265,10 @@
 												{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}
 											</td>
 											<td>
-												<input type="checkbox" title="Monitored" aria-label="Monitored" checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} />
+												<input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} />
 											</td>
 											<td class="act">
-												<button class="small" onclick={() => chooseEpisode(x.number, e)} disabled={!!busy || !aired(e)} title="Search and choose a release">Search</button>
+												<button class="small" onclick={() => chooseEpisode(x.number, e)} disabled={!!busy || !aired(e)} title={tx.search_and_choose_a_release}>{tx.search}</button>
 												{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || e.wanted.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, e.wanted.id)}>{a.label}</button>{/if}{/each}
 											</td>
 											<td class="rest"></td>
@@ -1283,20 +1282,20 @@
 			{/each}
 		{/if}
 
-		{#if busy === 'interactive'}<p class="muted">Searching every indexer…</p>{/if}
+		{#if busy === 'interactive'}<p class="muted">{tx.searching_every_indexer}</p>{/if}
 		{#if releases}
 			<div class="spread" id="releases">
-				<h2>Releases {#if releasesFor}<span class="muted small">for {releasesFor}</span>{/if}</h2>
-				<button class="link" onclick={() => (releases = null)}>Close</button>
+				<h2>{tx.releases} {#if releasesFor}<span class="muted small">{tx.for(releasesFor)}</span>{/if}</h2>
+				<button class="link" onclick={() => (releases = null)}>{tx.close}</button>
 			</div>
 			<ReleasesTable result={releases} busy={!!busy} onGrab={grab} />
 		{/if}
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
-		<Section id="files" title="Files" summary={filesLine()}>
+		<Section id="files" title={tx.files} summary={filesLine()}>
 		{#if files.length === 0}
-			<p class="muted">No file yet.</p>
+			<p class="muted">{tx.no_file_yet}</p>
 		{:else}
 			{#each files as f (f.id)}
 				<div class="card stack file">
@@ -1312,8 +1311,8 @@
 							{#if m.duration_seconds}<span>{duration(m.duration_seconds)}</span>{/if}
 						{/if}
 						{#if f.link_mode}<span>{LINK[f.link_mode] ?? f.link_mode}</span>{/if}
-						<span>imported {ago(f.imported_at)}</span>
-						<button class="small danger delete" onclick={() => deleteFile(f)} disabled={!!busy}>Delete</button>
+						<span>{tx.imported(ago(f.imported_at))}</span>
+						<button class="small danger delete" onclick={() => deleteFile(f)} disabled={!!busy}>{tx.delete}</button>
 					</div>
 					<!-- what plugins put beside it: subtitles, say; moved, renamed and deleted with it -->
 					{#each f.sidecars ?? [] as sc (sc.suffix)}
@@ -1329,9 +1328,9 @@
 		{/if}
 		</Section>
 
-		<Section id="history" title="History" summary={historyLine()}>
+		<Section id="history" title={tx.history} summary={historyLine()}>
 		{#if history.length === 0}
-			<p class="muted">Nothing yet.</p>
+			<p class="muted">{tx.nothing_yet}</p>
 		{:else}
 			<ol class="timeline">
 				{#each grouped as { h, n } (h.id)}
@@ -1340,7 +1339,7 @@
 						<span class="mark {tone}" aria-hidden="true">{icon}</span>
 						<div class="event">
 							<div class="spread">
-								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{n} episodes</span>{/if}</span>
+								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{tx.episodes_2(n)}</span>{/if}</span>
 								<span class="muted small when" title={new Date(h.created_at).toLocaleString()}>{ago(h.created_at)}</span>
 							</div>
 							{#if describe(h)}<div class="small what">{describe(h)}</div>{/if}
@@ -1357,10 +1356,10 @@
      (gone after a few seconds), an error (until closed), a plugin's answer -->
 <div class="toasts">
 	{#if error && title !== null}
-		<p class="notice error" role="alert">{error}<button class="dismiss" onclick={() => (error = '')} aria-label="Dismiss">×</button></p>
+		<p class="notice error" role="alert">{error}<button class="dismiss" onclick={() => (error = '')} aria-label={tx.dismiss}>×</button></p>
 	{/if}
 	{#if message}
-		<p class="notice" role="status">{message}<button class="dismiss" onclick={() => (message = '')} aria-label="Dismiss">×</button></p>
+		<p class="notice" role="status">{message}<button class="dismiss" onclick={() => (message = '')} aria-label={tx.dismiss}>×</button></p>
 	{/if}
 	{#if toast}<p class="notice" role="status">{toast}</p>{/if}
 </div>

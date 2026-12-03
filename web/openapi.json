@@ -6145,6 +6145,12 @@
       "description": "This client's address, as Fetchbox sees it",
       "title": "Ip"
      },
+     "language": {
+      "default": "en",
+      "description": "The language they read Fetchbox in: en (default) or ja",
+      "title": "Language",
+      "type": "string"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -6173,6 +6179,24 @@
      "via"
     ],
     "title": "Me",
+    "type": "object"
+   },
+   "MePatch": {
+    "properties": {
+     "language": {
+      "description": "The language to read Fetchbox in",
+      "enum": [
+       "en",
+       "ja"
+      ],
+      "title": "Language",
+      "type": "string"
+     }
+    },
+    "required": [
+     "language"
+    ],
+    "title": "MePatch",
     "type": "object"
    },
    "MediaKindOut": {
@@ -16203,6 +16227,69 @@
      }
     ],
     "summary": "Me",
+    "tags": [
+     "auth"
+    ]
+   },
+   "patch": {
+    "description": "Your own preferences: the language you read Fetchbox in. Signed-in people only (an\nAPI key has no account to keep it in).",
+    "operationId": "update_me_api_v1_auth_me_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MePatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Update Me",
     "tags": [
      "auth"
     ]

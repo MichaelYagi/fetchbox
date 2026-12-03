@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, get, type S } from '#lib/api.ts';
@@ -81,17 +82,17 @@
 
 <main>
 	<div class="spread head">
-		<h1>Calendar</h1>
+		<h1>{tx.calendar}</h1>
 		<div class="row">
-			<button onclick={() => shift(-1)} aria-label="Previous month">‹</button>
+			<button onclick={() => shift(-1)} aria-label={tx.previous_month}>‹</button>
 			<strong class="month">{label}</strong>
-			<button onclick={() => shift(1)} aria-label="Next month">›</button>
-			<button onclick={() => go(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button>
+			<button onclick={() => shift(1)} aria-label={tx.next_month}>›</button>
+			<button onclick={() => go(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{tx.today}</button>
 		</div>
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
-	<div class="grid" class:loading aria-label="Month">
+	<div class="grid" class:loading aria-label={tx.month}>
 		{#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as d (d)}<div class="dow">{d}</div>{/each}
 		{#each days as d (iso(d))}
 			{@const key = iso(d)}
@@ -112,7 +113,7 @@
 		{/each}
 	</div>
 	{#if !loading && entries.length === 0 && !error}
-		<p class="empty">Nothing airs or comes out this month in your library.</p>
+		<p class="empty">{tx.nothing_airs_or_comes_out_this}</p>
 	{/if}
 
 	<div class="legend row small muted">

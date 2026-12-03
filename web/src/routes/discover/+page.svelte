@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Discover: a requester's Add page. The same search, Trending and cards; "Request"
 	// instead of "Add", and the same choices (quality, which episodes or albums, when to
 	// start searching), plus how long to keep it and a note for the admin.
@@ -306,32 +307,32 @@
 </script>
 
 <main>
-	<h1>Discover</h1>
+	<h1>{tx.discover}</h1>
 
 	{#if paused}
-		<p class="notice warn">Requests are paused for now.</p>
+		<p class="notice warn">{tx.requests_are_paused_for_now}</p>
 	{/if}
 	{#if welcome}
 		<div class="notice info welcome">
-			<p>Find something and press <strong>Request</strong>. The bell tells you when it's ready.</p>
-			<button class="small" onclick={dismissWelcome}>Got it</button>
+			<p>{tx.find_something_and_press} <strong>{tx.request}</strong>{tx.the_bell_tells_you_when_it}</p>
+			<button class="small" onclick={dismissWelcome}>{tx.got_it}</button>
 		</div>
 	{/if}
-	<div class="kinds" role="tablist" aria-label="What to look for">
+	<div class="kinds" role="tablist" aria-label={tx.what_to_look_for}>
 		{#each KINDS.filter((k) => !opts || opts.kinds.includes(k[0])) as [k, label] (k)}
 			<button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => ((kind = k), (results = artists = null), (songs = []), (records = []))}>{label}</button>
 		{/each}
 	</div>
 
 	<form class="search" onsubmit={submit} role="search">
-		<input type="search" bind:value={q} placeholder={kind === 'music' ? 'A song, an album or an artist…' : `Search for ${noun}…`} aria-label="Search" />
+		<input type="search" bind:value={q} placeholder={kind === 'music' ? 'A song, an album or an artist…' : `Search for ${noun}…`} aria-label={tx.search} />
 		<button class="primary" disabled={busy || !q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
 	</form>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	{#if results && kind !== 'music'}
 		<div class="results">
-			{#if results.length === 0}<p class="muted">Nothing found for “{q}”.</p>{/if}
+			{#if results.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
 			{#each results as r (r.tmdb_id)}
 				{@const st = cardState(kind, r.tmdb_id)}
 				<ResultCard
@@ -351,7 +352,7 @@
 	{:else if artists && kind === 'music'}
 		{#snippet songGroup()}
 			{#if songs.length}
-				<h2 class="group">Songs</h2>
+				<h2 class="group">{tx.songs}</h2>
 				<div class="results">
 					{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
 						<ResultCard
@@ -361,7 +362,7 @@
 							name={sg.title}
 							detail={sg.artist}
 							onopen={() => askRelease('song', sg.title, sg.artist, sg.cover, { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) })}
-							label="Request the song {sg.title} by {sg.artist}"
+							label={tx.request_the_song_by(sg.title, sg.artist)}
 						/>
 					{/each}
 				</div>
@@ -369,7 +370,7 @@
 		{/snippet}
 		{#snippet albumGroup()}
 			{#if records.length}
-				<h2 class="group">Albums</h2>
+				<h2 class="group">{tx.albums}</h2>
 				<div class="results">
 					{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
 						<ResultCard
@@ -378,7 +379,7 @@
 							name={rc.title}
 							detail={rc.artist}
 							onopen={() => askRelease('album', rc.title, rc.artist, rc.cover, { title: rc.title, artist: rc.artist })}
-							label="Request the album {rc.title} by {rc.artist}"
+							label={tx.request_the_album_by(rc.title, rc.artist)}
 						/>
 					{/each}
 				</div>
@@ -386,7 +387,7 @@
 		{/snippet}
 		{#snippet artistGroup()}
 			{#if artists?.length}
-				<h2 class="group">Artists</h2>
+				<h2 class="group">{tx.artists}</h2>
 				<div class="results">
 					{#each artists as a (a.mbid)}
 						{@const st = cardState('music', a.mbid)}
@@ -404,7 +405,7 @@
 				</div>
 			{/if}
 		{/snippet}
-		{#if !artists.length && !songs.length && !records.length}<p class="muted">Nothing found for “{q}”.</p>{/if}
+		{#if !artists.length && !songs.length && !records.length}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
 		{#if musicFirst === 'artists'}
 			{@render artistGroup()}{@render albumGroup()}{@render songGroup()}
 		{:else if musicFirst === 'albums'}
@@ -442,13 +443,13 @@
 
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
-<dialog bind:this={dialog} onclose={() => (pending = null)} aria-label="Request">
+<dialog bind:this={dialog} onclose={() => (pending = null)} aria-label={tx.request}>
 	{#if pending}
 		<form class="stack" onsubmit={send}>
 			<div class="head">
 				<Cover src={pending.poster} name={pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
 				<div class="what">
-					<h2>Request {pending.name}{pending.year ? ` (${pending.year})` : ''}</h2>
+					<h2>{tx.request_2(pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
 					{#if pending.overview}<p class="small muted about">{pending.overview}</p>{/if}
 					{#if pending.link}<a class="small" href={pending.link} target="_blank" rel="noreferrer">{pending.kind === 'music' ? 'MusicBrainz' : 'TMDB'}</a>{/if}
 				</div>
@@ -459,48 +460,48 @@
 				{#if rel.problem}
 					<p class="notice error small">{rel.problem}</p>
 				{:else if !rel.pick}
-					<p class="muted small">Looking it up…</p>
+					<p class="muted small">{tx.looking_it_up}</p>
 				{:else}
 					{@const from = { single: 'the single', ep: 'the EP', album: 'the album' }[rel.pick.album_kind] ?? ''}
-					<p class="small">{rel.what === 'song' ? 'Song' : 'Album'} by {rel.pick.artist}{rel.what === 'song' ? `, from ${from} ${rel.pick.album}`.replace('  ', ' ') : ''}{rel.pick.year ? ` (${rel.pick.year})` : ''}</p>
+					<p class="small">{tx.by_2(rel.what === 'song' ? 'Song' : 'Album', rel.pick.artist, rel.what === 'song' ? `, from ${from} ${rel.pick.album}`.replace('  ', ' ') : '', rel.pick.year ? ` (${rel.pick.year})` : '')}</p>
 				{/if}
 			{/if}
 			{#if profilesFor(pending.kind).length > 1}
-				<label>Quality
+				<label>{tx.quality}
 					<select bind:value={profile}>
 						{#each profilesFor(pending.kind) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 					</select>
 				</label>
 			{/if}
 			{#if pending.kind === 'series'}
-				<label>Episodes
+				<label>{tx.episodes}
 					<select bind:value={mode}>{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
 			{:else if pending.kind === 'movie'}
-				<label>Start searching
+				<label>{tx.start_searching}
 					<select bind:value={avail}>{#each AVAIL as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
 			{:else if !pending.release}
-				<label>Albums
+				<label>{tx.albums}
 					<select bind:value={artistMode}>{#each ARTIST_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
 			{/if}
-			<label>Keep it
+			<label>{tx.keep_it}
 				<select value={keepValue} onchange={(e) => {
 					const v = e.currentTarget.value;
 					if (v.startsWith('days:')) ((keep = 'days'), (days = Number(v.slice(5))));
 					else keep = v as 'watched' | 'forever';
 				}}>
-					{#if watchable(pending.kind)}<option value="watched">Until I've watched it</option>{/if}
-					{#each opts?.keep_days ?? [30, 90] as d (d)}<option value="days:{d}">For {d} days</option>{/each}
-					{#if opts?.keep_forever}<option value="forever">Keep it for good</option>{/if}
+					{#if watchable(pending.kind)}<option value="watched">{tx.until_i_ve_watched_it}</option>{/if}
+					{#each opts?.keep_days ?? [30, 90] as d (d)}<option value="days:{d}">{tx.for_days(d)}</option>{/each}
+					{#if opts?.keep_forever}<option value="forever">{tx.keep_it_for_good}</option>{/if}
 				</select>
 			</label>
-			<label>Note <input bind:value={note} maxlength="1000" placeholder="Optional" />
+			<label>{tx.note} <input bind:value={note} maxlength="1000" placeholder={tx.optional_2} />
 			</label>
 			{#if dialogError}<p class="notice error">{dialogError}</p>{/if}
 			<div class="row end">
-				<button type="button" onclick={close}>Cancel</button>
+				<button type="button" onclick={close}>{tx.cancel}</button>
 				<button class="primary" disabled={sending || (!!pending.release && (!pending.release.pick || !!pending.release.problem))}>{sending ? 'Requesting…' : 'Request'}</button>
 			</div>
 		</form>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S } from './api.ts';
 	import Cover from './Cover.svelte';
@@ -102,7 +103,7 @@
 
 <form class="card stack" onsubmit={search}>
 	<div class="row">
-		<input class="grow" bind:value={q} placeholder="{kind.name}: search by name" aria-label="Search" />
+		<input class="grow" bind:value={q} placeholder={tx.search_by_name(kind.name)} aria-label={tx.search} />
 		<button class="primary" disabled={!q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
 	</div>
 	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
@@ -127,7 +128,7 @@
 
 {#if hits !== null}
 	{#if hits.length === 0}
-		<p class="empty">Nothing found for “{searched}”.</p>
+		<p class="empty">{tx.nothing_found_for(searched)}</p>
 	{:else}
 		<div class="results">
 			{#each hits as h (h.ref)}
@@ -141,7 +142,7 @@
 					</a>
 				{:else}
 					<div class="card result pick" class:chosen={pending?.ref === h.ref} role="button" tabindex="0"
-						aria-label="Add {h.name}" onclick={() => (pending = h)} onkeydown={(e) => pickKey(e, h)}>
+						aria-label={tx.add(h.name)} onclick={() => (pending = h)} onkeydown={(e) => pickKey(e, h)}>
 						<Cover src={h.poster_url} name={h.name} width="72px" radius="6px" />
 						<div class="body">
 							<strong>{h.name} {h.year ? `(${h.year})` : ''}</strong>
@@ -157,19 +158,19 @@
 <dialog bind:this={dialog} onclose={closed} oncancel={(e) => { e.preventDefault(); if (!adding) dialog?.close(); }} aria-labelledby="plugin-add-title">
 	{#if pending}
 		<form class="stack" onsubmit={add}>
-			<h2 id="plugin-add-title">Add {pending.name}{pending.year ? ` (${pending.year})` : ''}</h2>
-			<p class="muted small">{kind.name} · nothing is added or downloaded until you confirm</p>
+			<h2 id="plugin-add-title">{tx.add_2(pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
+			<p class="muted small">{tx.nothing_is_added_or_downloaded_until(kind.name)}</p>
 			<label class="field">
-				Download
+				{tx.download}
 				<select bind:value={monitor}>
-					<option value="all">Every {item}</option>
-					<option value="future">Only new {item}s</option>
-					<option value="none">Nothing yet (choose later)</option>
+					<option value="all">{tx.every(item)}</option>
+					<option value="future">{tx.only_new_s(item)}</option>
+					<option value="none">{tx.nothing_yet_choose_later}</option>
 				</select>
 			</label>
 			{#if error}<p class="notice error small">{error}</p>{/if}
 			<div class="row end">
-				<button type="button" onclick={() => dialog?.close()} disabled={adding}>Cancel</button>
+				<button type="button" onclick={() => dialog?.close()} disabled={adding}>{tx.cancel}</button>
 				<button class="primary" disabled={adding}>{adding ? 'Adding…' : 'Add'}</button>
 			</div>
 		</form>

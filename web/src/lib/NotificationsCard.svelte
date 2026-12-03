@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 
@@ -146,7 +147,7 @@
 </script>
 
 <div class="stack">
-	<p class="muted small">Get a message when something finishes or goes wrong: by email, in a Discord channel, or anywhere that takes a webhook.</p>
+	<p class="muted small">{tx.get_a_message_when_something_finishes}</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	{#each targets as t (t.id)}
@@ -154,7 +155,7 @@
 			<div class="spread">
 				<div>
 					<strong>{t.name}</strong> <span class="badge">{KINDS[t.kind]?.label ?? t.kind}</span>
-					{#if !t.enabled}<span class="badge">Off</span>{/if}
+					{#if !t.enabled}<span class="badge">{tx.off}</span>{/if}
 					<div class="muted small">{t.events.map(label).join(' · ') || 'no events chosen'}</div>
 				</div>
 				<div class="row">
@@ -163,11 +164,11 @@
 						{editing === t.id ? 'Cancel' : 'Edit'}
 					</button>
 					<button class="small" onclick={() => toggle(t)} disabled={!!busy}>{t.enabled ? 'Turn off' : 'Turn on'}</button>
-					<button class="small danger" onclick={() => remove(t)} disabled={!!busy}>Remove</button>
+					<button class="small danger" onclick={() => remove(t)} disabled={!!busy}>{tx.remove}</button>
 				</div>
 			</div>
 			{#if results[t.id]}<p class="notice {results[t.id].ok ? '' : 'error'} small">{results[t.id].message}</p>{/if}
-			{#if t.last_error && !results[t.id]}<p class="notice warn small">Last message failed: {t.last_error}</p>{/if}
+			{#if t.last_error && !results[t.id]}<p class="notice warn small">{tx.last_message_failed(t.last_error)}</p>{/if}
 			{#if editing === t.id}{@render form()}{/if}
 		</div>
 	{/each}
@@ -175,14 +176,14 @@
 	{#if editing === 'new'}
 		<div class="card stack">{@render form()}</div>
 	{:else}
-		<div><button onclick={startAdd} disabled={!!busy || events.length === 0}>Add a notification</button></div>
+		<div><button onclick={startAdd} disabled={!!busy || events.length === 0}>{tx.add_a_notification}</button></div>
 	{/if}
 </div>
 
 {#snippet form()}
 	<form class="stack" onsubmit={save}>
 		{#if editing === 'new'}
-			<div class="row seg" role="radiogroup" aria-label="Kind">
+			<div class="row seg" role="radiogroup" aria-label={tx.kind}>
 				{#each Object.entries(KINDS) as [k, v] (k)}
 					<button type="button" role="radio" aria-checked={draft.kind === k} class:on={draft.kind === k}
 						onclick={() => ((draft.kind = k), (draft.name = v.label))}>{v.label}</button>
@@ -191,27 +192,27 @@
 		{/if}
 		{#if draft.kind === 'email'}
 			<div class="row">
-				<label class="grow">Name <input bind:value={draft.name} required /></label>
-				<label class="grow2">Send to
-					<input bind:value={draft.to} required type="text" inputmode="email" placeholder="you@example.com (several: separate with commas)" autocomplete="off" spellcheck="false" />
+				<label class="grow">{tx.name} <input bind:value={draft.name} required /></label>
+				<label class="grow2">{tx.send_to}
+					<input bind:value={draft.to} required type="text" inputmode="email" placeholder={tx.you_example_com_several_separate_with} autocomplete="off" spellcheck="false" />
 				</label>
 			</div>
 			<div class="row">
-				<label class="grow2">Mail server
-					<input bind:value={draft.host} required placeholder="smtp.gmail.com" autocomplete="off" spellcheck="false" />
+				<label class="grow2">{tx.mail_server}
+					<input bind:value={draft.host} required placeholder={tx.smtp_gmail_com} autocomplete="off" spellcheck="false" />
 				</label>
-				<label class="port">Port <input bind:value={draft.port} required inputmode="numeric" placeholder="587" /></label>
+				<label class="port">{tx.port} <input bind:value={draft.port} required inputmode="numeric" placeholder="587" /></label>
 			</div>
 			<div class="row">
-				<label class="grow">User name <input bind:value={draft.username} placeholder="you@gmail.com" autocomplete="off" spellcheck="false" /></label>
-				<label class="grow">Password <input bind:value={draft.password} type="password" placeholder="app password" autocomplete="new-password" /></label>
+				<label class="grow">{tx.user_name} <input bind:value={draft.username} placeholder={tx.you_gmail_com} autocomplete="off" spellcheck="false" /></label>
+				<label class="grow">{tx.password} <input bind:value={draft.password} type="password" placeholder={tx.app_password} autocomplete="new-password" /></label>
 			</div>
-			<label>From <span class="muted small">(optional: the user name when empty)</span>
-				<input bind:value={draft.sender} placeholder="fetchbox@example.com" autocomplete="off" spellcheck="false" />
+			<label>{tx.from} <span class="muted small">{tx.optional_the_user_name_when_empty}</span>
+				<input bind:value={draft.sender} placeholder={tx.fetchbox_example_com} autocomplete="off" spellcheck="false" />
 			</label>
 		{:else}
 			<div class="row">
-				<label class="grow">Name <input bind:value={draft.name} required /></label>
+				<label class="grow">{tx.name} <input bind:value={draft.name} required /></label>
 				<label class="grow2">
 					{draft.kind === 'discord' ? 'Webhook URL' : 'URL'}
 					<input bind:value={draft.url} required placeholder={KINDS[draft.kind].placeholder} autocomplete="off" spellcheck="false" />
@@ -220,12 +221,12 @@
 		{/if}
 		<p class="muted small hint">{KINDS[draft.kind].help}</p>
 		{#if draft.kind === 'webhook'}
-			<label>Secret <span class="muted small">(optional, sent as X-Fetchbox-Secret)</span>
+			<label>{tx.secret} <span class="muted small">{tx.optional_sent_as_x_fetchbox_secret}</span>
 				<input bind:value={draft.secret} autocomplete="off" />
 			</label>
 		{/if}
 		<fieldset class="events">
-			<legend>Send a message when…</legend>
+			<legend>{tx.send_a_message_when}</legend>
 			{#each events as ev (ev.event)}
 				<label class="inline">
 					<input type="checkbox" checked={draft.events.includes(ev.event)} onchange={(e) => toggleEvent(ev.event, e.currentTarget.checked)} />
@@ -235,7 +236,7 @@
 		</fieldset>
 		<div class="row">
 			<button class="primary" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save and send a test'}</button>
-			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>Cancel</button>{/if}
+			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>{tx.cancel}</button>{/if}
 		</div>
 	</form>
 {/snippet}

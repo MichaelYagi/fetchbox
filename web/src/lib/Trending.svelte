@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Trending on the Add page, for one media type, as two lists:
 	// - Popular: what the world is watching or listening to (TMDB's trending, else Trakt's;
 	//   ListenBrainz's most-listened albums). Movies, shows and music.
@@ -219,30 +220,30 @@
 {#if showing}
 	<section class="trending" aria-labelledby="trending-{kind}">
 		<div class="head">
-			<h2 id="trending-{kind}">Trending</h2>
+			<h2 id="trending-{kind}">{tx.trending}</h2>
 			<div class="controls">
 				{#if hasPopular && readsDownloads}
-					<div class="seg" role="radiogroup" aria-label="Which list">
-						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>Popular</button>
-						<button class:on={showing === 'downloads'} role="radio" aria-checked={showing === 'downloads'} onclick={() => choose('downloads')}>Most downloaded</button>
+					<div class="seg" role="radiogroup" aria-label={tx.which_list}>
+						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>{tx.popular}</button>
+						<button class:on={showing === 'downloads'} role="radio" aria-checked={showing === 'downloads'} onclick={() => choose('downloads')}>{tx.most_downloaded}</button>
 					</div>
 				{/if}
 				{#if !(showing === 'popular' && kind === 'music')}
-					<div class="seg" role="radiogroup" aria-label="Over">
-						<button class:on={windowName === 'day'} role="radio" aria-checked={windowName === 'day'} onclick={() => (windowName = 'day')}>Today</button>
-						<button class:on={windowName === 'week'} role="radio" aria-checked={windowName === 'week'} onclick={() => (windowName = 'week')}>This week</button>
+					<div class="seg" role="radiogroup" aria-label={tx.over}>
+						<button class:on={windowName === 'day'} role="radio" aria-checked={windowName === 'day'} onclick={() => (windowName = 'day')}>{tx.today}</button>
+						<button class:on={windowName === 'week'} role="radio" aria-checked={windowName === 'week'} onclick={() => (windowName = 'week')}>{tx.this_week}</button>
 					</div>
 				{/if}
 			</div>
 		</div>
 		<p class="muted small note">
 			{#if showing === 'popular'}
-				{#if pop?.source === 'TMDB'}Trending on TMDB {windowName === 'day' ? 'today' : 'this week'}.
-				{:else if pop?.source === 'Trakt'}What Trakt's users are {windowName === 'day' ? 'watching right now' : 'watching most this week'}.
-				{:else if pop?.source === 'ListenBrainz'}The albums ListenBrainz's users listened to most this week.
-				{:else}What the world is watching or listening to.{/if}
+				{#if pop?.source === 'TMDB'}{tx.trending_on_tmdb(windowName === 'day' ? 'today' : 'this week')}
+				{:else if pop?.source === 'Trakt'}{tx.what_trakt_s_users_are(windowName === 'day' ? 'watching right now' : 'watching most this week')}
+				{:else if pop?.source === 'ListenBrainz'}{tx.the_albums_listenbrainz_s_users_listened}
+				{:else}{tx.what_the_world_is_watching_or}{/if}
 			{:else}
-				What other people are downloading most, from your indexers' newest releases{data?.updated_at ? ` · read ${ago(data.updated_at)}` : ''}.
+				{tx.what_other_people_are_downloading_most(data?.updated_at ? ` · read ${ago(data.updated_at)}` : '')}
 				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? 'Reading…' : 'Read now'}</button>{/if}
 			{/if}
 		</p>
@@ -256,8 +257,8 @@
 		{:else if !cards.length}
 			<p class="empty muted small">
 				{#if showing === 'popular'}{pop?.note || 'Nothing to show right now.'}
-				{:else if data?.reading}Reading your indexers' newest releases: the first time takes a minute or two…
-				{:else}No {plural} in your indexers' newest releases {windowName === 'day' ? 'today' : 'this week'}. <a href="/settings/indexers">Indexers</a>{/if}
+				{:else if data?.reading}{tx.reading_your_indexers_newest_releases_the}
+				{:else}{tx.no_in_your_indexers_newest_releases(plural, windowName === 'day' ? 'today' : 'this week')} <a href="/settings/indexers">{tx.indexers}</a>{/if}
 			</p>
 		{:else}
 			<!-- as Add's search results (the same card), with Trending's rank and figures -->

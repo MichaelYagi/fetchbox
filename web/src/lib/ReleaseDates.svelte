@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// When to expect a title, for Add's and Discover's dialogs: a movie's cinema, digital
 	// and disc dates (what's still to come stands out); a show's status, when it started,
 	// and its next season or episode.
@@ -51,7 +52,7 @@
 {#if movie && (movie.items.length || movie.status)}
 	<div class="dates small">
 		{#if headline}
-			<strong class="expect">Not out yet: {HOW[headline.label] ?? 'out'} {day(headline.date!)}</strong>
+			<strong class="expect">{tx.not_out_yet(HOW[headline.label] ?? 'out', day(headline.date!))}</strong>
 		{:else if movie.status}
 			<strong class="expect">{movie.status}</strong>
 		{/if}
@@ -67,14 +68,14 @@
 {:else if show && (show.status || show.first)}
 	<div class="dates small">
 		{#if show.upcoming}
-			<strong class="expect">Season {show.upcoming.number} starts {day(show.upcoming.air_date!)}</strong>
+			<strong class="expect">{tx.season_starts(show.upcoming.number, day(show.upcoming.air_date!))}</strong>
 		{:else if show.episode}
-			<strong class="expect">Next episode {day(show.episode.air_date!)}</strong>
+			<strong class="expect">{tx.next_episode(day(show.episode.air_date!))}</strong>
 		{/if}
 		<span class="list">
 			{#if show.status}<span>{show.status}</span>{/if}
-			{#if show.first}<span>Started {show.first.slice(0, 4)}</span>{/if}
-			{#if show.latest && show.latest !== show.upcoming}<span>Latest: season {show.latest.number} ({show.latest.air_date!.slice(0, 4)})</span>{/if}
+			{#if show.first}<span>{tx.started(show.first.slice(0, 4))}</span>{/if}
+			{#if show.latest && show.latest !== show.upcoming}<span>{tx.latest_season(show.latest.number, show.latest.air_date!.slice(0, 4))}</span>{/if}
 		</span>
 	</div>
 {/if}

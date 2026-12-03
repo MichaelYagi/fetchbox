@@ -43,6 +43,7 @@
 </script>
 
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError } from './api.ts';
 	import Section from './Section.svelte';
 
@@ -120,7 +121,7 @@
 
 {#if cards.length}
 	<!-- closed: each plugin's own status, in a line (Subtitles: English: in the video…) -->
-	<Section id="plugins" title="Plugins" summary={cards.map((c) => [c.panels[0]?.title ?? c.name, c.panels[0]?.status].filter(Boolean).join(': ')).join(' · ')}>
+	<Section id="plugins" title={tx.plugins} summary={cards.map((c) => [c.panels[0]?.title ?? c.name, c.panels[0]?.status].filter(Boolean).join(': ')).join(' · ')}>
 	{#each cards as c (c.plugin)}
 		<div class="card stack plugin">
 			{#each c.panels.length ? c.panels : [null] as p, i (i)}

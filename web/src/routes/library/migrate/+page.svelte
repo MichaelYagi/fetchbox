@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, post, type S } from '#lib/api.ts';
 
 	// Move from Radarr / Sonarr / Lidarr: connect, look at what's there, import. None is changed.
@@ -88,25 +89,23 @@
 </script>
 
 <main>
-	<p><a href="/settings/library">← Library settings</a></p>
-	<h1>Move from Radarr, Sonarr or Lidarr</h1>
+	<p><a href="/settings/library">{tx.library_settings}</a></p>
+	<h1>{tx.move_from_radarr_sonarr_or_lidarr}</h1>
 	<p class="muted small">
-		Fetchbox reads your movies, shows or artists, what's monitored, your quality profiles and which files you have, and adds them
-		here with the files where they are. {label} isn't changed, so you can run both side by side; turn its
-		monitoring off once you've switched, or both will download.
+		{tx.fetchbox_reads_your_movies_shows_or(label)}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	<form class="card stack" onsubmit={connect}>
-		<div class="row seg" role="radiogroup" aria-label="App">
+		<div class="row seg" role="radiogroup" aria-label={tx.app}>
 			{#each [['radarr', 'Radarr (movies)'], ['sonarr', 'Sonarr (TV)'], ['lidarr', 'Lidarr (music)']] as [k, l] (k)}
 				<button type="button" role="radio" aria-checked={kind === k} class:on={kind === k}
 					onclick={() => ((kind = k as typeof kind), (scan = null), (result = null))}>{l}</button>
 			{/each}
 		</div>
 		<div class="row">
-			<label class="grow">Address <input bind:value={url} required placeholder="http://192.168.1.10:{port}" /></label>
-			<label class="grow">API key <input type="password" bind:value={key} required autocomplete="off" spellcheck="false" placeholder="{label}: Settings › General › API Key" /></label>
+			<label class="grow">{tx.address} <input bind:value={url} required placeholder={tx.http_192_168_1_10(port)} /></label>
+			<label class="grow">{tx.api_key} <input type="password" bind:value={key} required autocomplete="off" spellcheck="false" placeholder={tx.settings_general_api_key(label)} /></label>
 			<button class="primary" disabled={!!busy}>{busy === 'scan' ? `Reading… ${progress != null ? Math.round(progress * 100) + '%' : ''}` : 'Connect'}</button>
 		</div>
 	</form>
@@ -115,35 +114,34 @@
 		<div class="card stack">
 			<h2>{label} {scan.app_version}</h2>
 			<p>
-				<strong>{scan.counts.titles}</strong> {APP[kind].things}, {scan.counts.with_files} with files.
-				{fresh} new to Fetchbox{scan.counts.missing_tmdb ? `; ${scan.counts.missing_tmdb} without a ${APP[kind].id} id are skipped` : ''}.
+				<strong>{scan.counts.titles}</strong> {tx.with_files_new_to_fetchbox(APP[kind].things, scan.counts.with_files, fresh, scan.counts.missing_tmdb ? `; ${scan.counts.missing_tmdb} without a ${APP[kind].id} id are skipped` : '')}
 			</p>
 
-			<h3>Folders</h3>
-			<p class="muted small">Each becomes a Fetchbox library folder. If {label} runs on another machine or in Docker, type where this computer sees the same folder.</p>
+			<h3>{tx.folders}</h3>
+			<p class="muted small">{tx.each_becomes_a_fetchbox_library_folder(label)}</p>
 			{#each scan.root_folders as r, i (i)}
 				<div class="row">
 					<span class="mono grow">{r.path} <span class="muted small">({r.titles})</span></span>
-					<label class="grow small">Fetchbox sees it at <input bind:value={seenAs[r.path]} /></label>
+					<label class="grow small">{tx.fetchbox_sees_it_at} <input bind:value={seenAs[r.path]} /></label>
 				</div>
 			{/each}
 
-			<h3>Quality profiles</h3>
+			<h3>{tx.quality_profiles}</h3>
 			{#each scan.profiles as p (p.id)}
 				<div class="row">
 					<span class="grow">{p.name}</span>
-					<select bind:value={profileMap[String(p.id)]} aria-label="Fetchbox profile for {p.name}">
+					<select bind:value={profileMap[String(p.id)]} aria-label={tx.fetchbox_profile_for(p.name)}>
 						{#each profiles as ours (ours.id)}<option value={ours.id}>{ours.name}</option>{/each}
 					</select>
 				</div>
 			{/each}
 
 			{#if scan.indexers.length || scan.download_clients.length}
-				<h3>Add these in Fetchbox yourself</h3>
-				<p class="muted small">{label} doesn't share passwords or API keys, so indexers and download clients aren't copied. One Prowlarr indexer in Fetchbox replaces them all.</p>
-				{#each scan.indexers as i (i.name)}<div class="small">Indexer <strong>{i.name}</strong> ({i.implementation}) <span class="mono">{i.url ?? ''}</span></div>{/each}
-				{#each scan.download_clients as d (d.name)}<div class="small">Download client <strong>{d.name}</strong> ({d.implementation}) <span class="mono">{d.host ?? ''}</span></div>{/each}
-				<p class="small"><a href="/settings">Open Settings</a></p>
+				<h3>{tx.add_these_in_fetchbox_yourself}</h3>
+				<p class="muted small">{tx.doesn_t_share_passwords_or_api(label)}</p>
+				{#each scan.indexers as i (i.name)}<div class="small">{tx.indexer} <strong>{i.name}</strong> ({i.implementation}) <span class="mono">{i.url ?? ''}</span></div>{/each}
+				{#each scan.download_clients as d (d.name)}<div class="small">{tx.download_client} <strong>{d.name}</strong> ({d.implementation}) <span class="mono">{d.host ?? ''}</span></div>{/each}
+				<p class="small"><a href="/settings">{tx.open_settings}</a></p>
 			{/if}
 
 			<div>
@@ -156,12 +154,12 @@
 
 	{#if result}
 		<div class="card stack">
-			<h2>Done</h2>
-			<p>{result.added} added, {result.files} file{result.files === 1 ? '' : 's'} recorded in place. Library folders: {result.library_folders.join(', ')}.</p>
-			{#if result.skipped.length}<p class="notice warn small">Skipped: {result.skipped.map((s) => `${s.name} (${s.reason})`).join('; ')}</p>{/if}
-			<p class="muted small">Fetchbox starts searching for what's missing within the hour.</p>
-			<div class="row"><a class="button primary" href="/">Go to the library</a>
-				<button onclick={() => ((scan = null), (result = null), (kind = APP[kind].next))}>Now {APP[APP[kind].next].label}</button></div>
+			<h2>{tx.done}</h2>
+			<p>{tx.added_file_recorded_in_place_library(result.added, result.files, result.files === 1 ? '' : 's', result.library_folders.join(', '))}</p>
+			{#if result.skipped.length}<p class="notice warn small">{tx.skipped(result.skipped.map((s) => `${s.name} (${s.reason})`).join('; '))}</p>{/if}
+			<p class="muted small">{tx.fetchbox_starts_searching_for_what_s}</p>
+			<div class="row"><a class="button primary" href="/">{tx.go_to_the_library}</a>
+				<button onclick={() => ((scan = null), (result = null), (kind = APP[kind].next))}>{tx.now(APP[APP[kind].next].label)}</button></div>
 		</div>
 	{/if}
 </main>

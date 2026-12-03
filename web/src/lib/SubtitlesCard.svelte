@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, patch, type S } from './api.ts';
 
 	// Settings > Library > Subtitles: keep the subtitle files a release comes with (in these
@@ -54,7 +55,7 @@
 </script>
 
 <div class="card stack">
-	<h3>Subtitles</h3>
+	<h3>{tx.subtitles}</h3>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	{#if subs}
@@ -65,40 +66,36 @@
 				disabled={busy}
 				onchange={(e) => subs && save({ ...subs, keep: e.currentTarget.checked }, 'Saved: it applies to downloads from now on.')}
 			/>
-			Keep the subtitles a download comes with
+			{tx.keep_the_subtitles_a_download_comes}
 		</label>
 		<p class="muted small">
-			On: subtitle files in your languages are kept beside the video, named for Plex (Movie.en.srt; forced ones
-			Movie.en.forced.srt, hearing impaired Movie.en.sdh.srt). Off: they're deleted with the rest of the download.
-			Subtitles inside the video file are never touched.
+			{tx.on_subtitle_files_in_your_languages}
 		</p>
 		<div class="field">
-			<div class="label">Languages</div>
+			<div class="label">{tx.languages}</div>
 			<ol class="langs">
 				{#each subs.languages as code, i (code)}
 					<li>
 						<span class="order">
-							<button class="tiny" aria-label="Move {names[code] ?? code} up" onclick={() => move(i, -1)} disabled={busy || i === 0}>▲</button>
-							<button class="tiny" aria-label="Move {names[code] ?? code} down" onclick={() => move(i, 1)} disabled={busy || i === subs.languages.length - 1}>▼</button>
+							<button class="tiny" aria-label={tx.move_up(names[code] ?? code)} onclick={() => move(i, -1)} disabled={busy || i === 0}>▲</button>
+							<button class="tiny" aria-label={tx.move_down(names[code] ?? code)} onclick={() => move(i, 1)} disabled={busy || i === subs.languages.length - 1}>▼</button>
 						</span>
-						<span class="grow">{names[code] ?? code}{#if i === 0}{' '}<span class="muted small">(main)</span>{/if}</span>
+						<span class="grow">{names[code] ?? code}{#if i === 0}{' '}<span class="muted small">{tx.main}</span>{/if}</span>
 						{#if subs.languages.length > 1}
-							<button class="small" onclick={() => remove(code)} disabled={busy}>Remove</button>
+							<button class="small" onclick={() => remove(code)} disabled={busy}>{tx.remove}</button>
 						{/if}
 					</li>
 				{/each}
 			</ol>
 			<div class="row">
-				<select bind:value={adding} aria-label="Add a language" disabled={busy}>
-					<option value="">Add a language…</option>
+				<select bind:value={adding} aria-label={tx.add_a_language} disabled={busy}>
+					<option value="">{tx.add_a_language_2}</option>
 					{#each left as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
 				</select>
-				<button class="small" onclick={add} disabled={busy || !adding}>Add</button>
+				<button class="small" onclick={add} disabled={busy || !adding}>{tx.add_4}</button>
 			</div>
 			<p class="muted small">
-				A subtitle file whose name doesn't say its language is kept, as your main language, only when it's the
-				download's only one. The Subtitles plugin uses these languages too, and doesn't download one a download came
-				with.
+				{tx.a_subtitle_file_whose_name_doesn}
 			</p>
 		</div>
 	{/if}
