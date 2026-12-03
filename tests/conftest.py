@@ -84,3 +84,30 @@ async def server(settings: Settings) -> AsyncIterator[Running]:
 async def client(server: Running) -> AsyncIterator[httpx.AsyncClient]:
     async with server.client() as c:
         yield c
+
+
+# ---- shards: CI splits each OS's tests across machines --------------------------------------
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--shard",
+        default=None,
+        help="i/n: run only the i-th of n equal parts of the tests (every test is in one part)",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    shard = config.getoption("--shard")
+    if not shard:
+        return
+    i, n = (int(x) for x in str(shard).split("/"))
+    if not 1 <= i <= n:
+        raise pytest.UsageError(f"--shard {shard}: i must be 1..n")
+    # by name, every n-th: the same split on every machine and worker, and a file's tests
+    # (slow ones often sit together) spread across the parts
+    order = sorted(item.nodeid for item in items)
+    mine = {nodeid for k, nodeid in enumerate(order) if k % n == i - 1}
+    dropped = [item for item in items if item.nodeid not in mine]
+    items[:] = [item for item in items if item.nodeid in mine]
+    config.hook.pytest_deselected(items=dropped)
