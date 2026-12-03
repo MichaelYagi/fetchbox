@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { srv, localKind } from '#lib/i18n/server.ts';
+	import { srv, localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };

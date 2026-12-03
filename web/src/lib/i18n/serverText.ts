@@ -8,7 +8,7 @@
 // English rule still exists in the server's code, so a changed message is noticed.
 
 import { i18n } from './index.svelte.ts';
-import { ACTIVITY_JA, SERVER_JA } from './server_ja.ts';
+import { ACTIVITY_JA, SERVER_JA } from './serverText_ja.ts';
 
 type Rule = { re: RegExp; names: string[]; out: string };
 

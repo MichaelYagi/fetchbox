@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { activityLine } from '#lib/i18n/server.ts';
+	import { activityLine } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, type S } from '#lib/api.ts';

@@ -2,7 +2,7 @@
 // (`npm run gen` regenerates src/lib/schema.d.ts).
 import type { components } from './schema.d.ts';
 import { tx } from './i18n/index.svelte.ts';
-import { srv } from './i18n/server.ts';
+import { srv } from './i18n/serverText.ts';
 
 export type S = components['schemas'];
 export type Title = S['TitleOut'];

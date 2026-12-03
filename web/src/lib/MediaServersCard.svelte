@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { srv } from '#lib/i18n/server.ts';
+	import { srv } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';

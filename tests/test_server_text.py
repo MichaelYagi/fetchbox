@@ -1,4 +1,4 @@
-"""The web UI rewords some of the server's English (web/src/lib/i18n/server_ja.ts): each
+"""The web UI rewords some of the server's English (web/src/lib/i18n/serverText_ja.ts): each
 English text there must still be one the server writes, so a changed message is noticed
 here (it would otherwise just stay in English for Japanese readers); and the activity log's
 Japanese covers every event the server words (MESSAGES)."""
@@ -13,7 +13,7 @@ import pytest
 from fetchbox.modules.system.activity import MESSAGES
 
 ROOT = Path(__file__).parents[1]
-TABLE = ROOT / "web" / "src" / "lib" / "i18n" / "server_ja.ts"
+TABLE = ROOT / "web" / "src" / "lib" / "i18n" / "serverText_ja.ts"
 
 # short words and HTTP titles the server writes as values (statuses, problem titles)
 WORDS = {"ok", "online", "offline", "unmounted", "warning", "error", "degraded", "low_space"}
@@ -51,7 +51,7 @@ def test_every_english_rule_is_one_the_server_writes() -> None:
         for fragment in re.split(r"\{\w+\}", rule):
             if len(fragment.strip(" ():;,.")) >= 3 and fragment not in source:
                 gone.append((rule, fragment))
-    assert not gone, "server messages that changed (update server_ja.ts): " + repr(gone)
+    assert not gone, "server messages that changed (update serverText_ja.ts): " + repr(gone)
 
 
 def test_the_activity_log_is_worded_for_every_event() -> None:

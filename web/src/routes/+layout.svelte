@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { srv } from '#lib/i18n/server.ts';
+	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import '#lib/app.css';
 	import { goto } from '$app/navigation';

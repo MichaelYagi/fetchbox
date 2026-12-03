@@ -1,7 +1,7 @@
 // Running plugins' words in the reader's language (each plugin's translations), loaded
 // when someone reads Fetchbox in a language other than English.
 import { get } from '../api.ts';
-import { setPluginWords } from './server.ts';
+import { setPluginWords } from './serverText.ts';
 
 export async function loadPluginWords(lang: string): Promise<void> {
 	if (lang === 'en') return;

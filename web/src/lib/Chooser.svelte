@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { srv } from '#lib/i18n/server.ts';
+	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	// A plugin's chooser in a dialog: its list (OpenSubtitles' subtitles), filters, a
 	// checkbox per row, those already done marked; the ticked ones go to the plugin as a

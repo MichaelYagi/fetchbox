@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { localKind } from '#lib/i18n/server.ts';
+	import { localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
