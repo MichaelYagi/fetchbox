@@ -133,6 +133,8 @@
 <div class="card stack">
 	<p class="muted small">
 		Plugins add to Fetchbox: subtitles, a new kind of thing to collect, one more service. {TRUST}
+		<a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/plugin-list.md" target="_blank" rel="noreferrer">Available plugins</a>
+		·
 		<a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/plugins.md" target="_blank" rel="noreferrer">Writing plugins</a>
 	</p>
 	<label class="small">Install from a file (.whl): <input type="file" accept=".whl" onchange={onFile} disabled={!!busy} /></label>
