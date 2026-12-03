@@ -8,7 +8,7 @@
 	// (Skip setup). Each step uses the same endpoints as Settings, so what's done here is
 	// what Settings shows. Run it again any time from Settings > General.
 	type Status = S['SetupStatus'];
-	const STEPS = ['Welcome', 'Library folders', 'Movies and TV', 'Indexer', 'Downloads', 'Media server', 'Done'] as const;
+	const STEPS = $derived([tx.step_welcome, tx.step_library_folders, tx.step_movies_tv, tx.step_indexer, tx.step_downloads, tx.step_media_server, tx.step_done]);
 	let step = $state(0);
 	let status = $state<Status | null>(null);
 	let destinations = $state<S['DestinationOut'][]>([]);
@@ -66,7 +66,7 @@
 
 	// 1. library folders
 	let paths = $state<Record<string, string>>({});
-	const KIND: Record<string, string> = { movie: 'Movies', series: 'TV shows', music: 'Music' };
+	const KIND: Record<string, string> = $derived({ movie: tx.movies, series: tx.tv_shows, music: tx.tab_music });
 	const ORDER = ['movie', 'series', 'music'];
 	const saveFolders = () =>
 		run(async () => {
@@ -83,7 +83,7 @@
 	const saveTmdb = () =>
 		run(async () => {
 			await patch('/system/config', { tmdb: { api_key: tmdbKey.trim() } });
-			note = 'TMDB key saved.';
+			note = tx.tmdb_key_saved;
 		});
 
 	// 3. indexer (Prowlarr)
@@ -96,8 +96,8 @@
 				settings: { url: prowlarr.url.trim(), api_key: prowlarr.api_key.trim() || null }
 			});
 			const t = await post<S['TestResult']>(`/indexers/${ix.id}/test`);
-			note = t.ok ? `Prowlarr added: ${t.message}` : '';
-			if (!t.ok) throw new Error(`Added, but the test failed: ${t.message}`);
+			note = t.ok ? tx.prowlarr_added(t.message) : '';
+			if (!t.ok) throw new Error(tx.added_test_failed(t.message));
 		});
 
 	// 4. downloads: the built-in engine, or a client of your own
@@ -136,7 +136,7 @@
 			const c = await post<S['ClientOut']>('/download-clients', { kind: client.kind, name, settings });
 			const t = await post<S['TestResult']>(`/download-clients/${c.id}/test`);
 			note = t.ok ? `${name} added: ${t.message}` : '';
-			if (!t.ok) throw new Error(`Added, but the test failed: ${t.message}`);
+			if (!t.ok) throw new Error(tx.added_test_failed(t.message));
 		});
 </script>
 
@@ -192,7 +192,7 @@
 			<label class="field"><span>{tx.tmdb_api_key_optional}</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
 			<div class="row">
 				<button class="primary" onclick={saveTmdb} disabled={busy || !tmdbKey.trim()}>{tx.save}</button>
-				<button onclick={() => go(step + 1)}>{status?.tmdb ? 'Continue' : 'Continue without a key'}</button>
+				<button onclick={() => go(step + 1)}>{status?.tmdb ? tx.continue_word : tx.continue_without_key}</button>
 			</div>
 		{:else if step === 3}
 			<h2>{tx.indexer}</h2>
@@ -210,8 +210,8 @@
 				/></label
 			>
 			<div class="row">
-				<button class="primary" onclick={addIndexer} disabled={busy || !prowlarr.url.trim()}>{busy ? 'Testing…' : 'Add and test'}</button>
-				<button onclick={() => go(step + 1)}>{status?.indexers ? 'Continue' : 'Skip'}</button>
+				<button class="primary" onclick={addIndexer} disabled={busy || !prowlarr.url.trim()}>{busy ? tx.testing_ellipsis : tx.add_and_test}</button>
+				<button onclick={() => go(step + 1)}>{status?.indexers ? tx.continue_word : tx.skip}</button>
 			</div>
 		{:else if step === 4}
 			<h2>{tx.downloads}</h2>
@@ -241,7 +241,7 @@
 					<p class="muted small">{tx.usenet_releases_go_to_it_torrents(CLIENT_NAMES[client.kind])}</p>
 				{/if}
 				<div class="row">
-					<button class="primary" onclick={addClient} disabled={busy || !client.url.trim()}>{busy ? 'Testing…' : 'Add and test'}</button>
+					<button class="primary" onclick={addClient} disabled={busy || !client.url.trim()}>{busy ? tx.testing_ellipsis : tx.add_and_test}</button>
 					<button onclick={() => go(step + 1)}>{tx.continue}</button>
 				</div>
 			{:else}
@@ -249,7 +249,7 @@
 					><span>{tx.only_download_through_my_vpn_optional}</span>
 					<select bind:value={vpn}>
 						<option value="">{tx.no_any_connection}</option>
-						{#each interfaces as n (n.name)}<option value={n.name}>{n.name}{n.vpn ? ' (VPN)' : ''} — {n.address ?? 'down'}</option>{/each}
+						{#each interfaces as n (n.name)}<option value={n.name}>{n.name}{n.vpn ? tx.vpn_suffix : ''} — {n.address ?? tx.iface_down}</option>{/each}
 					</select></label
 				>
 				{#if vpn}<p class="muted small">{tx.torrents_use_only_if_it_disconnects(vpn)}</p>{/if}

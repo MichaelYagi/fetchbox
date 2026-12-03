@@ -16,11 +16,11 @@
 	type Kind = 'radarr' | 'sonarr' | 'lidarr';
 	let kind = $state<Kind>('radarr');
 	// what each one has, in words; and the next one to move after it
-	const APP: Record<Kind, { label: string; port: string; things: string; id: string; next: Kind }> = {
-		radarr: { label: 'Radarr', port: '7878', things: 'movies', id: 'TMDB', next: 'sonarr' },
-		sonarr: { label: 'Sonarr', port: '8989', things: 'shows', id: 'TMDB', next: 'lidarr' },
-		lidarr: { label: 'Lidarr', port: '8686', things: 'artists', id: 'MusicBrainz', next: 'radarr' }
-	};
+	const APP: Record<Kind, { label: string; port: string; things: string; id: string; next: Kind }> = $derived({
+		radarr: { label: 'Radarr', port: '7878', things: tx.noun_movies, id: 'TMDB', next: 'sonarr' },
+		sonarr: { label: 'Sonarr', port: '8989', things: tx.noun_shows, id: 'TMDB', next: 'lidarr' },
+		lidarr: { label: 'Lidarr', port: '8686', things: tx.noun_artists, id: 'MusicBrainz', next: 'radarr' }
+	});
 	let url = $state('');
 	let key = $state('');
 	let scan = $state<Scan | null>(null);
@@ -98,7 +98,7 @@
 
 	<form class="card stack" onsubmit={connect}>
 		<div class="row seg" role="radiogroup" aria-label={tx.app}>
-			{#each [['radarr', 'Radarr (movies)'], ['sonarr', 'Sonarr (TV)'], ['lidarr', 'Lidarr (music)']] as [k, l] (k)}
+			{#each [['radarr', tx.radarr_movies], ['sonarr', tx.sonarr_tv], ['lidarr', tx.lidarr_music]] as [k, l] (k)}
 				<button type="button" role="radio" aria-checked={kind === k} class:on={kind === k}
 					onclick={() => ((kind = k as typeof kind), (scan = null), (result = null))}>{l}</button>
 			{/each}
@@ -106,7 +106,7 @@
 		<div class="row">
 			<label class="grow">{tx.address} <input bind:value={url} required placeholder={tx.http_192_168_1_10(port)} /></label>
 			<label class="grow">{tx.api_key} <input type="password" bind:value={key} required autocomplete="off" spellcheck="false" placeholder={tx.settings_general_api_key(label)} /></label>
-			<button class="primary" disabled={!!busy}>{busy === 'scan' ? `Reading… ${progress != null ? Math.round(progress * 100) + '%' : ''}` : 'Connect'}</button>
+			<button class="primary" disabled={!!busy}>{busy === 'scan' ? tx.reading_pct(progress != null ? Math.round(progress * 100) + '%' : '') : tx.connect}</button>
 		</div>
 	</form>
 
@@ -114,7 +114,7 @@
 		<div class="card stack">
 			<h2>{label} {scan.app_version}</h2>
 			<p>
-				<strong>{scan.counts.titles}</strong> {tx.with_files_new_to_fetchbox(APP[kind].things, scan.counts.with_files, fresh, scan.counts.missing_tmdb ? `; ${scan.counts.missing_tmdb} without a ${APP[kind].id} id are skipped` : '')}
+				<strong>{scan.counts.titles}</strong> {tx.with_files_new_to_fetchbox(APP[kind].things, scan.counts.with_files, fresh, scan.counts.missing_tmdb ? tx.skipped_without_id(scan.counts.missing_tmdb, APP[kind].id) : '')}
 			</p>
 
 			<h3>{tx.folders}</h3>
@@ -146,7 +146,7 @@
 
 			<div>
 				<button class="primary" onclick={importAll} disabled={!!busy || fresh === 0 && scan.counts.with_files === 0}>
-					{busy === 'apply' ? `Importing… ${progress != null ? Math.round(progress * 100) + '%' : ''}` : `Import ${scan.counts.titles} ${APP[kind].things}`}
+					{busy === 'apply' ? tx.importing_pct(progress != null ? Math.round(progress * 100) + '%' : '') : tx.import_n_noun(scan.counts.titles, APP[kind].things)}
 				</button>
 			</div>
 		</div>

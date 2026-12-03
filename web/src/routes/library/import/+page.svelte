@@ -48,16 +48,16 @@
 
 	const tv = $derived(dest?.media_kind === 'series');
 	const isMusic = $derived(dest?.media_kind === 'music');
-	const noun = $derived(tv ? 'shows' : isMusic ? 'albums' : 'movies');
+	const noun = $derived(tv ? tx.noun_shows : isMusic ? tx.noun_albums : tx.noun_movies);
 	const matchName = (m: Match) => (m.album ? `${m.artist} – ${m.album}` : (m.name ?? ''));
 	const matchImage = (m: Match | null) =>
 		m?.album_mbid ? `https://coverartarchive.org/release-group/${m.album_mbid}/front-250` : (m?.poster_url ?? null);
-	const MODES: [string, string][] = [
-		['all', 'All episodes'],
-		['future', 'Only new episodes'],
-		['missing', 'Episodes without a file, and new ones'],
-		['none', 'Nothing (just keep what I have)']
-	];
+	const MODES: [string, string][] = $derived([
+		['all', tx.import_mode_all],
+		['future', tx.import_mode_future],
+		['missing', tx.import_mode_missing],
+		['none', tx.import_mode_none]
+	]);
 
 	let folders = $state<S['DestinationOut'][]>([]);
 	$effect(() => {
@@ -66,7 +66,7 @@
 			dest = destId ? (d.find((x) => x.id === destId) ?? null) : null;
 		});
 	});
-	const FOLDER_KIND: Record<string, string> = { movie: 'Movies', series: 'TV shows', music: 'Music' };
+	const FOLDER_KIND: Record<string, string> = $derived({ movie: tx.movies, series: tx.tv_shows, music: tx.tab_music });
 	$effect(() => {
 		if (!dest) return;
 		const { profileMedia: media } = kindOf(dest.media_kind);
@@ -169,17 +169,17 @@
 		found = [];
 	}
 
-	const CONF: Record<string, [string, string]> = {
-		exact: ['ok', 'Sure'],
-		high: ['ok', 'Good match'],
-		low: ['warn', 'Check this'],
-		none: ['warn', 'No match']
-	};
+	const CONF: Record<string, [string, string]> = $derived({
+		exact: ['ok', tx.conf_sure],
+		high: ['ok', tx.conf_good],
+		low: ['warn', tx.conf_check],
+		none: ['warn', tx.conf_none]
+	});
 </script>
 
 <main>
 	<p><a href="/settings/library">{tx.library_settings}</a></p>
-	<h1>{tx.import_existing(destId ? noun : 'files')}</h1>
+	<h1>{tx.import_existing(destId ? noun : tx.noun_files)}</h1>
 	{#if !destId}
 		<!-- opened without a folder: choose one -->
 		<p class="muted">{tx.which_library_folder_its_files_are}</p>
@@ -193,7 +193,7 @@
 	{:else if dest}
 		<p class="muted">{tx.from} <Path path={dest.path} /></p>
 		<p class="muted small">
-			{tx.scanning_only_reads_the_folder_nothing(isMusic ? 'albums are found by their tags (or Artist/Album folders) and looked up on MusicBrainz' : `each folder inside it is one ${tv ? 'show' : 'movie'}`)}
+			{tx.scanning_only_reads_the_folder_nothing(isMusic ? tx.scan_music_how : tx.scan_folder_each(tv ? tx.kind_show : tx.kind_movie))}
 		</p>
 	{/if}
 	{#if error}<p class="notice error">{error}</p>{/if}
@@ -218,11 +218,11 @@
 		</div>
 	{:else if !scan}
 		<button class="primary" hidden={!destId} onclick={runScan} disabled={!!job || !dest}>
-			{job ? `Scanning… ${job.progress != null ? Math.round(job.progress * 100) + '%' : ''}` : 'Scan this folder'}
+			{job ? tx.scanning_pct(job.progress != null ? Math.round(job.progress * 100) + '%' : '') : tx.scan_this_folder}
 		</button>
 	{:else}
 		<div class="row tabs" role="tablist">
-			{#each [['all', 'All'], ['ready', 'Ready'], ['check', 'Needs a look'], ['done', 'Already imported']] as [k, l] (k)}
+			{#each [['all', tx.all], ['ready', tx.filter_ready], ['check', tx.filter_needs_look], ['done', tx.filter_already_imported]] as [k, l] (k)}
 				<button role="tab" aria-selected={show === k} class:on={show === k} onclick={() => (show = k as typeof show)}>
 					{l} <span class="muted small">{counts[k as keyof typeof counts]}</span>
 				</button>
@@ -250,7 +250,7 @@
 							{#if item.match}
 								<span>→ <strong>{matchName(item.match)}</strong> {item.match.year ?? ''}</span>
 							{:else}
-								<span class="muted">{tx.not_found_on(isMusic ? 'MusicBrainz' : 'the movie and show sources')}</span>
+								<span class="muted">{tx.not_found_on(isMusic ? 'MusicBrainz' : tx.the_movie_show_sources)}</span>
 							{/if}
 							<span class="badge {CONF[item.confidence][0]}">{CONF[item.confidence][1]}</span>
 							{#if item.status === 'in_library'}<span class="badge">{tx.already_in_fetchbox_files_are_added}</span>{/if}
@@ -293,7 +293,7 @@
 				<label class="inline"><input type="checkbox" bind:checked={monitored} /> {tx.look_for_upgrades}</label>
 			{/if}
 			<button class="primary" onclick={runImport} disabled={picked.length === 0 || !!job || !profile}>
-				{job ? `Importing… ${job.progress != null ? Math.round(job.progress * 100) + '%' : ''}` : `Import ${picked.length} ${noun}`}
+				{job ? tx.importing_pct(job.progress != null ? Math.round(job.progress * 100) + '%' : '') : tx.import_n_noun(picked.length, noun)}
 			</button>
 		</div>
 	{/if}

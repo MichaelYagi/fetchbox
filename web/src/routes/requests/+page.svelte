@@ -39,13 +39,13 @@
 
 	// ---- grouping and filtering (admins) --------------------------------------------------
 	type Group = 'person' | 'status' | 'title' | 'kind' | 'date';
-	const GROUPS: [Group, string][] = [
-		['person', 'Person'],
-		['status', 'Status'],
-		['title', 'Title'],
-		['kind', 'Kind'],
-		['date', 'Date']
-	];
+	const GROUPS: [Group, string][] = $derived([
+		['person', tx.group_person],
+		['status', tx.status],
+		['title', tx.group_title],
+		['kind', tx.kind],
+		['date', tx.group_date]
+	]);
 	const GROUP_KEY = 'fetchbox-requests-group';
 	let group = $state<Group>(saved());
 	let waitingOnly = $state(false);
@@ -53,7 +53,7 @@
 	function saved(): Group {
 		try {
 			const g = localStorage.getItem(GROUP_KEY);
-			return GROUPS.some((x) => x[0] === g) ? (g as Group) : 'person';
+			return ['person', 'status', 'title', 'kind', 'date'].includes(g ?? '') ? (g as Group) : 'person';
 		} catch {
 			return 'person';
 		}
@@ -66,18 +66,18 @@
 		}
 	});
 	const ENDED = ['declined', 'cancelled', 'removed', 'done'];
-	const STATUS_ORDER = ['Waiting for you', 'Leaving soon', 'On its way', 'In library', 'Declined', 'Ended'];
-	const KIND_NAME: Record<string, string> = { movie: 'Movies', series: 'Shows', music: 'Music' };
+	const STATUS_ORDER = $derived([tx.rq_waiting_for_you, tx.rq_leaving_soon, tx.on_its_way, tx.tone_in_library, tx.rq_declined, tx.rq_ended]);
+	const KIND_NAME: Record<string, string> = $derived({ movie: tx.movies, series: tx.kind_shows, music: tx.tab_music });
 	const soon = (r: R) => !!r.expires_at && new Date(r.expires_at).getTime() - Date.now() < 3 * 86400_000;
 	function statusGroup(r: R): string {
-		if (r.state === 'pending') return admin ? 'Waiting for you' : 'Waiting for approval';
-		if (r.state === 'approved') return r.available_at ? (soon(r) ? 'Leaving soon' : 'In library') : 'On its way';
-		if (r.state === 'declined') return 'Declined';
-		return 'Ended';
+		if (r.state === 'pending') return admin ? tx.rq_waiting_for_you : tx.rq_waiting_approval;
+		if (r.state === 'approved') return r.available_at ? (soon(r) ? tx.rq_leaving_soon : tx.tone_in_library) : tx.on_its_way;
+		if (r.state === 'declined') return tx.rq_declined;
+		return tx.rq_ended;
 	}
 	function dateGroup(iso: string): string {
 		const days = (Date.now() - new Date(iso).getTime()) / 86400_000;
-		return days < 1 ? 'Today' : days < 7 ? 'This week' : days < 31 ? 'This month' : 'Earlier';
+		return days < 1 ? tx.today : days < 7 ? tx.date_this_week : days < 31 ? tx.date_this_month : tx.date_earlier;
 	}
 	const visible = $derived(
 		(rows ?? []).filter((r) => (waitingOnly ? r.state === 'pending' : showEnded || !ENDED.includes(r.state) || r.state === 'declined'))
@@ -92,7 +92,7 @@
 					: group === 'status'
 						? statusGroup(r)
 						: group === 'title'
-							? `${r.name}${r.year ? ` (${r.year})` : ''}`
+							? tx.title_year(r.name, r.year)
 							: group === 'kind'
 								? (KIND_NAME[r.kind] ?? r.kind)
 								: dateGroup(r.created_at);
@@ -100,9 +100,12 @@
 		const sorted = [...visible].sort((a, b) => Number(b.state === 'pending') - Number(a.state === 'pending'));
 		for (const r of sorted) by.set(key(r), [...(by.get(key(r)) ?? []), r]);
 		const out = [...by.entries()];
-		const order = !admin || group === 'status' ? STATUS_ORDER.concat(['Waiting for approval']) : null;
+		const order = !admin || group === 'status' ? STATUS_ORDER.concat([tx.rq_waiting_approval]) : null;
 		if (order) out.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
-		else if (group === 'date') out.sort((a, b) => ['Today', 'This week', 'This month', 'Earlier'].indexOf(a[0]) - ['Today', 'This week', 'This month', 'Earlier'].indexOf(b[0]));
+		else if (group === 'date') {
+			const when = [tx.today, tx.date_this_week, tx.date_this_month, tx.date_earlier];
+			out.sort((a, b) => when.indexOf(a[0]) - when.indexOf(b[0]));
+		}
 		else out.sort((a, b) => waiting(b[1]) - waiting(a[1]) || a[0].localeCompare(b[0]));
 		return out;
 	});
@@ -110,45 +113,45 @@
 	const pendingCount = $derived((rows ?? []).filter((r) => r.state === 'pending').length);
 
 	// ---- what a row says --------------------------------------------------------------------
-	const MODE: Record<string, string> = {
-		all: 'All episodes',
-		future: 'Only new episodes',
-		first_season: 'First season',
-		latest_season: 'Latest season',
-		missing: 'Missing episodes',
-		none: 'Nothing yet'
-	};
+	const MODE: Record<string, string> = $derived({
+		all: tx.import_mode_all,
+		future: tx.import_mode_future,
+		first_season: tx.first_season,
+		latest_season: tx.latest_season_opt,
+		missing: tx.missing_episodes,
+		none: tx.nothing_yet_mode
+	});
 	function choices(r: R): string {
 		const o = r.options as Record<string, string | undefined>;
 		return [
 			o.profile_id ? profiles.get(o.profile_id) : null,
 			r.kind === 'series' && o.monitor_mode ? MODE[o.monitor_mode] : null,
-			r.kind === 'music' && o.artist_mode ? (o.artist_mode === 'all' ? 'All albums' : o.artist_mode === 'future' ? 'New albums' : 'Latest album') : null,
+			r.kind === 'music' && o.artist_mode ? (o.artist_mode === 'all' ? tx.all_albums : o.artist_mode === 'future' ? tx.new_albums : tx.latest_album) : null,
 			keepText(r)
 		]
 			.filter(Boolean)
 			.join(' · ');
 	}
 	function keepText(r: R): string {
-		if (r.owned_before) return 'Kept (was here before)';
-		if (r.keep === 'forever') return 'Kept for good';
+		if (r.owned_before) return tx.kept_was_here;
+		if (r.keep === 'forever') return tx.kept_for_good;
 		if (r.state === 'approved' && r.expires_at) return left(r.expires_at);
-		return r.keep === 'days' ? `Keep ${r.keep_days} days` : 'Keep until watched';
+		return r.keep === 'days' ? tx.keep_n_days(r.keep_days) : tx.keep_until_watched;
 	}
 	function left(iso: string): string {
 		const ms = new Date(iso).getTime() - Date.now();
-		if (ms <= 0) return 'Leaving now';
+		if (ms <= 0) return tx.leaving_now;
 		const d = Math.round(ms / 86400_000);
-		return d < 1 ? 'Leaving today' : `${d} day${d === 1 ? '' : 's'} left`;
+		return d < 1 ? tx.leaving_today : tx.n_days_left(d);
 	}
 	function badge(r: R): { label: string; tone: string } {
-		if (r.state === 'pending') return { label: admin ? 'Waiting for you' : 'Waiting for approval', tone: 'missing' };
-		if (r.state === 'declined') return { label: 'Declined', tone: 'error' };
-		if (r.state === 'cancelled') return { label: 'Cancelled', tone: 'muted' };
-		if (r.state === 'removed') return { label: 'Removed', tone: 'muted' };
-		if (r.state === 'done') return { label: 'Ended (still in the library)', tone: 'muted' };
-		if (r.available_at && soon(r)) return { label: 'Leaving soon', tone: 'missing' };
-		return r.title ?? { label: 'Approved', tone: 'downloading' };
+		if (r.state === 'pending') return { label: admin ? tx.rq_waiting_for_you : tx.rq_waiting_approval, tone: 'missing' };
+		if (r.state === 'declined') return { label: tx.rq_declined, tone: 'error' };
+		if (r.state === 'cancelled') return { label: tx.rq_cancelled, tone: 'muted' };
+		if (r.state === 'removed') return { label: tx.rq_removed, tone: 'muted' };
+		if (r.state === 'done') return { label: tx.rq_ended_still, tone: 'muted' };
+		if (r.available_at && soon(r)) return { label: tx.rq_leaving_soon, tone: 'missing' };
+		return r.title ?? { label: tx.rq_approved, tone: 'downloading' };
 	}
 
 	// ---- acting -----------------------------------------------------------------------------
@@ -164,16 +167,16 @@
 		}
 	}
 	async function decline(r: R) {
-		const why = await askText(`Decline ${r.name}? ${r.user} sees the reason you give (optional).`, { ok: 'Decline' });
+		const why = await askText(tx.decline_confirm(r.name, r.user), { ok: tx.decline_word });
 		if (why !== null) await act(r, 'decline', { reason: why || null });
 	}
 	async function remove(r: R) {
-		if (admin && !(await confirm(`Remove ${r.name} now? Its files go to the recycle folder and it leaves the library.`, 'Remove', true))) return;
-		if (!admin && !(await confirm(`Done with ${r.name}? It's removed now (unless someone else still wants it).`, 'Remove it', true))) return;
+		if (admin && !(await confirm(tx.remove_request_confirm(r.name), tx.remove, true))) return;
+		if (!admin && !(await confirm(tx.done_with_confirm(r.name), tx.remove_it, true))) return;
 		await act(r, admin ? 'keep' : 'done', admin ? { action: 'remove' } : {});
 	}
 	async function extend(r: R) {
-		const days = await askText(`Keep ${r.name} how many more days?`, { ok: 'Extend' });
+		const days = await askText(tx.keep_more_days(r.name), { ok: tx.extend_word });
 		const n = Number(days);
 		if (days !== null && n > 0) await act(r, 'keep', { action: 'extend', days: Math.round(n) });
 	}
@@ -211,7 +214,7 @@
 
 <main>
 	<div class="head">
-		<h1>{admin ? 'Requests' : 'My requests'}</h1>
+		<h1>{admin ? tx.requests_heading : tx.my_requests}</h1>
 		{#if admin}
 			<div class="controls">
 				<label class="small">{tx.group_by}
@@ -232,9 +235,9 @@
 		<p class="empty">
 			{admin
 				? waitingOnly
-					? 'Nothing waiting for you.'
-					: 'No requests yet. Add people under Settings › Users; what they ask for appears here.'
-				: 'Nothing requested yet.'}
+					? tx.nothing_waiting
+					: tx.no_requests_yet
+				: tx.nothing_requested_yet}
 		</p>
 	{:else}
 		{#each groups as [name, list] (name)}
@@ -265,12 +268,12 @@
 								</div>
 								<div class="small muted meta">
 									{#if admin && group !== 'person'}<strong class="who">{r.user}</strong> ·{/if}
-									{r.source === 'watchlist' ? 'From their Plex watchlist' : 'Requested'} {ago(r.created_at)}
+									{r.source === 'watchlist' ? tx.from_plex_watchlist : tx.requested} {ago(r.created_at)}
 									{#if choices(r)} · {choices(r)}{/if}
 								</div>
 								{#if r.note}<p class="note small">“{r.note}”</p>{/if}
 								{#if r.state === 'declined' && r.reason}<p class="small muted">{tx.why(r.reason)}</p>{/if}
-								{#if r.keep_asked && r.state === 'approved'}<p class="small asked">{admin ? `${r.user} asks to keep it` : 'Asked to keep'}</p>{/if}
+								{#if r.keep_asked && r.state === 'approved'}<p class="small asked">{admin ? tx.user_asks_keep(r.user) : tx.asked_to_keep}</p>{/if}
 								<div class="actions">
 									{#if admin}
 										{#if r.state === 'pending'}
