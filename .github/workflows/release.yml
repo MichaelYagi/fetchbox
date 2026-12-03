@@ -36,21 +36,30 @@ jobs:
           fi
 
   tests:
-    # Every OS and Python before anything is published (pull requests only run Linux).
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.12", "3.13"]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Every OS and Python passed for this commit before anything is published: the tests
+    # ran when it reached main (ci.yml), so they're not run a second time alongside them;
+    # this waits for that run's result. Lint and type checks are part of it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --python ${{ matrix.python }}
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
-        run: uv run ruff check . && uv run mypy && uv run lint-imports
-      - run: uv run pytest -n auto --reruns 1 -q
+      - name: CI passed for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 140); do
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+              -q '.workflow_runs[0] | "\(.status) \(.conclusion)"' 2>/dev/null || true)
+            echo "CI for $GITHUB_SHA: ${RUN:-not started}"
+            case "$RUN" in
+              "completed success") exit 0 ;;
+              completed*) echo "::error::CI failed for this commit: fix (or re-run it), then re-run this"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no finished CI run for $GITHUB_SHA (a tag on a commit that never reached main?)"
+          exit 1
 
   release:
     needs: [version, tests]
