@@ -78,7 +78,8 @@ warns you when a link would only work at home.
 
 ### Asking for something
 
-1. On **Discover**, search, or pick from **Trending**.
+1. On **Discover**, search, or pick from **Trending**. For music: a song, an album, or an
+   artist. A song or an album asks for just that.
 2. Press it, check the dialog (when it's out, which episodes, how long to keep it), and press
    **Request**.
 
@@ -98,7 +99,7 @@ When you request something you choose how long it stays:
 | Choice | It's removed… |
 |---|---|
 | **Until I've watched it** | a week after you finish it (or after 90 days if you never do). Only when the owner has linked you to your media-server account; never for music. |
-| **For 30 / 90 days** | that long after it's ready. |
+| **For 30 / 90 days** | that long after it's ready (a song or an album: just its files; the artist and anything else of theirs stay). |
 | **Keep it for good** | never (only if the owner allows it for you). |
 
 Three days before, you're told it's **leaving soon**, and you can **ask to keep it**. The
