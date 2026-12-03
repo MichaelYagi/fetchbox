@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
 	import { goto } from '$app/navigation';
@@ -533,11 +533,11 @@
 		const lim = (p.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? (p.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
 		if (!lim || lim.max == null) return null;
 		const minutes = title.kind === 'music' ? 45 : (title.runtime ?? (title.kind === 'series' ? 45 : 120));
-		return { mb: lim.max * minutes, per: title.kind === 'series' ? ' per episode' : title.kind === 'music' ? ' per album' : '' };
+		return { mb: lim.max * minutes, per: title.kind === 'series' ? tx.per_episode : title.kind === 'music' ? tx.per_album : '' };
 	});
 	const sizeText = (mb: number) => (mb >= 1024 ? `${mb / 1024 < 10 ? +(mb / 1024).toFixed(1) : Math.round(mb / 1024)} GB` : `${Math.round(mb)} MB`);
-	const upTo = (k: number) => (sizeBase ? `up to ${sizeText(sizeBase.mb * k)}${sizeBase.per}` : `${k} × the usual sizes`);
-	const SIZE_STEPS: [number, string][] = [[1.5, 'Larger'], [2, 'Much larger']];
+	const upTo = (k: number) => (sizeBase ? tx.up_to_size(sizeText(sizeBase.mb * k), sizeBase.per) : tx.times_usual(k));
+	const SIZE_STEPS: [number, string][] = $derived([[1.5, tx.size_larger], [2, tx.size_much_larger]]);
 	const sizeValue = $derived(title?.any_size ? 'any' : title?.size_allowance != null ? String(title.size_allowance) : '');
 	// another multiple already set (or the one a refused release needs): shown as its own size
 	const sizeExtra = $derived(
@@ -553,7 +553,7 @@
 			await patch(`/titles/${id}`, sizeBody(v), title!.etag);
 			if (pluginTitle) await post(`/plugins/titles/${id}/search`, {});
 			else await post(`/titles/${id}/search`);
-		}, 'Saved for this title; searching again.');
+		}, tx.saved_searching_again);
 	const stillMissing = $derived(
 		!!title &&
 			(title.kind === 'movie'
@@ -564,36 +564,36 @@
 						? !!title.albums?.missing
 						: pluginItems.some((i) => i.state === 'missing'))
 	);
-	const REASONS: Record<string, string> = { size_too_large: 'too large', size_too_small: 'too small', quality_not_allowed: 'not an allowed quality', rule: 'ruled out by Download rules' };
+	const REASONS: Record<string, string> = $derived({ size_too_large: tx.reason_too_large, size_too_small: tx.reason_too_small, quality_not_allowed: tx.reason_quality, rule: tx.reason_rule });
 	const gbOf = (b: number | null | undefined) => (b ? `${(b / 1024 ** 3).toFixed(1)} GB` : '');
 	const unlock = () =>
-		act('unlock', () => post(`/wanted/${wanted!.id}/unlock`), 'Unlocked: Fetchbox may grab an upgrade.');
+		act('unlock', () => post(`/wanted/${wanted!.id}/unlock`), tx.unlocked_upgrade);
 	// A bad copy, gone: to the library folder's recycle folder (emptied after the days in
 	// Settings), dropped from Plex; nothing is downloaded instead (Redownload does that)
 	const deleteFile = async (f: S['FileOut']) => {
 		const name = f.relative_path.split('/').pop();
 		const ok = await ask(
-			`Delete ${name}?\n\nIt goes to the library folder's recycle folder (deleted for good after the days set in Settings > Library), and Plex drops it. Nothing is downloaded instead: use Unlock or Redownload for that.`,
-			'Delete',
+			tx.delete_file_confirm(name),
+			tx.delete,
 			true
 		);
-		if (ok) act('delete', () => del(`/files/${f.id}`), 'Deleted.');
+		if (ok) act('delete', () => del(`/files/${f.id}`), tx.deleted);
 	};
 	const redownload = async () => {
-		if (!(await ask('Blocklist the current release, move the file to the recycle folder, and download again?', 'Download again', true))) return;
-		act('redownload', () => post(`/wanted/${wanted!.id}/redownload`), 'Searching for a new copy.');
+		if (!(await ask(tx.redownload_confirm, tx.download_again, true))) return;
+		act('redownload', () => post(`/wanted/${wanted!.id}/redownload`), tx.searching_new_copy);
 	};
 	// Files already in its folder that Fetchbox didn't know (from before it): counted as in
 	// the library, where they are
 	const rescan = () =>
 		act('rescan', async () => {
 			const r = await post<S['RescanOut']>(`/titles/${id}/rescan`);
-			const parts = [r.adopted ? `Found ${r.adopted} file${r.adopted === 1 ? '' : 's'} already there${r.by_plex ? ` (${r.by_plex} placed by Plex)` : ''}: in your library now.` : 'Nothing new in its folder.'];
-			if (r.unplaced.length) parts.push(`Couldn't tell which episode ${r.unplaced.length === 1 ? 'this is' : 'these are'}: ${r.unplaced.map((p) => p.split('/').pop()).join(', ')}.`);
+			const parts = [r.adopted ? tx.rescan_found(r.adopted, r.by_plex) : tx.rescan_nothing];
+			if (r.unplaced.length) parts.push(tx.rescan_unplaced(r.unplaced.length, r.unplaced.map((p) => p.split('/').pop()).join(', ')));
 			message = parts.join(' ');
 		});
 	const remove = async () => {
-		if (!(await ask(`Remove ${title!.name} from Fetchbox? Files on disk are kept.`, 'Remove', true))) return;
+		if (!(await ask(tx.remove_title_confirm(title!.name), tx.remove, true))) return;
 		act('delete', async () => {
 			await del(`/titles/${id}`, undefined, title!.etag);
 			await goto('/');
@@ -605,7 +605,7 @@
 		const code = suffix.split('.')[0];
 		if (!/^[a-z]{2}(-[a-z]{2})?$/i.test(code)) return null;
 		try {
-			return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? null;
+			return new Intl.DisplayNames([i18n.lang], { type: 'language' }).of(code) ?? null;
 		} catch {
 			return null;
 		}
@@ -627,9 +627,9 @@
 			// files there count, ticked or not; "x of all its episodes" (as the poster's bar)
 			if (!c.acquired) return out;
 			const all = title.episodes?.episodes ?? title.albums?.albums ?? title.items?.items ?? c.acquired;
-			const noun = title.episodes ? 'episodes' : title.albums ? 'albums' : 'items';
-			out.push(['check', c.missing ? `${c.acquired} of ${all} ${noun}` : 'In library']);
-		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In library']);
+			const noun = title.episodes ? tx.noun_episodes : title.albums ? tx.noun_albums : tx.noun_items;
+			out.push(['check', c.missing ? tx.n_of_all_noun(c.acquired, all, noun) : tx.tone_in_library]);
+		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', tx.tone_in_library]);
 		else return out;
 		const f = files[0];
 		if (f && files.length === 1) {
@@ -656,17 +656,17 @@
 		plugin_action: ['◆', 'accent']
 	};
 
-	const EVENTS: Record<string, string> = {
-		grabbed: 'Grabbed',
-		imported: 'Imported',
-		upgraded: 'Upgraded',
-		failed: 'Download failed',
-		deleted: 'File deleted',
-		unlocked: 'Unlocked',
-		sidecar_added: 'Added',
-		sidecar_removed: 'Removed',
-		plugin_action: 'Plugin'
-	};
+	const EVENTS: Record<string, string> = $derived({
+		grabbed: tx.ev_grabbed,
+		imported: tx.ev_imported,
+		upgraded: tx.ev_upgraded,
+		failed: tx.ev_failed,
+		deleted: tx.ev_deleted,
+		unlocked: tx.ev_unlocked,
+		sidecar_added: tx.ev_added,
+		sidecar_removed: tx.ev_removed,
+		plugin_action: tx.ev_plugin
+	});
 	// One row per event; a grab or import of several episodes at once shows once, counted.
 	const grouped = $derived.by(() => {
 		const out: { h: S['HistoryOut']; n: number }[] = [];
@@ -681,22 +681,22 @@
 	});
 	// what a closed section has in it, in a line
 	function filesLine(): string {
-		if (!files.length) return 'No file yet';
+		if (!files.length) return tx.no_file_yet_plain;
 		const size = bytes(files.reduce((n, f) => n + (f.size ?? 0), 0));
 		const subs = files.reduce((n, f) => n + (f.sidecars?.length ?? 0), 0);
-		const what = files.length === 1 ? `${files[0].quality.name} · ${size}` : `${files.length} files · ${size}`;
-		return subs ? `${what} · ${subs} beside ${files.length === 1 ? 'it' : 'them'}` : what;
+		const what = files.length === 1 ? `${files[0].quality.name} · ${size}` : tx.n_files_size(files.length, size);
+		return subs ? tx.n_beside(what, subs, files.length === 1) : what;
 	}
 	function historyLine(): string {
 		const h = grouped[0]?.h;
-		if (!h) return 'Nothing yet';
-		return `${EVENTS[h.type] ?? h.type} ${ago(h.created_at)}${grouped.length > 1 ? ` · ${grouped.length} events` : ''}`;
+		if (!h) return tx.nothing_yet_plain;
+		return tx.history_line(EVENTS[h.type] ?? h.type, ago(h.created_at), grouped.length);
 	}
 	function describe(h: S['HistoryOut']): string {
 		const d = h.data as Record<string, unknown>;
 		if (h.type === 'plugin_action') return `${d.plugin}: ${d.label}: ${d.message}`;
 		if (h.type === 'sidecar_added' || h.type === 'sidecar_removed')
-			return `${d.path} · ${d.plugin === 'fetchbox' ? 'from the release' : `by ${d.plugin}`}`;
+			return `${d.path} · ${d.plugin === 'fetchbox' ? tx.from_the_release : tx.by_plugin(d.plugin)}`;
 		return [d.release_title, d.quality, d.reason, d.path].filter(Boolean).join(' · ');
 	}
 </script>
@@ -816,7 +816,7 @@
 					{#if editingFolder}
 						<form class="card stack small" onsubmit={saveFolder}>
 							<label class="stack">
-								<span>{tx.full_path(series ? 'Show folder' : music ? 'Artist folder' : pluginTitle ? 'Folder' : 'Movie folder')}</span>
+								<span>{tx.full_path(series ? tx.show_folder : music ? tx.artist_folder : pluginTitle ? tx.folder_word : tx.movie_folder)}</span>
 								<input bind:value={newFolder} required spellcheck="false" aria-label={tx.new_folder} />
 							</label>
 							<label>
@@ -824,11 +824,11 @@
 							</label>
 							<span class="muted">
 								{tx.new_files_go_there_whatever_the(moveFiles
-									? 'Everything in the folder moves (subtitles and artwork too); files a torrent seeds from move with it.'
-									: "Files stay where they are; new ones go to the new folder.")}
+									? tx.move_everything
+									: tx.files_stay)}
 							</span>
 							<div class="row">
-								<button class="primary" disabled={busy === 'folder' || !newFolder.trim()}>{busy === 'folder' ? 'Moving…' : 'Save'}</button>
+								<button class="primary" disabled={busy === 'folder' || !newFolder.trim()}>{busy === 'folder' ? tx.moving_ellipsis : tx.save}</button>
 								<button type="button" onclick={() => (editingFolder = false)}>{tx.cancel}</button>
 							</div>
 						</form>
@@ -842,11 +842,11 @@
 						{#if wanted.lock}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if wanted.state === 'acquired'}
 							<span class="badge {wanted.cutoff_met ? 'ok' : 'warn'}">
-								{wanted.cutoff_met ? 'Quality target met' : 'Below quality target'}
+								{wanted.cutoff_met ? tx.quality_target_met : tx.below_quality_target}
 							</span>
 						{/if}
 						<span class="muted small">
-							{wanted.last_search_at ? `Searched ${ago(wanted.last_search_at)}` : 'Never searched'}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? ' · held (a media server has it): press Search to look for it' : wanted.next_search_at && wanted.state !== 'acquired' ? `, next ${ago(wanted.next_search_at)}` : ''}
+							{wanted.last_search_at ? tx.searched_ago(ago(wanted.last_search_at)) : tx.never_searched}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? tx.held_by_server : wanted.next_search_at && wanted.state !== 'acquired' ? tx.next_ago(ago(wanted.next_search_at)) : ''}
 						</span>
 					</div>
 					<div class="row">
@@ -873,7 +873,7 @@
 							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
-								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? 'Searching…' : 'Choose a release'}</button>
+								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? tx.searching_ellipsis : tx.choose_a_release}</button>
 								{#if wanted.state === 'acquired'}
 									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
 									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.redownload}</button>
@@ -1006,7 +1006,7 @@
 					<div class="row small">{@render sizes()}</div>
 					{@render refusedNote()}
 					<div class="row actions">
-						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
+						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{busy === 'search' ? tx.searching_ellipsis : tx.search_all_missing}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
@@ -1088,7 +1088,7 @@
 										<strong>{a.name}</strong>
 									</button>
 									<div class="muted small">
-										{a.release_date ?? 'No date'}{a.tracks.length ? ` · ${a.tracks.length} tracks · ${albumLen(a)}` : ''}
+										{a.release_date ?? tx.no_date}{a.tracks.length ? tx.tracks_len(a.tracks.length, albumLen(a)) : ''}
 									</div>
 									{#if a.songs && a.wanted.monitored}
 										<div class="small">
@@ -1231,7 +1231,7 @@
 										     unticks them all (a season with none listed yet: its own setting) -->
 										<input
 											type="checkbox"
-											title={x.episodes.length ? 'Want every episode of this season, or none' : 'Want this season’s episodes when they’re listed'}
+											title={x.episodes.length ? tx.want_every_episode : tx.want_season_listed}
 											aria-label={tx.whole_season_monitored}
 											checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
 											indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
@@ -1255,7 +1255,7 @@
 														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><img class="still" src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></a>
 														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
 													{/if}
-													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
+													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{e.name ?? tx.episode_n(e.number)}</a>{:else}{e.name ?? tx.episode_n(e.number)}{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>
@@ -1320,7 +1320,7 @@
 						<div class="sidecar small" title={fullPath(f, sc.relative_path)}>
 							<span class="badge">{sc.suffix.split('.').pop()?.toUpperCase()}</span>
 							<code>{sc.relative_path.split('/').pop()}</code>
-							<span class="muted">{[lang, `by ${sc.plugin}`, ago(sc.created_at)].filter(Boolean).join(' · ')}</span>
+							<span class="muted">{[lang, tx.by_plugin(sc.plugin), ago(sc.created_at)].filter(Boolean).join(' · ')}</span>
 						</div>
 					{/each}
 				</div>
@@ -1340,7 +1340,7 @@
 						<div class="event">
 							<div class="spread">
 								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{tx.episodes_2(n)}</span>{/if}</span>
-								<span class="muted small when" title={new Date(h.created_at).toLocaleString()}>{ago(h.created_at)}</span>
+								<span class="muted small when" title={new Date(h.created_at).toLocaleString(i18n.locale)}>{ago(h.created_at)}</span>
 							</div>
 							{#if describe(h)}<div class="small what">{describe(h)}</div>{/if}
 						</div>

@@ -85,7 +85,7 @@
 		}, tx.music_folder_saved(dest!.name));
 	};
 	const setMode = (mode: string) =>
-		act('mode', () => patch(`/destinations/${dest!.id}`, { link_mode: mode }, dest!.etag), 'Saved.');
+		act('mode', () => patch(`/destinations/${dest!.id}`, { link_mode: mode }, dest!.etag), tx.saved_dot);
 </script>
 
 <div class="card stack">

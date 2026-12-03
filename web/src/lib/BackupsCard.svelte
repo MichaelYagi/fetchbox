@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	import { ApiError, bytes, del, get, post, upload, type S } from './api.ts';
 
@@ -68,7 +68,7 @@
 		if (f) act('upload', () => upload('/backups/upload', f), `${f.name} added.`);
 		(e.currentTarget as HTMLInputElement).value = '';
 	};
-	const when = (iso: string) => new Date(iso).toLocaleString();
+	const when = (iso: string) => new Date(iso).toLocaleString(i18n.locale);
 </script>
 
 <div class="card stack">

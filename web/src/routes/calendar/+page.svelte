@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, get, type S } from '#lib/api.ts';
@@ -32,7 +32,7 @@
 		for (const e of entries) m.set(e.date, [...(m.get(e.date) ?? []), e]);
 		return m;
 	});
-	const label = $derived(month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+	const label = $derived(month.toLocaleDateString(i18n.locale, { month: 'long', year: 'numeric' }));
 
 	$effect(() => {
 		const from = iso(days[0]);
@@ -99,9 +99,9 @@
 			{@const list = byDay.get(key) ?? []}
 			<div class="day" class:other={d.getMonth() !== month.getMonth()} class:today={key === today} class:blank={list.length === 0}>
 				<div class="num">
-					<span class="wd">{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+					<span class="wd">{d.toLocaleDateString(i18n.locale, { weekday: 'short' })}</span>
 					{d.getDate()}
-					<span class="mo">{d.toLocaleDateString(undefined, { month: 'short' })}</span>
+					<span class="mo">{d.toLocaleDateString(i18n.locale, { month: 'short' })}</span>
 				</div>
 				{#each list as e, i (i)}
 					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{e.name} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''}">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, bytes, del, get, post, type S } from './api.ts';
 
@@ -113,7 +113,7 @@
 	{#if message}<p class="notice">{message}</p>{/if}
 	{#if report}
 		<p class="small">
-			{#if report.checked_at}<span class="muted">{tx.last_check(new Date(report.checked_at).toLocaleString())}</span>{/if}
+			{#if report.checked_at}<span class="muted">{tx.last_check(new Date(report.checked_at).toLocaleString(i18n.locale))}</span>{/if}
 			{tx.file_checked(report.files, report.files === 1 ? '' : 's', report.not_checked ? tx.offline_not_checked(report.not_checked) : '')}
 			{#if !report.missing.length && !report.duplicates.length && !report.unknown_count}<strong>{tx.all_good}</strong>{/if}
 		</p>

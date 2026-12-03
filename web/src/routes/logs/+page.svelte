@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	// Live logs: what Fetchbox is writing to its log, as it happens. New lines every two
 	// seconds (paused while you read, or with Pause); filtered by level, area and text;
 	// a line opens to show all it says.
@@ -102,11 +102,11 @@
 	}
 	const time = (iso: string) => {
 		const d = new Date(iso);
-		return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString([], { hour12: false });
+		return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString(i18n.locale ?? [], { hour12: false });
 	};
 	const day = (iso: string) => {
 		const d = new Date(iso);
-		return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+		return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(i18n.locale);
 	};
 	const tone = (l: string) => (l === 'error' || l === 'critical' ? 'error' : l === 'warning' ? 'warn' : l === 'debug' ? 'muted' : 'ok');
 	// a line's details in brief: key=value, the long ones left for its open view

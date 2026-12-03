@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 
@@ -133,7 +133,7 @@
 			await load();
 		});
 	const serverPage = (s: Server) => String(s.settings.url ?? '').replace(/\/+$/, '').replace(/^https?:\/\//, '');
-	const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : 'not yet');
+	const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(i18n.locale) : tx.not_yet);
 </script>
 
 <div class="stack">

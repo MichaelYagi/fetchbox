@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, type S } from '#lib/api.ts';
 
@@ -125,7 +125,7 @@
 						{#each entries as e (e.id)}
 							{@const tid = titleOf(e)}
 							<tr class:failed={e.outcome === 'failure'}>
-								<td class="when muted small" title={new Date(e.created_at).toLocaleString()}>{ago(e.created_at)}</td>
+								<td class="when muted small" title={new Date(e.created_at).toLocaleString(i18n.locale)}>{ago(e.created_at)}</td>
 								<td class="what"><span class="badge">{label(e.category)}</span></td>
 								<td>
 									{e.message}
@@ -150,7 +150,7 @@
 				<tbody>
 					{#each blocks as b (b.id)}
 						<tr>
-							<td class="when muted small" title={new Date(b.created_at).toLocaleString()}>{ago(b.created_at)}</td>
+							<td class="when muted small" title={new Date(b.created_at).toLocaleString(i18n.locale)}>{ago(b.created_at)}</td>
 							<td>
 								<span class="release">{b.release_title ?? b.info_hash ?? b.guid ?? '?'}</span>
 								{#if b.title_id && names[b.title_id]}<a class="small" href="/title/{b.title_id}">{names[b.title_id]}</a>{/if}

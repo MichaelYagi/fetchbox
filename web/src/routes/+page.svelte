@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
@@ -174,7 +174,7 @@
 			const t = byId.get(e.title_id);
 			if (!t || !inTab(t) || seen.has(t.id) || !e.monitored) continue;
 			seen.add(t.id);
-			const day = new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+			const day = new Date(e.date + 'T12:00:00').toLocaleDateString(i18n.locale, { weekday: 'short' });
 			const what = e.season != null && e.episode != null ? `S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}` : e.album ?? e.release ?? '';
 			out.push({ t, when: [day, what].filter(Boolean).join(' · ') });
 		}
