@@ -12,8 +12,8 @@ replaces the old one, keeps its settings and stays on or off as it was. (This us
 Fetchbox's own update check: with that off, update by installing the new address.)
 
 The addresses below always point to Fetchbox's latest release, which carries the newest
-version of these two. (Or, on the [releases page](https://github.com/MichaelYagi/fetchbox/releases),
-under *Assets*, copy the `fetchbox_subtitles-…whl` or `fetchbox_comics-…whl` link.)
+version of each of these. (Or, on the [releases page](https://github.com/MichaelYagi/fetchbox/releases),
+under *Assets*, copy the plugin's `.whl` link, e.g. `fetchbox_books-…whl`.)
 
 ## Subtitles
 
@@ -49,6 +49,19 @@ volume counts for its issues.
 - **Address:**
   `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.1.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
+
+## Books
+
+Ebooks as a media kind of their own: added from the Add page's **Books** button (found by
+title or author on [Open Library](https://openlibrary.org)), searched for in your indexers'
+Books categories, downloaded and filed as `Author/Title (Year).epub`. EPUB, AZW3, MOBI and
+PDF, best first; choose per book which you accept. Not audiobooks: MP3 and M4B releases are
+skipped.
+
+- **Needs:** no key; indexers that carry ebooks (the Books categories, 7020 EBook and 7000).
+- **Address:**
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.1.0-py3-none-any.whl`
+- **Source:** [`plugins/fetchbox-books`](../plugins/fetchbox-books)
 
 ## Copying the file instead
 
