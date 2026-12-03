@@ -8,14 +8,13 @@
 	let open = $state(false);
 	let root = $state<HTMLElement>();
 	const now = $derived(THEMES.find((t) => t.id === theme) ?? THEMES[0]);
+	const langName = $derived(LANGUAGES.find((l) => l.code === i18n.lang)?.name ?? 'English');
 
 	function pick(id: ThemeId) {
 		theme = id;
 		applyTheme(id);
-		open = false;
 	}
 	async function speak(lang: Lang) {
-		open = false;
 		if (lang === i18n.lang) return;
 		await i18n.use(lang);
 		try {
@@ -49,29 +48,30 @@
 	<button
 		type="button"
 		class="small trigger"
-		aria-haspopup="menu"
+		aria-haspopup="dialog"
 		aria-expanded={open}
-		title={tx.theme(now.name)}
-		aria-label={tx.theme(now.name)}
-		onclick={() => (open = !open)}>{@render swatch(now.swatch)}</button
+		title={tx.theme_and_language(now.name, langName)}
+		aria-label={tx.theme_and_language(now.name, langName)}
+		onclick={() => (open = !open)}>{@render swatch(now.swatch)}<span class="code" aria-hidden="true">{i18n.lang.toUpperCase()}</span></button
 	>
 	{#if open}
-		<div class="menu" role="menu" aria-label={tx.theme_2}>
-			{#each THEMES as th (th.id)}
-				<button type="button" role="menuitemradio" aria-checked={th.id === theme} class:on={th.id === theme} onclick={() => pick(th.id)}>
-					{@render swatch(th.swatch)}
-					<span>{th.name}</span>
-				</button>
-			{/each}
-			<div class="sep" role="separator"></div>
-			<div class="group" role="group" aria-label={tx.language}>
-				<div class="label">{tx.language}</div>
-				{#each LANGUAGES as l (l.code)}
-					<button type="button" role="menuitemradio" lang={l.code} aria-checked={l.code === i18n.lang} class:on={l.code === i18n.lang} onclick={() => speak(l.code)}>
-						<span>{l.name}</span>
-					</button>
-				{/each}
-			</div>
+		<!-- two dropdowns: any number of themes and languages fit -->
+		<div class="menu" role="dialog" aria-label={tx.appearance}>
+			<label class="choice">
+				<span>{tx.theme_word}</span>
+				<span class="pick">
+					{@render swatch(now.swatch)}
+					<select value={theme} onchange={(e) => pick(e.currentTarget.value as ThemeId)}>
+						{#each THEMES as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
+					</select>
+				</span>
+			</label>
+			<label class="choice">
+				<span>{tx.language}</span>
+				<select value={i18n.lang} onchange={(e) => speak(e.currentTarget.value as Lang)}>
+					{#each LANGUAGES as l (l.code)}<option value={l.code} lang={l.code}>{l.name}</option>{/each}
+				</select>
+			</label>
 		</div>
 	{/if}
 </div>
@@ -83,7 +83,14 @@
 	.trigger {
 		display: inline-flex;
 		align-items: center;
+		gap: 0.35rem;
 		padding: 0.35rem 0.45rem;
+	}
+	.code {
+		font-size: 0.7rem;
+		font-weight: 600;
+		letter-spacing: 0.03em;
+		line-height: 1;
 	}
 	.swatch {
 		display: inline-flex;
@@ -102,45 +109,32 @@
 		top: calc(100% + 6px);
 		right: 0;
 		z-index: 20;
-		min-width: 10rem;
-		padding: 0.3rem;
+		width: 14rem;
+		padding: 0.7rem;
 		display: grid;
-		gap: 0.1rem;
+		gap: 0.6rem;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
 	}
-	.menu button {
+	.choice {
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.85rem;
+	}
+	.choice > span:first-child {
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.pick {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: 0.5rem;
+	}
+	.choice select {
+		flex: 1;
+		min-width: 0;
 		width: 100%;
-		border: 0;
-		background: none;
-		text-align: left;
-		padding: 0.4rem 0.55rem;
-		font-size: 0.9rem;
-	}
-	.menu button:hover {
-		background: var(--surface-2);
-	}
-	.sep {
-		height: 1px;
-		margin: 0.25rem 0.2rem;
-		background: var(--border);
-	}
-	.group {
-		display: grid;
-		gap: 0.1rem;
-	}
-	.label {
-		padding: 0.2rem 0.55rem 0;
-		font-size: 0.75rem;
-		color: var(--muted);
-	}
-	.menu button.on {
-		color: var(--accent);
-		font-weight: 600;
 	}
 </style>

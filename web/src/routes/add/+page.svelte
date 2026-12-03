@@ -37,35 +37,35 @@
 	let artistMode = $state('future');
 	let albumKinds = $state<string[]>(['album']);
 	let addingArtist = $state<string | null>(null);
-	const ARTIST_MODES: [string, string][] = [
-		['all', 'All their albums'],
-		['future', 'Only new albums'],
-		['latest', 'The latest album, and new ones'],
-		['none', 'Nothing for now']
-	];
-	const KINDS: [string, string][] = [
-		['album', 'Albums'],
-		['ep', 'EPs'],
-		['single', 'Singles'],
-		['live', 'Live'],
-		['compilation', 'Compilations'],
-		['other', 'Remixes, soundtracks…']
-	];
+	const ARTIST_MODES: [string, string][] = $derived([
+		['all', tx.artist_all_albums],
+		['future', tx.artist_new_albums],
+		['latest', tx.artist_latest_album],
+		['none', tx.nothing_for_now]
+	]);
+	const KINDS: [string, string][] = $derived([
+		['album', tx.albums_album],
+		['ep', tx.albums_ep],
+		['single', tx.albums_single],
+		['live', tx.albums_live],
+		['compilation', tx.albums_compilation],
+		['other', tx.remixes_soundtracks]
+	]);
 	let monitorMode = $state('future');
 	let availability = $state('released');
-	const MODES: [string, string][] = [
-		['all', 'All episodes'],
-		['future', 'Only new episodes'],
-		['missing', 'Episodes without a file, and new ones'],
-		['first_season', 'First season'],
-		['latest_season', 'Latest season'],
-		['none', 'Nothing for now']
-	];
-	const AVAIL: [string, string][] = [
-		['released', 'Once released (digital or disc)'],
-		['in_cinemas', 'Once in cinemas'],
-		['announced', 'Right away']
-	];
+	const MODES: [string, string][] = $derived([
+		['all', tx.import_mode_all],
+		['future', tx.import_mode_future],
+		['missing', tx.import_mode_missing],
+		['first_season', tx.first_season],
+		['latest_season', tx.latest_season_opt],
+		['none', tx.nothing_for_now]
+	]);
+	const AVAIL: [string, string][] = $derived([
+		['released', tx.when_released],
+		['in_cinemas', tx.when_in_cinemas],
+		['announced', tx.right_away]
+	]);
 	const info = $derived(kindOf(kind));
 	const noun = $derived(info.noun);
 	let error = $state<ApiError | null>(null);
@@ -78,7 +78,7 @@
 	let titles = $state(new Map<string, Title>());
 	const status = (id: string) => {
 		const t = titles.get(id);
-		return t ? statusOf(t) : { label: '✓ In library', tone: 'acquired' as const };
+		return t ? statusOf(t) : { label: tx.chip_in_library, tone: 'acquired' as const };
 	};
 	// what Plex (or Jellyfin, Emby) has, by "movie:438631": marked "In Plex", and adding one
 	// leaves "Search now" off (nothing downloads that the server already has)
@@ -155,7 +155,7 @@
 				p.release.problem = err instanceof ApiError ? err.message : String(err);
 			});
 	}
-	const KIND_WORD: Record<string, string> = { album: 'album', ep: 'EP', single: 'single', live: 'live album', compilation: 'compilation', other: 'release' };
+	const KIND_WORD: Record<string, string> = $derived({ album: tx.kw_album, ep: tx.kw_ep, single: tx.kw_single, live: tx.kw_live, compilation: tx.kw_compilation, other: tx.kw_release });
 	const minutes = (s: number | null | undefined) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 	let dialog = $state<HTMLDialogElement | null>(null);
 	// Library folders from Settings: the dialog's Folder starts at the default for the kind.
@@ -259,9 +259,8 @@
 				? { title_folder: ownOther.trim() }
 				: {};
 	const found = (k: string, c: S['FolderChoiceOut']) => {
-		const n = (x: number, one: string) => `${x} ${one}${x === 1 ? '' : 's'}`;
-		if (k === 'series') return c.seasons ? `${n(c.seasons, 'season')}, ${n(c.files, 'episode')}` : n(c.files, 'episode');
-		return n(c.files, k === 'music' ? 'track' : 'video file');
+		if (k === 'series') return c.seasons ? `${tx.n_seasons(c.seasons)}, ${tx.n_episodes(c.files)}` : tx.n_episodes(c.files);
+		return k === 'music' ? tx.n_tracks(c.files) : tx.n_video_files(c.files);
 	};
 
 	// Settings > Download rules: what a new title of each type gets (changeable per title)
@@ -494,7 +493,7 @@
 </script>
 
 <main>
-	<h1>{pluginKind ? `Add to ${pluginKind.name}` : kind === 'music' ? 'Add music' : `Add a ${noun}`}</h1>
+	<h1>{pluginKind ? tx.add_to_kind(pluginKind.name) : kind === 'music' ? tx.add_music : tx.add_a_noun(noun)}</h1>
 	<div class="tabs" role="tablist">
 		{#each CORE_KINDS as { key: k, tab: label } (k)}
 			<button
@@ -527,13 +526,13 @@
 				bind:value={q}
 				aria-label={tx.search}
 			/>
-			<button class="primary" disabled={!q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
+			<button class="primary" disabled={!q.trim()}>{busy ? tx.searching_ellipsis : tx.search}</button>
 		</div>
 		{#if kind === 'music'}
 			<p class="muted small hint">{tx.a_song_or_an_album_downloads}</p>
 		{:else if !tmdbKey && (kind === 'movie' || kind === 'series')}
 			<p class="muted small hint">
-				{tx.no_key_needed_not_finding_it(kind === 'series' ? 'Shows come from TVmaze' : 'Movies come from Wikidata and Wikipedia')} <a href="/settings/sources#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
+				{tx.no_key_needed_not_finding_it(kind === 'series' ? tx.shows_from_tvmaze : tx.movies_from_wikidata)} <a href="/settings/sources#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
 			</p>
 		{/if}
 	</form>
@@ -585,7 +584,7 @@
 						square
 						name={rc.title}
 						detail={rc.artist}
-						stat={[KIND_WORD[rc.kind === 'compile' ? 'compilation' : rc.kind] ?? 'album', rc.tracks ? `${rc.tracks} track${rc.tracks === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase())}
+						stat={[KIND_WORD[rc.kind === 'compile' ? 'compilation' : rc.kind] ?? tx.kw_album, rc.tracks ? tx.n_tracks(rc.tracks) : ''].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase())}
 						onopen={() => pickIf(addingArtist === null && !!profile, open)}
 						busy={addingArtist !== null || !profile}
 						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
@@ -610,7 +609,7 @@
 						class="card result pick"
 						class:busy={!a.in_library && (addingArtist !== null || !profile)}
 						class:chosen={pending?.kind === 'music' && !pending.release && pending.a.mbid === a.mbid}
-						aria-label={a.in_library ? `${a.name}: ${status(a.in_library).label.replace('✓ ', '')}` : `Add ${a.name}`}
+						aria-label={a.in_library ? tx.card_open_title(a.name, status(a.in_library).label.replace('✓ ', '')) : tx.card_add(a.name)}
 						onclick={() => pickIf(ready, open)}
 						onkeydown={(e: KeyboardEvent) => pickKey(e, ready, open)}
 					>
@@ -628,7 +627,7 @@
 								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small {st.tone}">{st.label}</span>{/if}
 							</div>
 							<div class="muted small">
-								{[a.type, a.country, a.begin_year ? `since ${a.begin_year}` : null]
+								{[a.type, a.country, a.begin_year ? tx.since_year(a.begin_year) : null]
 									.filter(Boolean)
 									.join(' · ')}
 							</div>
@@ -692,14 +691,14 @@
 						year={r.year}
 						rating={r.rating}
 						original={r.original_name}
-						status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: `In ${server.app}`, tone: 'inplex' } : null}
+						status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : null}
 						overview={r.overview}
 						link={[`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`, 'TMDB']}
 						href={mine ? `/title/${mine}` : null}
 						onopen={() => pickIf(adding === null && !!profile, open)}
 						busy={!mine && (adding !== null || !profile)}
 						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
-						label={mine ? `${r.name}: ${status(mine).label.replace('✓ ', '')}` : `Add ${r.name}${r.year ? ` (${r.year})` : ''}`}
+						label={mine ? tx.card_open_title(r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(r.name, r.year)}
 					/>
 				{/each}
 			</div>
@@ -721,7 +720,7 @@
 						<h2 id="add-title">{tx.add(name)}</h2>
 						<p class="muted small">
 							{#if rel}
-								{tx.by(rel.what === 'song' ? 'Song' : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? 'album').replace(/^./, (c) => c.toUpperCase()), rel.pick?.artist ?? rel.artist, rel.what === 'album' && rel.pick?.year ? ` · ${rel.pick.year}` : '')}
+								{tx.by(rel.what === 'song' ? tx.what_song : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? tx.kw_album).replace(/^./, (c) => c.toUpperCase()), rel.pick?.artist ?? rel.artist, rel.what === 'album' && rel.pick?.year ? tx.year_dot(rel.pick.year) : '')}
 							{:else}
 								{tx.nothing_is_added_or_downloaded_until(kindOf(pending.kind).label)}
 							{/if}
@@ -863,7 +862,7 @@
 						{/each}
 						<label class="check">
 							<input type="radio" name="own" value="new" bind:group={ownPick} />
-							<span>{own.choices.length ? 'New folder: ' : ''}<strong>{own.suggested}</strong> <span class="muted small">{tx.created_when_the_first_file_arrives}</span></span>
+							<span>{own.choices.length ? tx.new_folder_colon : ''}<strong>{own.suggested}</strong> <span class="muted small">{tx.created_when_the_first_file_arrives}</span></span>
 						</label>
 						<label class="check">
 							<input type="radio" name="own" value="other" bind:group={ownPick} />
@@ -901,7 +900,7 @@
 						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !rel.pick)}
 					>
 						{#if adding !== null || addingArtist !== null}
-							{isMusic ? 'Adding… (asking MusicBrainz)' : 'Adding…'}
+							{isMusic ? tx.adding_asking_mb : tx.adding_ellipsis}
 						{:else}
 							{tx.add_4}
 						{/if}
