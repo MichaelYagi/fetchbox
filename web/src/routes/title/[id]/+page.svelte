@@ -1139,6 +1139,7 @@
 			{/each}
 		{/if}
 
+		{#snippet itemState(i: (typeof pluginItems)[number])}{#if i.state === 'missing' && i.monitored && (!i.released || i.released > todayIso())}<span class="muted small">{notOut(i.released)}</span>{:else}<Badge state={i.state} monitored={i.monitored} />{/if}{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}{/snippet}
 		{#if pluginTitle && pluginItems.length}
 			<h2>{pluginItems.length} {itemWord}{pluginItems.length === 1 ? '' : 's'}</h2>
 			<div class="table-wrap">
@@ -1161,9 +1162,10 @@
 						{#each pluginItems as i (i.id)}
 							<tr class:unmonitored={!i.monitored}>
 								<td class="num muted">{i.number ?? ''}</td>
-								<td>{i.name ?? `#${i.number ?? ''}`}</td>
+								<!-- (phones: the state under the name, as an episode's; its own column goes) -->
+								<td>{i.name ?? `#${i.number ?? ''}`}<span class="phone-state">{@render itemState(i)}</span></td>
 								<td class="muted small date">{i.released ?? ''}</td>
-								<td>{#if i.state === 'missing' && i.monitored && (!i.released || i.released > todayIso())}<span class="muted small">{notOut(i.released)}</span>{:else}<Badge state={i.state} monitored={i.monitored} />{/if}{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}</td>
+								<td class="state">{@render itemState(i)}</td>
 								<td><input type="checkbox" title="Monitored" aria-label="Monitored" checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
 								<td class="act">
 									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title="Search for this {itemWord} and grab the best release">Search</button>
