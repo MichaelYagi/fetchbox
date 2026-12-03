@@ -65,6 +65,11 @@ $RELEASE_TRAILERS}"
 fi
 
 # ---- 2. checks and the suite -------------------------------------------------------------------
+# The suite writes torrents, audio and databases to the temporary folder, eight tests at a
+# time: one that fills up makes downloads stall and unrelated tests time out (0.10.50)
+TMP=$(python3 -c "import tempfile; print(tempfile.gettempdir())")
+FREE_MB=$(df -Pm "$TMP" | awk 'NR == 2 {print $4}')
+[ "${FREE_MB:-0}" -ge 3000 ] || stop "only ${FREE_MB} MB free in $TMP: the suite needs 3 GB (free some, then run this again)"
 uv sync -q
 uv run -q ruff check . > /dev/null || stop "ruff check"
 uv run -q ruff format --check . > /dev/null || stop "ruff format"
