@@ -446,9 +446,19 @@
 		['compilation', 'Compilations'],
 		['other', 'Remixes, soundtracks and more']
 	];
-	const albumKinds = $derived(
-		KIND_NAMES.map(([k, l]) => ({ kind: k, label: l, items: albums.filter((a) => a.kind === k) })).filter((g) => g.items.length)
-	);
+	// Yours first: what you have or want, when that's some of their music (an artist added
+	// for one album or song, of 1,270): then everything else, by kind
+	const mine = (a: S['AlbumOut']) => a.wanted.monitored || a.wanted.state !== 'missing';
+	const yours = $derived(albums.filter(mine));
+	const splitYours = $derived(yours.length > 0 && yours.length < albums.length && yours.length <= 24);
+	const albumKinds = $derived([
+		...(splitYours ? [{ kind: 'yours', label: 'Yours', items: yours }] : []),
+		...KIND_NAMES.map(([k, l]) => ({
+			kind: k,
+			label: l,
+			items: albums.filter((a) => a.kind === k && !(splitYours && mine(a)))
+		})).filter((g) => g.items.length)
+	]);
 	// a kind is shown open when one of its albums is wanted
 	const kindOpen = (k: string, items: S['AlbumOut'][]) => showKinds[k] ?? items.some((a) => a.wanted.monitored);
 	const released = (a: S['AlbumOut']) => !!a.release_date && a.release_date <= new Date().toISOString().slice(0, 10);

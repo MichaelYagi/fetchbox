@@ -655,3 +655,38 @@ async def test_a_server_that_is_down_adds_nothing(
     servers.down = True
     r = await c.get("/media-servers/have", params={"kind": "movie"})
     assert r.status_code == 200 and r.json()["tmdb_ids"] == []
+
+
+async def test_open_in_plex_on_the_servers_own_page(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    """app.plex.tv opens as whoever is signed in to Plex in that browser (another account
+    may not see the library: "Something went wrong"); the server's own page has its own
+    sign-in. Chosen per server; app.plex.tv until then."""
+    servers.plex_titles = [{"type": "movie", "title": "The Matrix", "year": 1999,
+                            "ratingKey": "12", "Guid": [{"id": "tmdb://603"}]}]  # fmt: skip
+    q = {"kind": "movie", "name": "The Matrix", "year": 1999, "tmdb_id": 603}
+    row = await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400/", "token": PLEX_TOKEN}})  # fmt: skip
+    assert (
+        (await c.get("/media-servers/link", params=q))
+        .json()["url"]
+        .startswith("https://app.plex.tv/desktop/#!/server/abc123/details?key=")
+    )
+    srv = next(x for x in (await c.get("/media-servers")).json() if x["id"] == row["id"])
+    assert srv["settings"]["open_in"] == "plex.tv"
+    r = await c.patch(f"/media-servers/{row['id']}", json={"settings": {"open_in": "server"}},
+                      headers={"If-Match": srv["etag"]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (await c.get("/media-servers/link", params=q)).json()["url"] == (
+        "http://plex:32400/web/index.html#!/server/abc123/details?key=%2Flibrary%2Fmetadata%2F12"
+    )
+    # the token is kept (only the choice changed): Plex still answers
+    assert (await c.post(f"/media-servers/{row['id']}/test")).json()["ok"] is True
+    # editing its address keeps the choice
+    srv = next(x for x in (await c.get("/media-servers")).json() if x["id"] == row["id"])
+    r = await c.patch(f"/media-servers/{row['id']}", json={"settings": {"url": "http://plex:32400"}},
+                      headers={"If-Match": srv["etag"]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    srv = next(x for x in (await c.get("/media-servers")).json() if x["id"] == row["id"])
+    assert srv["settings"]["open_in"] == "server"

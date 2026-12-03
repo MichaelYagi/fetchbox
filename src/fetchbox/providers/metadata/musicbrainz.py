@@ -207,14 +207,27 @@ class MusicBrainzClient:
             return '"' + text.replace("\\", " ").replace('"', " ").strip() + '"'
 
         d = await self._get(
-            "/release-group", query=f"releasegroup:{q(album)} AND artist:{q(artist)}", limit=5
+            "/release-group", query=f"releasegroup:{q(album)} AND artist:{q(artist)}", limit=10
         )
-        for g in d.get("release-groups") or []:
-            if int(g.get("score") or 0) < min_score:
-                continue
+        sure = [
+            g for g in d.get("release-groups") or []
+            if int(g.get("score") or 0) >= min_score
+            and any(c.get("artist") for c in g.get("artist-credit") or [])
+        ]  # fmt: skip
+
+        # Several equally sure (The Joshua Tree: the 1987 album and a 2006 interview disc,
+        # both 100): the one its name is: the same name first, then a studio album over an
+        # EP, a single, a live one, a compilation, an interview; then the earliest
+        def rank(g: dict[str, Any]) -> tuple[int, int, int, int, str]:
+            same = _same(g.get("title") or "", album)
+            primary = {"album": 0, "ep": 1, "single": 2}.get(
+                (g.get("primary-type") or "").lower(), 3
+            )
+            return (0 if same else 1, 0 if not g.get("secondary-types") else 1, primary,
+                    -int(g.get("score") or 0), g.get("first-release-date") or "9999")  # fmt: skip
+
+        for g in sorted(sure, key=rank)[:1]:
             credit = [c.get("artist") for c in g.get("artist-credit") or [] if c.get("artist")]
-            if not credit:
-                continue
             a = credit[0]
             return (
                 ArtistResult(

@@ -44,12 +44,26 @@ def _year(d: dict[str, Any]) -> str:
     return f" ({d['year']})" if d.get("year") else ""
 
 
+def _downloaded(d: dict[str, Any]) -> tuple[str, str, Level]:
+    """A movie or episode by its title; music by its album (or song) and artist."""
+    al = d.get("album")
+    if isinstance(al, dict) and al.get("name"):
+        songs = al.get("songs") or []
+        what = songs[0] if len(songs) == 1 else f"{al['name']}{_year(al)}"
+        n = int(al.get("tracks") or 0)
+        count = f"{n} track{'' if n == 1 else 's'}" if n else ""
+        line = " · ".join(x for x in (count, d.get("quality")) if x)
+        folder = str(d.get("path") or "").rsplit("/", 1)[0]
+        return (f"Downloaded {what} by {d.get('name', '')}",
+                "\n".join(x for x in (line, folder) if x), "success")  # fmt: skip
+    return (f"Downloaded {d.get('name', '')}{_year(d)}",
+            "\n".join(x for x in (d.get("path"), d.get("quality")) if x), "success")  # fmt: skip
+
+
 # event -> (label for Settings, on by default, message maker)
 Maker = Callable[[dict[str, Any]], tuple[str, str, Level]]
 EVENTS: dict[str, tuple[str, bool, Maker]] = {
-    "import.completed": ("Downloaded and added to the library", True, lambda d: (
-        f"Downloaded {d.get('name', '')}{_year(d)}",
-        "\n".join(x for x in (d.get("path"), d.get("quality")) if x), "success")),
+    "import.completed": ("Downloaded and added to the library", True, _downloaded),
     "file.upgraded": ("Upgraded to a better copy", True, lambda d: (
         f"Upgraded {d.get('name', '')}", d.get("path") or "", "success")),
     "download.failed": ("A download failed", True, lambda d: (

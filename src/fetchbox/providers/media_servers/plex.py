@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import re
 from datetime import UTC, datetime
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 from urllib.parse import quote
 
 import httpx
@@ -51,6 +51,12 @@ class PlexSettings(BaseModel):
     token: SecretStr = Field(
         description="Your Plex token: in Plex Web, open any item > Get Info > View XML; "
         "the token is the X-Plex-Token at the end of the address"
+    )
+    open_in: Literal["plex.tv", "server"] = Field(
+        default="plex.tv",
+        description="Open in Plex: app.plex.tv (works anywhere, as whoever is signed in to "
+        "Plex in that browser), or this server's own page (its address + /web: its own "
+        "sign-in, so the owner can stay signed in there; only where that address opens)",
     )
 
     @field_validator("url")
@@ -173,9 +179,15 @@ class PlexProvider(MediaServerProvider):
             log.info("plex.link", name=name, year=year, outcome="not found", candidates=seen)
             return None
 
+        base = (
+            f"{self.cfg.url.rstrip('/')}/web/index.html"
+            if self.cfg.open_in == "server"
+            else "https://app.plex.tv/desktop/"
+        )
+
         def page(rating_key: object) -> str:
             key = quote(f"/library/metadata/{rating_key}", safe="")
-            return f"https://app.plex.tv/desktop/#!/server/{ident}/details?key={key}"
+            return f"{base}#!/server/{ident}/details?key={key}"
 
         out = MediaLink(url=page(hit["ratingKey"]), app="Plex")
         if want == "show":
