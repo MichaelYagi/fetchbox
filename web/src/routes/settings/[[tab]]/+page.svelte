@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
-	const CLIENT_KINDS: Record<string, string> = { builtin: 'Built-in engine', direct: 'Direct', qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' };
-	const CHECKS: Record<string, string> = { database: 'Database', indexers: 'Indexers', library_files: 'Library files', metadata: 'Movie and show information', plugins: 'Plugins', secrets_key: 'Secrets key', storage: 'Library folders', torrent_engine: 'Torrent engine', download_clients: 'Download clients', media_servers: 'Media servers', disk_space: 'Disk space' };
+	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
+	const CHECKS: Record<string, string> = $derived({ database: tx.chk_database, indexers: tx.chk_indexers, library_files: tx.chk_library_files, metadata: tx.chk_metadata, plugins: tx.chk_plugins, secrets_key: tx.chk_secrets_key, storage: tx.chk_storage, torrent_engine: tx.chk_torrent_engine, download_clients: tx.chk_download_clients, media_servers: tx.chk_media_servers, disk_space: tx.chk_disk_space });
 	import { ApiError, del, get, patch, post, type S } from '#lib/api.ts';
 	import BackupsCard from '#lib/BackupsCard.svelte';
 	import ConfigTransferCard from '#lib/ConfigTransferCard.svelte';
@@ -38,6 +38,17 @@
 		['data', 'Data']
 	] as const;
 	type Tab = (typeof TABS)[number][0];
+	const TAB_LABEL: Record<Tab, string> = $derived({
+		general: tx.tab_general,
+		sources: tx.tab_sources,
+		library: tx.tab_library,
+		rules: tx.tab_rules,
+		connections: tx.tab_connections,
+		users: tx.tab_users,
+		network: tx.tab_network,
+		plugins: tx.tab_plugins,
+		data: tx.tab_data
+	});
 	const SECTION_TAB: Record<string, Tab> = {
 		computer: 'general',
 		health: 'general',
@@ -378,7 +389,7 @@
 	const saveTmdb = (e: SubmitEvent) => {
 		e.preventDefault();
 		const key = tmdbKey.trim() || null;
-		act('tmdb', () => patch('/system/config', { tmdb: { api_key: key } }), key ? 'TMDB key saved.' : 'TMDB key removed: using TVmaze and Wikidata.').then(
+		act('tmdb', () => patch('/system/config', { tmdb: { api_key: key } }), key ? tx.tmdb_key_saved : tx.tmdb_key_removed).then(
 			showKeys
 		);
 	};
@@ -409,7 +420,7 @@
 			}
 			if (Date.now() - started > 5 * 60_000) {
 				installing = null;
-				installNote = "It's taking longer than expected: look at the Fetchbox tray menu on the computer it runs on.";
+				installNote = tx.update_taking_long;
 				return;
 			}
 			setTimeout(tick, 3000);
@@ -433,7 +444,7 @@
 		const key = tvdbKey.trim() || null;
 		// no key: no PIN either
 		const tvdb = { api_key: key, pin: key ? tvdbPin.trim() || null : null };
-		act('tvdb', () => patch('/system/config', { tvdb }), key ? 'TVDB key saved.' : 'TVDB key removed.').then(showKeys);
+		act('tvdb', () => patch('/system/config', { tvdb }), key ? tx.tvdb_key_saved : tx.tvdb_key_removed).then(showKeys);
 	};
 
 	const test = (kind: 'indexers' | 'download-clients', id: string) =>
@@ -460,7 +471,7 @@
 						name: n.name || definitions.find((d) => d.slug === n.definition)?.name,
 						settings: { definition: n.definition, ...(n.api_key ? { api_key: n.api_key } : {}) }
 					};
-		act('add-indexer', () => post('/indexers', body), 'Indexer added.').then(() => {
+		act('add-indexer', () => post('/indexers', body), tx.indexer_added).then(() => {
 			if (!error) newIndexer = { kind: 'prowlarr', name: '', url: '', api_key: '', definition: '' };
 		});
 	}
@@ -474,7 +485,7 @@
 			if (n.username) settings.username = n.username;
 			if (n.password) settings.password = n.password;
 		}
-		act('add-client', () => post('/download-clients', { kind: n.kind, name: n.name, settings }), 'Client added.').then(
+		act('add-client', () => post('/download-clients', { kind: n.kind, name: n.name, settings }), tx.client_added).then(
 			() => {
 				if (!error) newClient = { kind: 'qbittorrent', name: '', url: '', username: '', password: '', api_key: '' };
 			}
@@ -502,7 +513,7 @@
 
 	<div class="layout">
 	<nav class="tabs" aria-label={tx.settings_2}>
-		{#each TABS as [k, label] (k)}
+		{#each TABS as [k] (k)}{@const label = TAB_LABEL[k]}
 			<a href="/settings/{k}" class:active={tab === k} aria-current={tab === k ? 'page' : undefined}
 				>{label}{#if attention.has(k)}<span class="dot" title={tx.something_here_needs_attention}></span>{/if}</a
 			>
@@ -522,8 +533,8 @@
 							<td>
 								<strong>{session.host.name}</strong>
 								{session.host.wsl_distro
-									? `· Linux (${session.host.wsl_distro}) in WSL on Windows`
-									: `· ${session.host.os}`}
+									? tx.linux_wsl_windows(session.host.wsl_distro)
+									: tx.dot_os(session.host.os)}
 								<div class="muted small">
 									{tx.every_folder_in_these_settings_is}
 								</div>
@@ -538,7 +549,7 @@
 									<a class="badge warn" href={update.url} target="_blank" rel="noreferrer">{tx.update_available(update.latest)}</a>
 									{#if update.can_install}
 										<button class="small primary" onclick={installUpdate} disabled={!!installing}>
-											{installing ? `Installing ${installing}… Fetchbox restarts by itself` : `Install ${update.latest}`}
+											{installing ? tx.installing_restarts(installing) : tx.install_version(update.latest)}
 										</button>
 									{/if}
 								{:else if update?.checked}
@@ -548,7 +559,7 @@
 								{/if}
 								{#if (config?.config.updates?.check ?? true) && !installing}
 									<button class="small" onclick={checkNow} disabled={busy === 'check-updates'}>
-										{busy === 'check-updates' ? 'Checking…' : 'Check now'}
+										{busy === 'check-updates' ? tx.checking_ellipsis : tx.check_now}
 									</button>
 								{/if}
 								{#if installNote}<div class="small">{installNote}</div>{/if}
@@ -674,13 +685,13 @@
 								</td>
 								<td><div class="row end">
 									<button class="small" onclick={() => (editing === i.id ? (editing = null) : editIndexer(i))} disabled={!!busy}>
-										{editing === i.id ? 'Cancel' : 'Edit'}
+										{editing === i.id ? tx.cancel : tx.edit}
 									</button>
 									<button class="small" onclick={() => test('indexers', i.id)} disabled={!!busy}>{tx.test}</button>
 									<button class="small" onclick={() => act(i.id, () => patch(`/indexers/${i.id}`, { enabled: !i.enabled }, i.etag))} disabled={!!busy}>
-										{i.enabled ? 'Disable' : 'Enable'}
+										{i.enabled ? tx.disable : tx.enable}
 									</button>
-									{#if !i.permanent}<button class="small danger" onclick={async () => (await ask(`Remove ${i.name}?`, 'Remove', true)) && act(i.id, () => del(`/indexers/${i.id}`, undefined, i.etag))} disabled={!!busy}>{tx.remove}</button>{/if}
+									{#if !i.permanent}<button class="small danger" onclick={async () => (await ask(tx.remove_name_confirm(i.name), tx.remove, true)) && act(i.id, () => del(`/indexers/${i.id}`, undefined, i.etag))} disabled={!!busy}>{tx.remove}</button>{/if}
 								</div></td>
 							</tr>
 							{#if editing === i.id}
@@ -791,7 +802,7 @@
 								</div>
 								<div class="muted small where">
 									{#if c.kind === 'builtin'}{tx.saves_into_each_library_folder}{:else if c.saves_to}{tx.saves_to} <Path path={c.saves_to} />{:else}{tx.saves_to_s_own_download_folder(c.name)}{/if}
-									· {isUsenet(c) ? 'removed from it once filed' : c.policy.seed ? 'keeps seeding after download' : 'stops when downloaded (no seeding)'}
+									· {isUsenet(c) ? tx.removed_once_filed : c.policy.seed ? tx.keeps_seeding : tx.stops_when_downloaded}
 								</div>
 								{#if c.guard}
 									<div class="small guard">
@@ -803,7 +814,7 @@
 											{:else}
 												{tx.only_through} <strong>{c.guard.interface}</strong>{c.guard.address ? '' : ' (down)'}{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
 											{/if}
-											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? 'Checking…' : 'Check'}</button>
+											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? tx.checking_ellipsis : tx.check}</button>
 										{:else}
 											<span class="muted">{tx.any_connection_no_vpn_set_edit}</span>
 										{/if}
@@ -818,19 +829,19 @@
 							</td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
-								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? 'Running' : 'Not running') : 'Disabled'}</span>
+								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
 								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{tests[c.id].message}</div>{/if}
 							</td>
 							<td><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
-									{editing === c.id ? 'Cancel' : 'Edit'}
+									{editing === c.id ? tx.cancel : tx.edit}
 								</button>
 								<button class="small" onclick={() => test('download-clients', c.id)} disabled={!!busy}>{tx.test}</button>
 								<button class="small" onclick={() => act(c.id, () => patch(`/download-clients/${c.id}`, { enabled: !c.enabled }, c.etag))} disabled={!!busy}>
-									{c.enabled ? 'Disable' : 'Enable'}
+									{c.enabled ? tx.disable : tx.enable}
 								</button>
 								{#if c.kind !== 'builtin' && c.kind !== 'direct'}
-									<button class="small danger" onclick={async () => (await ask(`Remove ${c.name}?`, 'Remove', true)) && act(c.id, () => del(`/download-clients/${c.id}`, undefined, c.etag))} disabled={!!busy}>{tx.remove}</button>
+									<button class="small danger" onclick={async () => (await ask(tx.remove_name_confirm(c.name), tx.remove, true)) && act(c.id, () => del(`/download-clients/${c.id}`, undefined, c.etag))} disabled={!!busy}>{tx.remove}</button>
 								{/if}
 							</div></td>
 						</tr>
@@ -871,7 +882,7 @@
 														{#if otherNow.length}
 															<optgroup label={tx.other_connections_not_a_vpn}>
 																{#each otherNow as n (n.name)}
-																	<option value={n.name}>{n.name}: {n.private_network ? 'Tailscale or ZeroTier, not a VPN' : n.address}</option>
+																	<option value={n.name}>{n.name}: {n.private_network ? tx.tailscale_not_vpn : n.address}</option>
 																{/each}
 															</optgroup>
 														{/if}
@@ -896,7 +907,7 @@
 												{#if vpnsNow.length === 1}
 													<p class="vpn-say ok-say">
 														{tx.your_vpn_is_connected} <strong>{vpnsNow[0].name}</strong> ({vpnsNow[0].address}).
-														{#if draft.iface === vpnsNow[0].name}{autoPicked ? "It's picked for you: Save to use it." : 'That’s the one picked.'}{:else}<button class="link" onclick={() => ((draft.iface = vpnsNow[0].name), (autoPicked = ''))}>{tx.use(vpnsNow[0].name)}</button>{/if}
+														{#if draft.iface === vpnsNow[0].name}{autoPicked ? tx.picked_for_you : tx.thats_the_one}{:else}<button class="link" onclick={() => ((draft.iface = vpnsNow[0].name), (autoPicked = ''))}>{tx.use(vpnsNow[0].name)}</button>{/if}
 													</p>
 												{:else if vpnsNow.length > 1}
 													<p class="vpn-say warn-say">
@@ -1000,16 +1011,16 @@
 								<div class="muted small where">{tx.saves_into_each_library_folder}</div></td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
-								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? 'Running' : 'Not running') : 'Disabled'}</span>
+								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
 								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{tests[c.id].message}</div>{/if}
 							</td>
 							<td><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
-				{editing === c.id ? 'Cancel' : 'Edit'}
+				{editing === c.id ? tx.cancel : tx.edit}
 			</button>
 			<button class="small" onclick={() => test('download-clients', c.id)} disabled={!!busy}>{tx.test}</button>
 								<button class="small" onclick={() => act(c.id, () => patch(`/download-clients/${c.id}`, { enabled: !c.enabled }, c.etag))} disabled={!!busy}>
-									{c.enabled ? 'Disable' : 'Enable'}
+									{c.enabled ? tx.disable : tx.enable}
 								</button>
 							</div></td>
 						</tr>
@@ -1050,11 +1061,11 @@
 				</label>
 				<label class="field">
 					<span>{tx.name}</span>
-					<input placeholder={`e.g. ${CLIENT_KINDS[newClient.kind]}`} bind:value={newClient.name} required />
+					<input placeholder={tx.eg(CLIENT_KINDS[newClient.kind])} bind:value={newClient.name} required />
 				</label>
 				<label class="field across">
 					<span>{tx.address}</span>
-					<input placeholder={`e.g. http://localhost:${{ sabnzbd: 8080, nzbget: 6789, transmission: 9091, deluge: 8112 }[newClient.kind] ?? 8080}`} bind:value={newClient.url} required />
+					<input placeholder={tx.eg_localhost({ sabnzbd: 8080, nzbget: 6789, transmission: 9091, deluge: 8112 }[newClient.kind] ?? 8080)} bind:value={newClient.url} required />
 				</label>
 				{#if newClient.kind === 'sabnzbd'}
 					<label class="field across">
