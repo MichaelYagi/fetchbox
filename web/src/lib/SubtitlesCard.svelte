@@ -1,12 +1,25 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, patch, type S } from './api.ts';
 
 	// Settings > Library > Subtitles: keep the subtitle files a release comes with (in these
 	// languages) beside the video, and the languages, which the Subtitles plugin uses too.
 	type Subs = { keep: boolean; languages: string[] };
 	let subs = $state<Subs | null>(null);
-	let names = $state<Record<string, string>>({});
+	let english = $state<Record<string, string>>({});
+	// a language's name: the server's (English) in English, else the browser's own word for
+	// it in the language being read (OpenSubtitles' codes mapped to standard ones)
+	const STANDARD: Record<string, string> = { ea: 'es-419', 'zh-cn': 'zh-Hans', 'zh-tw': 'zh-Hant' };
+	const names = $derived.by(() => {
+		if (i18n.lang === 'en') return english;
+		let dn: Intl.DisplayNames | null = null;
+		try {
+			dn = new Intl.DisplayNames([i18n.lang], { type: 'language' });
+		} catch {
+			return english;
+		}
+		return Object.fromEntries(Object.keys(english).map((c) => [c, dn!.of(STANDARD[c] ?? c) ?? english[c]]));
+	});
 	let all = $state<S['SubtitleLanguage'][]>([]);
 	let adding = $state('');
 	let busy = $state(false);
@@ -21,11 +34,15 @@
 			.then(([c, langs]) => {
 				subs = c.config.subtitles ?? { keep: true, languages: ['en'] };
 				all = langs;
-				names = Object.fromEntries(langs.map((l) => [l.code, l.name]));
+				english = Object.fromEntries(langs.map((l) => [l.code, l.name]));
 			})
 			.catch((e) => (error = e instanceof ApiError ? e.message : String(e)));
 	});
-	const left = $derived(all.filter((l) => !subs?.languages.includes(l.code)));
+	const left = $derived.by(() => {
+		const rest = all.filter((l) => !subs?.languages.includes(l.code));
+		// English keeps the server's order; another language sorts by its own names
+		return i18n.lang === 'en' ? rest : [...rest].sort((a, b) => (names[a.code] ?? '').localeCompare(names[b.code] ?? '', i18n.lang));
+	});
 
 	async function save(next: Subs, done: string) {
 		busy = true;
@@ -90,7 +107,7 @@
 			<div class="row">
 				<select bind:value={adding} aria-label={tx.add_a_language} disabled={busy}>
 					<option value="">{tx.add_a_language_2}</option>
-					{#each left as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+					{#each left as l (l.code)}<option value={l.code}>{names[l.code] ?? l.name}</option>{/each}
 				</select>
 				<button class="small" onclick={add} disabled={busy || !adding}>{tx.add_4}</button>
 			</div>

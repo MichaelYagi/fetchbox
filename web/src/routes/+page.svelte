@@ -94,12 +94,12 @@
 		const a = asked.get(t.id);
 		if (!a) return '';
 		const who = a.who.length > 2 ? `${a.who[0]} +${a.who.length - 1}` : a.who.join(', ');
-		if (a.forever) return `${who} · kept`;
+		if (a.forever) return tx.who_kept(who);
 		if (a.until !== null && !a.watched) {
 			const d = Math.round((a.until - Date.now()) / 86_400_000);
-			return `${who} · ${d <= 0 ? 'leaving today' : `${d} day${d === 1 ? '' : 's'} left`}`;
+			return d <= 0 ? tx.who_leaving_today(who) : tx.who_days_left(who, d);
 		}
-		return `${who} · until watched`;
+		return tx.who_until_watched(who);
 	}
 	$effect(() => {
 		load();

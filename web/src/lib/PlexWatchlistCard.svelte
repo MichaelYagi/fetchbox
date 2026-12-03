@@ -296,7 +296,7 @@
 				<div class="spread line">
 					<span>{i.name} <span class="muted">{i.year ?? ''} · {i.kind === 'series' ? 'show' : 'movie'} · {who(i)}</span></span>
 					<span class="row">
-						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added, and being searched for.`)}>{tx.approve}</button>
+						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), tx.wl_added_searching(i.name))}>{tx.approve}</button>
 						<button class="small" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/dismiss`))}>{tx.dismiss}</button>
 					</span>
 				</div>

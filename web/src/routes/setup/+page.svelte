@@ -266,8 +266,8 @@
 		{:else}
 			<h2>{tx.done}</h2>
 			<ul class="summary">
-				<li>{tx.movies_and_tv_information_2(status?.tmdb ? '(TMDB)' : '(TVmaze and Wikidata; a TMDB key is optional)')}</li>
-				<li>{tx.indexer_2(status?.indexers ? '✓' : '·', status?.indexers ? '' : '(skipped: only public-domain films can be found)')}</li>
+				<li>{tx.movies_and_tv_information_2(status?.tmdb ? tx.tmdb_parens : tx.tvmaze_wikidata_parens)}</li>
+				<li>{tx.indexer_2(status?.indexers ? '✓' : '·', status?.indexers ? '' : tx.skipped_public_domain)}</li>
 				<li>{tx.downloads_2(status?.download_clients ? 'your client' : 'the built-in engine')}</li>
 				<li>{tx.media_server_2(status?.media_servers ? '✓' : '·', status?.media_servers ? '' : '(skipped)')}</li>
 			</ul>

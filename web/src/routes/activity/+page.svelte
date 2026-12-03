@@ -117,7 +117,7 @@
 		{#if entries === null}
 			<p class="muted">{tx.loading}</p>
 		{:else if entries.length === 0}
-			<p class="muted">{tx.nothing_yet_2(category || problems ? ' for that' : '')}</p>
+			<p class="muted">{tx.nothing_yet_2(category || problems ? tx.for_that : '')}</p>
 		{:else}
 			<div class="table-wrap">
 				<table class="log">

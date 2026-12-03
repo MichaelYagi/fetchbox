@@ -155,7 +155,7 @@
 		if (i.downloading) parts.push(`${count(i.downloading)} downloading`);
 		if (i.sharing) parts.push(`${count(i.sharing)} sharing`);
 		if (i.grabs) parts.push(`${count(i.grabs)} grabs`);
-		return parts[0] ?? `${i.releases} new release${i.releases === 1 ? '' : 's'}`;
+		return parts[0] ?? tx.n_new_releases(i.releases);
 	}
 	// its page elsewhere, to read about it first: TMDB (which links on to IMDb), MusicBrainz
 	function away(summary?: S['TitleSummary'] | null, album?: S['TrendingAlbum'] | null): [string, string] | null {

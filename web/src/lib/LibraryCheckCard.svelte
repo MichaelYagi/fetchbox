@@ -41,7 +41,7 @@
 		try {
 			await post('/library/check/forget', { file_ids: [m.file_id] });
 			drop(m.file_id);
-			message = `${m.title ?? m.path}: it'll be searched for again.`;
+			message = tx.searched_again_one(m.title ?? m.path);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		} finally {
@@ -93,7 +93,7 @@
 		if (!report || !(await ask(tx.forget_missing_confirm(report.missing.length), tx.forget))) return;
 		try {
 			const r = await post<{ forgotten: number }>('/library/check/forget', { file_ids: report.missing.map((m) => m.file_id) });
-			message = `${r.forgotten} forgotten; they'll be searched for again.`;
+			message = tx.forgotten_n(r.forgotten);
 			await run();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);

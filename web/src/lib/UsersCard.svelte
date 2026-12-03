@@ -242,7 +242,7 @@
 		try {
 			await post(`/users/${invite.user.id}/invite/email`, {
 				to: invite.to.trim(),
-				subject: `${opts?.from_name ?? 'Fetchbox'} invited you to Fetchbox`,
+				subject: tx.invited_you(opts?.from_name ?? 'Fetchbox'),
 				message: invite.message
 			});
 			sent = invite.to.trim();
@@ -324,7 +324,7 @@
 
 <div class="card stack">
 	<p class="muted small">
-		{tx.friends_and_family_can_ask_for(opts?.server || 'your media server')}
+		{tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
 		<a href="https://github.com/MichaelYagi/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
 	{#if noServer}

@@ -756,7 +756,7 @@
 						<p class="muted small">{tx.finding_it_on_musicbrainz}</p>
 					{:else if rel.what === 'song'}
 						<p class="small about">
-							{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? 'release')} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : ', not the rest of the album')}
+							{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
 						</p>
 					{:else}
 						<p class="small about">{tx.only_this_is_downloaded_not_the(KIND_WORD[rel.pick.album_kind] ?? 'album', rel.pick.artist)}</p>

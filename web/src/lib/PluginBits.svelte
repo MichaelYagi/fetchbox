@@ -12,7 +12,7 @@
 		// a chooser: its list in a dialog; what was done once it's closed
 		if (a.chooser) return new Promise((done) => openChooser({ ...a, item: item ?? '', done }));
 		const r = await post<S['PluginJobOut']>(`/plugins/${a.plugin}/actions/${a.addon}/${a.method}`, { item });
-		if (!r.job_id) return `${a.label}: already running`;
+		if (!r.job_id) return tx.action_already_running(a.label);
 		for (let i = 0; i < 400; i++) {
 			await new Promise((ok) => setTimeout(ok, 1000));
 			const j = await get<S['JobOut']>(`/jobs/${r.job_id}`);
@@ -23,7 +23,7 @@
 			}
 			if (j.status === 'failed' || j.status === 'cancelled') return `${a.label} failed: ${j.error ?? 'see Activity'}`;
 		}
-		return `${a.label}: still working (see Activity)`;
+		return tx.action_still_working(a.label);
 	}
 
 	export function pluginActions(): Promise<Act[]> {

@@ -126,7 +126,7 @@
 	});
 	// sizes are stored per minute; shown in the type's own terms
 	const MINUTES = $derived(tab === 'movie' ? 120 : 45);
-	const per = $derived(tab === 'movie' ? 'a 2-hour movie' : tab === 'series' ? 'a 45-minute episode' : 'a 45-minute album');
+	const per = $derived(tab === 'movie' ? tx.per_2h_movie : tab === 'series' ? tx.per_45m_episode : tx.per_45m_album);
 	// the axis (GB): from the smallest to the largest anyone would want
 	const AXIS = $derived<[number, number]>(tab === 'movie' ? [0.1, 200] : tab === 'series' ? [0.05, 80] : [10, 5000]);
 	// music in MB per album (0.1 GB reads worse than 110 MB); video in GB

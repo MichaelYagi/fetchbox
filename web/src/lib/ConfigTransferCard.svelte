@@ -61,7 +61,7 @@
 			doc = JSON.parse(await f.text());
 			fileName = f.name;
 		} catch {
-			error = `${f.name} isn't a settings export`;
+			error = tx.not_a_settings_export(f.name);
 			doc = null;
 		}
 	}

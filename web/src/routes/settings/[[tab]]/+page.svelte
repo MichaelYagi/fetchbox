@@ -810,9 +810,9 @@
 											<span class="badge warn">{tx.paused}</span> <span class="warn-text">{c.guard.paused}</span>
 										{:else if c.guard.interface}
 											{#if c.guard.following}
-												{tx.only_through_your_vpn} <strong>{c.guard.following}</strong> <span class="muted">{tx.it_reconnected_under_a_new_name(c.guard.interface)}</span>{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+												{tx.only_through_your_vpn} <strong>{c.guard.following}</strong> <span class="muted">{tx.it_reconnected_under_a_new_name(c.guard.interface)}</span>{c.guard.kill_switch ? tx.kill_switch_on : tx.kill_switch_off}
 											{:else}
-												{tx.only_through} <strong>{c.guard.interface}</strong>{c.guard.address ? '' : ' (down)'}{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+												{tx.only_through} <strong>{c.guard.interface}</strong>{c.guard.address ? '' : tx.iface_down_parens}{c.guard.kill_switch ? tx.kill_switch_on : tx.kill_switch_off}
 											{/if}
 											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? tx.checking_ellipsis : tx.check}</button>
 										{:else}

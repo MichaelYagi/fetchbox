@@ -20,7 +20,7 @@
 		const [s0, e0] = eps[0];
 		const last = eps[eps.length - 1];
 		const range = eps.length === 1 ? `S${pad(s0)}E${pad(e0)}` : `S${pad(s0)}E${pad(e0)}–E${pad(last[1])}`;
-		return r.season_pack ? `${range} · season pack` : range;
+		return r.season_pack ? tx.season_pack_suffix(range) : range;
 	}
 </script>
 
