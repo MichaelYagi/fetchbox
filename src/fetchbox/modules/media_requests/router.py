@@ -25,7 +25,16 @@ from fetchbox.modules.auth.cookies import set_session_cookies
 from fetchbox.modules.auth.deps import CurrentPrincipal, client_ip, public, require
 from fetchbox.modules.auth.models import AppUser
 from fetchbox.modules.auth.service import AuthService, unauthorized
-from fetchbox.modules.media.music_router import ArtistHit, search_artists
+from fetchbox.modules.media.music_router import (
+    ArtistHit,
+    MusicFound,
+    PickOut,
+    SongIn,
+    find_album,
+    find_music,
+    find_song,
+    search_artists,
+)
 from fetchbox.modules.media_requests.models import MediaRequest, UserNotice
 from fetchbox.modules.media_requests.service import DAY_CHOICES, RequestsService
 
@@ -683,6 +692,11 @@ class RequestOptions(BaseModel):
     minimum_availability: str | None = Field(default=None, description="Movies: when")
     artist_mode: str | None = Field(default=None, description="Music: which albums")
     album_kinds: list[str] | None = None
+    album_mbid: str | None = Field(
+        default=None, min_length=36, max_length=36,
+        description="Music: just this album (or a song of it), not the whole artist",
+    )  # fmt: skip
+    song: SongIn | None = Field(default=None, description="Music: just this song of the album")
 
 
 class RequestOut(BaseModel):
@@ -1048,6 +1062,36 @@ async def music_search(
 ) -> list[ArtistHit]:
     """Find an artist on MusicBrainz (Discover's Music: as Add's)."""
     return await search_artists(request, q)
+
+
+@router.get("/requests/music-find", response_model=MusicFound, dependencies=_mine)
+async def music_find(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
+    """Songs, albums and artists (Discover's Music: as Add's)."""
+    return await find_music(request, q)
+
+
+@router.get("/requests/music-song", response_model=PickOut, dependencies=_mine,
+            responses=pr(404, 409))  # fmt: skip
+async def music_song(
+    request: Request,
+    title: str = Query(min_length=1, max_length=500),
+    artist: str = Query(min_length=1, max_length=500),
+    isrc: str | None = Query(default=None, max_length=20),
+) -> PickOut:
+    """A song, and the release it would come from (Discover's: as Add's)."""
+    return await find_song(request, title, artist, isrc)
+
+
+@router.get("/requests/music-album", response_model=PickOut, dependencies=_mine,
+            responses=pr(404, 409, 422))  # fmt: skip
+async def music_album(
+    request: Request,
+    mbid: str | None = Query(default=None, min_length=36, max_length=36),
+    title: str | None = Query(default=None, max_length=500),
+    artist: str | None = Query(default=None, max_length=500),
+) -> PickOut:
+    """An album (Discover's, and Trending's: as Add's)."""
+    return await find_album(request, mbid, title, artist)
 
 
 # ---- notices (the bell) -----------------------------------------------------------------

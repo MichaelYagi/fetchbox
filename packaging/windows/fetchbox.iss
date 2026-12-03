@@ -71,36 +71,45 @@ Filename: "{app}\Fetchbox.exe"; Flags: nowait; Check: Relaunch
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+{ Every Fetchbox.exe ended, and gone: taskkill again until it finds none (exit code
+  128), up to 15 seconds. A fixed wait could leave Fetchbox.exe still locked on a busy
+  computer (a killed process takes time to let go of its file). }
+procedure EndFetchbox();
+var
+  Code, Tries: Integer;
+begin
+  for Tries := 1 to 30 do
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM Fetchbox.exe', '', SW_HIDE,
+      ewWaitUntilTerminated, Code);
+    if Code = 128 then
+      Exit;
+    Sleep(500);
+  end;
+end;
+
 function Relaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Code: Integer;
 begin
   { An update from the tray: whatever is left of the old Fetchbox must not hold
     Fetchbox.exe open (the tray has asked the server to stop and is quitting). }
   if Relaunch then
-  begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM Fetchbox.exe', '', SW_HIDE,
-      ewWaitUntilTerminated, Code);
-    Sleep(1000);
-  end;
+    EndFetchbox();
   Result := '';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Code: Integer;
   Data: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     { Stop Fetchbox (the tray and the server it started) so its files can go. }
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM Fetchbox.exe', '', SW_HIDE,
-      ewWaitUntilTerminated, Code);
+    EndFetchbox();
     { The tray's toggle may have added the login entry without the installer. }
     RegDeleteValue(HKCU, RunKey, 'Fetchbox');
   end;

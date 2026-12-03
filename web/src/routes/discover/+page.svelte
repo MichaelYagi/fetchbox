@@ -8,6 +8,7 @@
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import Trending from '#lib/Trending.svelte';
 	import { session } from '#lib/session.svelte.ts';
+	import { untrack } from 'svelte';
 
 	type Kind = 'movie' | 'series' | 'music';
 	const KINDS: [Kind, string, string][] = [
@@ -36,7 +37,11 @@
 	let kind = $state<Kind>('movie');
 	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
-	let artists = $state<S['ArtistHit'][] | null>(null);
+	let artists = $state<S['ArtistFound'][] | null>(null);
+	// music: songs and albums too, and which group answers the search best (as Add)
+	let songs = $state<S['SongHit'][]>([]);
+	let records = $state<S['RecordHit'][]>([]);
+	let musicFirst = $state<'songs' | 'albums' | 'artists'>('songs');
 	let busy = $state(false);
 	let error = $state('');
 	let toast = $state('');
@@ -65,7 +70,9 @@
 			facts = new Map(all.map((f) => [k === 'music' ? `music:${f.mbid}` : `${k}:${f.tmdb_id}`, f]));
 			byId = new Map(all.map((f) => [f.title_id, f]));
 		});
-		if (k === 'music') server = { app: server.app, ids: new Set() };
+		// (music: no TMDB ids to check; the app's name kept, read without depending on it,
+		// else this would run again on its own change, endlessly)
+		if (k === 'music') server = { app: untrack(() => server.app), ids: new Set() };
 		else
 			get<S['ServerHasOut']>('/requests/have', { kind: k })
 				.then((h) => k === kind && (server = { app: h.app, ids: new Set(h.tmdb_ids) }))
@@ -95,8 +102,13 @@
 		error = '';
 		try {
 			if (k === 'music') {
-				const a = await get<S['ArtistHit'][]>('/requests/music-search', { q: query });
-				if (n === seq) artists = a;
+				const f = await get<S['MusicFound']>('/requests/music-find', { q: query });
+				if (n === seq) {
+					artists = f.artists;
+					songs = f.songs;
+					records = f.albums;
+					musicFirst = f.first;
+				}
 			} else {
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
 				if (n === seq) results = r;
@@ -114,6 +126,8 @@
 		if (!query) {
 			seq++;
 			results = artists = null;
+			songs = [];
+			records = [];
 			busy = false;
 			return;
 		}
@@ -127,7 +141,34 @@
 	}
 
 	// ---- requesting -------------------------------------------------------------------------
-	type Pending = { kind: Kind; tmdb_id?: number; mbid?: string; name: string; year?: number | null; poster?: string | null; overview?: string; link?: string };
+	// a song or an album (music), then where MusicBrainz says it comes from: what's asked for
+	type Release = { what: 'song' | 'album'; artist: string; find: Record<string, string>; pick: S['PickOut'] | null; problem: string | null; token: number };
+	type Pending = { kind: Kind; tmdb_id?: number; mbid?: string; name: string; year?: number | null; poster?: string | null; overview?: string; link?: string; release?: Release };
+	let clicks = 0;
+	const askedRelease = (album: string, recording: string | null) =>
+		mine.find((r) => open(r) && r.kind === 'music' && r.options.album_mbid === album && ((r.options.song as { recording?: string } | undefined)?.recording ?? null) === recording);
+	function askRelease(what: 'song' | 'album', name: string, artist: string, cover: string | null, find: Record<string, string>) {
+		if (paused) {
+			toast = 'Requests are paused for now';
+			return;
+		}
+		const token = ++clicks;
+		ask({ kind: 'music', name, poster: cover, release: { what, artist, find, pick: null, problem: null, token } }, true);
+		get<S['PickOut']>(what === 'song' ? '/requests/music-song' : '/requests/music-album', find)
+			.then((pick) => {
+				const p = pending;
+				if (!p?.release || p.release.token !== token) return;
+				p.release.pick = pick;
+				p.mbid = pick.artist_mbid;
+				p.year = pick.year;
+				if (pick.have === 'album' || pick.have === 'song') p.release.problem = `${name} is already here`;
+				else if (askedRelease(pick.album_mbid, pick.recording)) p.release.problem = `You've already requested ${name}`;
+			})
+			.catch((err) => {
+				const p = pending;
+				if (p?.release?.token === token) p.release.problem = err instanceof ApiError ? err.message : String(err);
+			});
+	}
 	let pending = $state<Pending | null>(null);
 	// when to expect it (movies, shows): read when the dialog opens; it never waits for it
 	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
@@ -156,9 +197,13 @@
 	// for music)
 	const watchable = (k: Kind) => !!opts?.until_watched && k !== 'music';
 	const paused = $derived(!!opts && !opts.server_app);
-	function ask(p: Pending) {
+	function ask(p: Pending, release = false) {
 		if (paused) {
 			toast = 'Requests are paused for now';
+			return;
+		}
+		if (release) {
+			open_(p);
 			return;
 		}
 		const st = cardState(p.kind, p.kind === 'music' ? p.mbid : p.tmdb_id);
@@ -171,6 +216,9 @@
 			toast = `You've already requested ${p.name}`;
 			return;
 		}
+		open_(p);
+	}
+	function open_(p: Pending) {
 		profile = opts?.default_profiles[p.kind] ?? profilesFor(p.kind)[0]?.id ?? '';
 		mode = opts?.series_mode && MODES.some((m) => m[0] === opts!.series_mode) ? opts.series_mode : 'all';
 		avail = opts?.minimum_availability ?? 'released';
@@ -199,13 +247,20 @@
 				kind: p.kind,
 				tmdb_id: p.tmdb_id ?? null,
 				mbid: p.mbid ?? null,
-				name: p.name,
+				// a song or an album: by whom too (the admin's list, their notices)
+				name: p.release?.pick ? `${p.name} by ${p.release.pick.artist}` : p.name,
 				year: p.year ?? null,
 				poster_url: p.poster ?? null,
 				overview: p.overview ?? null,
 				options: {
 					profile_id: profile || null,
-					...(p.kind === 'series' ? { monitor_mode: mode } : p.kind === 'movie' ? { minimum_availability: avail } : { artist_mode: artistMode })
+					...(p.release?.pick
+						? { album_mbid: p.release.pick.album_mbid, song: p.release.pick.recording && p.release.pick.title ? { recording: p.release.pick.recording, title: p.release.pick.title } : null }
+						: p.kind === 'series'
+							? { monitor_mode: mode }
+							: p.kind === 'movie'
+								? { minimum_availability: avail }
+								: { artist_mode: artistMode })
 				},
 				note: note.trim() || null,
 				keep,
@@ -264,12 +319,12 @@
 	{/if}
 	<div class="kinds" role="tablist" aria-label="What to look for">
 		{#each KINDS.filter((k) => !opts || opts.kinds.includes(k[0])) as [k, label] (k)}
-			<button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => ((kind = k), (results = artists = null))}>{label}</button>
+			<button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => ((kind = k), (results = artists = null), (songs = []), (records = []))}>{label}</button>
 		{/each}
 	</div>
 
 	<form class="search" onsubmit={submit} role="search">
-		<input type="search" bind:value={q} placeholder={kind === 'music' ? 'Search for an artist…' : `Search for ${noun}…`} aria-label="Search" />
+		<input type="search" bind:value={q} placeholder={kind === 'music' ? 'A song, an album or an artist…' : `Search for ${noun}…`} aria-label="Search" />
 		<button class="primary" disabled={busy || !q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
 	</form>
 	{#if error}<p class="notice error">{error}</p>{/if}
@@ -294,21 +349,69 @@
 			{/each}
 		</div>
 	{:else if artists && kind === 'music'}
-		<div class="results">
-			{#if artists.length === 0}<p class="muted">Nothing found for “{q}”.</p>{/if}
-			{#each artists as a (a.mbid)}
-				{@const st = cardState('music', a.mbid)}
-				<ResultCard
-					name={a.name}
-					square
-					status={st}
-					detail={[a.type, a.country, a.begin_year, a.disambiguation].filter(Boolean).join(' · ')}
-					link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
-					onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, link: `https://musicbrainz.org/artist/${a.mbid}` })}
-					label={`Request ${a.name}`}
-				/>
-			{/each}
-		</div>
+		{#snippet songGroup()}
+			{#if songs.length}
+				<h2 class="group">Songs</h2>
+				<div class="results">
+					{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
+						<ResultCard
+							poster={sg.cover}
+							square
+							compact
+							name={sg.title}
+							detail={sg.artist}
+							onopen={() => askRelease('song', sg.title, sg.artist, sg.cover, { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) })}
+							label="Request the song {sg.title} by {sg.artist}"
+						/>
+					{/each}
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet albumGroup()}
+			{#if records.length}
+				<h2 class="group">Albums</h2>
+				<div class="results">
+					{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
+						<ResultCard
+							poster={rc.cover}
+							square
+							name={rc.title}
+							detail={rc.artist}
+							onopen={() => askRelease('album', rc.title, rc.artist, rc.cover, { title: rc.title, artist: rc.artist })}
+							label="Request the album {rc.title} by {rc.artist}"
+						/>
+					{/each}
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet artistGroup()}
+			{#if artists?.length}
+				<h2 class="group">Artists</h2>
+				<div class="results">
+					{#each artists as a (a.mbid)}
+						{@const st = cardState('music', a.mbid)}
+						<ResultCard
+							name={a.name}
+							poster={a.picture}
+							square
+							status={st}
+							detail={[a.type, a.country, a.begin_year, a.disambiguation].filter(Boolean).join(' · ')}
+							link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
+							onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: a.picture, link: `https://musicbrainz.org/artist/${a.mbid}` })}
+							label={`Request ${a.name}`}
+						/>
+					{/each}
+				</div>
+			{/if}
+		{/snippet}
+		{#if !artists.length && !songs.length && !records.length}<p class="muted">Nothing found for “{q}”.</p>{/if}
+		{#if musicFirst === 'artists'}
+			{@render artistGroup()}{@render albumGroup()}{@render songGroup()}
+		{:else if musicFirst === 'albums'}
+			{@render albumGroup()}{@render songGroup()}{@render artistGroup()}
+		{:else}
+			{@render songGroup()}{@render albumGroup()}{@render artistGroup()}
+		{/if}
 	{:else if !q.trim()}
 		<Trending
 			{kind}
@@ -322,7 +425,10 @@
 			serverApp={server.app}
 			inServer={(id) => server.ids.has(id)}
 			onpick={(i) => {
-				if (i.artist) ask({ kind: 'music', mbid: i.artist.mbid, name: i.artist.name });
+				// an album (or single): that, not all of the artist's music
+				if (i.artist && i.album?.mbid)
+					askRelease('album', i.album.name, i.artist.name, `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, { mbid: i.album.mbid });
+				else if (i.artist) ask({ kind: 'music', mbid: i.artist.mbid, name: i.artist.name });
 				else if (i.summary)
 					ask({ kind, tmdb_id: i.summary.tmdb_id, name: i.summary.name, year: i.summary.year, poster: i.summary.poster_url, overview: i.summary.overview });
 			}}
@@ -348,6 +454,17 @@
 				</div>
 			</div>
 			{#if detail}<ReleaseDates {detail} />{/if}
+			{#if pending.release}
+				{@const rel = pending.release}
+				{#if rel.problem}
+					<p class="notice error small">{rel.problem}</p>
+				{:else if !rel.pick}
+					<p class="muted small">Looking it up…</p>
+				{:else}
+					{@const from = { single: 'the single', ep: 'the EP', album: 'the album' }[rel.pick.album_kind] ?? ''}
+					<p class="small">{rel.what === 'song' ? 'Song' : 'Album'} by {rel.pick.artist}{rel.what === 'song' ? `, from ${from} ${rel.pick.album}`.replace('  ', ' ') : ''}{rel.pick.year ? ` (${rel.pick.year})` : ''}</p>
+				{/if}
+			{/if}
 			{#if profilesFor(pending.kind).length > 1}
 				<label>Quality
 					<select bind:value={profile}>
@@ -363,7 +480,7 @@
 				<label>Start searching
 					<select bind:value={avail}>{#each AVAIL as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
-			{:else}
+			{:else if !pending.release}
 				<label>Albums
 					<select bind:value={artistMode}>{#each ARTIST_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
@@ -384,13 +501,18 @@
 			{#if dialogError}<p class="notice error">{dialogError}</p>{/if}
 			<div class="row end">
 				<button type="button" onclick={close}>Cancel</button>
-				<button class="primary" disabled={sending}>{sending ? 'Requesting…' : 'Request'}</button>
+				<button class="primary" disabled={sending || (!!pending.release && (!pending.release.pick || !!pending.release.problem))}>{sending ? 'Requesting…' : 'Request'}</button>
 			</div>
 		</form>
 	{/if}
 </dialog>
 
 <style>
+	h2.group {
+		margin: 1.2rem 0 0.5rem;
+		font-size: 0.95rem;
+		color: var(--muted);
+	}
 	.welcome {
 		display: flex;
 		flex-wrap: wrap;

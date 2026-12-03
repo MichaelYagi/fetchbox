@@ -59,12 +59,14 @@ try:
         print("ok: the secrets key is in Windows Credential Manager")
     print(f"ok: Fetchbox {got} answered at {base} and serves its web interface")
 finally:
+    if sys.platform == "win32":
+        # A one-file Windows build is two processes (launcher and the program); the
+        # second would keep Fetchbox.exe locked for whatever runs next. Its tree is
+        # found through the launcher: so it's ended first, while the launcher still runs
+        # (terminating the launcher first left the program running on its own).
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     proc.terminate()
     try:
         proc.wait(30)
     except subprocess.TimeoutExpired:
         proc.kill()
-    if sys.platform == "win32":
-        # A one-file Windows build is two processes (launcher and the program); the
-        # second would keep Fetchbox.exe locked for whatever runs next.
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
