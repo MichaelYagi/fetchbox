@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	// A plugin's chooser in a dialog: its list (OpenSubtitles' subtitles), filters, a
 	// checkbox per row, those already done marked; the ticked ones go to the plugin as a
@@ -107,8 +108,8 @@
 				<h2 id="chooser-title">{open.label.replace(/…$/, '')}</h2>
 				<button class="small" onclick={() => close()} disabled={busy} aria-label={tx.close}>✕</button>
 			</div>
-			{#if data?.note}<p class="muted small">{data.note}</p>{/if}
-			{#if data?.intro}<p class="small">{data.intro}</p>{/if}
+			{#if data?.note}<p class="muted small">{srv(data.note)}</p>{/if}
+			{#if data?.intro}<p class="small">{srv(data.intro)}</p>{/if}
 			{#if data && (data.groups.length > 1 || data.filters.length)}
 				<div class="filters" role="group" aria-label={tx.filters}>
 					{#if data.groups.length > 1}
@@ -119,7 +120,7 @@
 						<span class="sep" aria-hidden="true"></span>
 					{/if}
 					{#each data.filters as t (t)}
-						<button class="chip" class:on={wanted.has(t)} aria-pressed={wanted.has(t)} onclick={() => (wanted = toggle(wanted, t))}>{t}</button>
+						<button class="chip" class:on={wanted.has(t)} aria-pressed={wanted.has(t)} onclick={() => (wanted = toggle(wanted, t))}>{srv(t)}</button>
 					{/each}
 				</div>
 			{/if}
@@ -131,7 +132,7 @@
 			{:else if error && !data}
 				<p class="notice error">{error}</p>
 			{:else if data && !data.items.length}
-				<p class="muted">{data.empty}</p>
+				<p class="muted">{srv(data.empty)}</p>
 			{:else if data && !rows.length}
 				<p class="muted">{tx.none_match_these_filters}</p>
 			{:else}
@@ -142,9 +143,9 @@
 							<span class="name">{r.cells[first] ?? r.id}</span>
 							<span class="meta small">
 								{#if r.mark}<span class="pill ok">{r.mark}</span>{/if}
-								{#if data?.groups.length && r.group}<span class="pill">{r.group}</span>{/if}
-								{#each r.tags ?? [] as t (t)}<span class="pill">{t}</span>{/each}
-								{#each rest as col (col)}{#if r.cells[col] !== undefined && r.cells[col] !== ''}<span class="muted">{col}: {r.cells[col]}</span>{/if}{/each}
+								{#if data?.groups.length && r.group}<span class="pill">{srv(r.group)}</span>{/if}
+								{#each r.tags ?? [] as t (t)}<span class="pill">{srv(t)}</span>{/each}
+								{#each rest as col (col)}{#if r.cells[col] !== undefined && r.cells[col] !== ''}<span class="muted">{srv(col)}: {srv(String(r.cells[col]))}</span>{/if}{/each}
 							</span>
 						</span>
 					</label>
@@ -158,7 +159,7 @@
 			<div class="buttons">
 				<button onclick={() => close()} disabled={busy}>{tx.cancel}</button>
 				<button class="primary" onclick={confirm} disabled={busy || !picked.size}>
-					{busy ? tx.downloading_ellipsis : `${data?.confirm ?? tx.download}${picked.size > 1 ? ` ${picked.size}` : ''}`}
+					{busy ? tx.downloading_ellipsis : `${data?.confirm ? srv(data.confirm) : tx.download}${picked.size > 1 ? ` ${picked.size}` : ''}`}
 				</button>
 			</div>
 		</footer>

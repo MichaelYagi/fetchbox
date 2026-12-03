@@ -263,6 +263,27 @@ def _titles(request: Request) -> PluginTitles:
     return t
 
 
+class TranslationsOut(BaseModel):
+    language: str
+    rules: list[tuple[str, str]] = Field(
+        description="[English, translated] pairs from running plugins; {name} is a value"
+    )
+
+
+@router.get("/translations", response_model=TranslationsOut, dependencies=_read)
+async def plugin_translations(
+    request: Request, language: str = Query("en", max_length=16)
+) -> TranslationsOut:
+    """Running plugins' words in ``language`` (their ``translations``), for the web page
+    to show their settings, buttons and messages in it."""
+    rules: list[tuple[str, str]] = []
+    host = getattr(request.app.state, "plugin_host", None) or _mgr(request).host
+    for got in host.loaded.values():
+        words = (getattr(got.plugin, "translations", None) or {}).get(language) or {}
+        rules += [(str(en), str(tr)) for en, tr in words.items() if en and tr]
+    return TranslationsOut(language=language, rules=rules)
+
+
 @router.get("/kinds", response_model=list[MediaKindOut], dependencies=_read)
 async def media_kinds(request: Request) -> list[MediaKindOut]:
     """The media kinds running plugins add (none without one): Add page buttons, Library tabs."""

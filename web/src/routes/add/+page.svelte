@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localKind } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
@@ -25,7 +26,7 @@
 	const pluginKind = $derived(pluginKinds.find((k) => k.id === plugin) ?? null);
 	$effect(() => {
 		get<S['MediaKindOut'][]>('/plugins/kinds')
-			.then((k) => (pluginKinds = k))
+			.then((k) => (pluginKinds = k.map(localKind)))
 			.catch(() => (pluginKinds = []));
 	});
 	let artists = $state<S['ArtistFound'][] | null>(null);

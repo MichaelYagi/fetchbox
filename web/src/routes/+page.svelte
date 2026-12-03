@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localKind } from '#lib/i18n/server.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -15,7 +16,7 @@
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
 	$effect(() => {
-		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (pluginKinds = k)).catch(() => {});
+		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (pluginKinds = k.map(localKind))).catch(() => {});
 	});
 	const tab = $derived(page.url.searchParams.get('kind') ?? '');
 	function choose(kind: string) {

@@ -23,6 +23,7 @@ homepage: ClassVar[str | None] = None
 version: ClassVar[str | None] = None  # from the package's metadata when not set
 permissions: ClassVar[frozenset[Permission] | set[Permission]] = frozenset()
 contributes: ClassVar[list[type[Any]]] = []  # media kinds, add-ons and providers
+translations: ClassVar[dict[str, dict[str, str]]] = {}
 ```
 
 ### `Permission`

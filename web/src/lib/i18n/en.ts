@@ -1645,6 +1645,8 @@ export const en = {
 	done_lower: 'done',
 	no_events_chosen: 'no events chosen',
 	messages_in: 'Messages in',
+	action_failed: (label: string, why: unknown) => `${label} failed: ${why}`,
+	see_activity: 'see Activity',
 };
 
 /** Every language has every message, with the same parameters. */

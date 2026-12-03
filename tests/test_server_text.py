@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 from fetchbox.modules.system.activity import MESSAGES
 
 ROOT = Path(__file__).parents[1]
@@ -79,3 +81,30 @@ def test_every_notice_rule_is_one_the_server_writes() -> None:
     assert notice("Dune was approved", "ja") == "Dune が承認されました"
     assert notice("Dune was approved", "en") == "Dune was approved"
     assert notice("something new", "ja") == "something new"  # not known: as written
+
+
+@pytest.mark.parametrize("plugin", ["subtitles", "comics", "books"])
+def test_a_plugins_translations_are_its_own_words(plugin: str) -> None:
+    """A reference plugin's ``translations``: each English text is one it shows (in its
+    code), with the same values in the translation."""
+    import importlib
+    import sys
+
+    src = ROOT / "plugins" / f"fetchbox-{plugin}" / "src"
+    sys.path.insert(0, str(src))
+    try:
+        module = importlib.import_module(f"fetchbox_{plugin}")
+    finally:
+        sys.path.remove(str(src))
+    cls = next(v for v in vars(module).values() if getattr(v, "translations", None) and
+               getattr(v, "fetchbox_api", None))  # fmt: skip
+    code = "\n".join(p.read_text(encoding="utf-8") for p in src.rglob("*.py"))
+    code = re.sub(r"(['\"])\s*\n\s*f?(['\"])", "", code)
+    code = re.sub(r"\{[^{}\n]*\}", "", code)
+    for lang, words in cls.translations.items():
+        assert lang != "en" and words
+        for english, other in words.items():
+            assert set(re.findall(r"\{(\w+)\}", english)) == set(re.findall(r"\{(\w+)\}", other))
+            for fragment in re.split(r"\{\w+\}", english):
+                if fragment.strip(" ():;,."):
+                    assert fragment in code, (plugin, english, fragment)

@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import { srv } from '#lib/i18n/server.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { get, post, type S } from './api.ts';
 	import { openChooser } from './chooser.svelte.ts';
 
@@ -19,9 +21,9 @@
 			if (j.status === 'succeeded') {
 				const res = (j.result ?? {}) as Record<string, unknown>;
 				const said = typeof res.message === 'string' ? res.message : typeof res.skipped === 'string' ? res.skipped : tx.done_lower;
-				return `${a.label}: ${said}`;
+				return `${srv(a.label)}: ${srv(said)}`;
 			}
-			if (j.status === 'failed' || j.status === 'cancelled') return `${a.label} failed: ${j.error ?? 'see Activity'}`;
+			if (j.status === 'failed' || j.status === 'cancelled') return tx.action_failed(srv(a.label), j.error ?? tx.see_activity);
 		}
 		return tx.action_still_working(a.label);
 	}
@@ -42,7 +44,6 @@
 </script>
 
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError } from './api.ts';
 	import Section from './Section.svelte';
 
@@ -120,34 +121,34 @@
 
 {#if cards.length}
 	<!-- closed: each plugin's own status, in a line (Subtitles: English: in the video…) -->
-	<Section id="plugins" title={tx.plugins} summary={cards.map((c) => [c.panels[0]?.title ?? c.name, c.panels[0]?.status].filter(Boolean).join(': ')).join(' · ')}>
+	<Section id="plugins" title={tx.plugins} summary={cards.map((c) => [srv(c.panels[0]?.title ?? c.name), srv(c.panels[0]?.status)].filter(Boolean).join(': ')).join(' · ')}>
 	{#each cards as c (c.plugin)}
 		<div class="card stack plugin">
 			{#each c.panels.length ? c.panels : [null] as p, i (i)}
 				<div class="spread head">
-					<strong>{p?.title ?? c.name}</strong>
-					{#if p?.status}<span class="muted small">{p.status}</span>{/if}
+					<strong>{srv(p?.title ?? c.name)}</strong>
+					{#if p?.status}<span class="muted small">{srv(p.status)}</span>{/if}
 				</div>
 				{#if p?.error}<p class="notice warn small">{p.error}</p>{/if}
 			{/each}
 			{#if shownActs(c).length}
 				<div class="row">
 					{#each shownActs(c) as a (`${a.addon}/${a.method}`)}
-						<button class="small" onclick={() => run(a)} disabled={!!busy || off(a)} title={off(a) ? tx.no_file_yet_works_once : undefined}>{a.label}</button>
+						<button class="small" onclick={() => run(a)} disabled={!!busy || off(a)} title={off(a) ? tx.no_file_yet_works_once : undefined}>{srv(a.label)}</button>
 					{/each}
-					{#if notes[c.plugin]}<span class="muted small">{notes[c.plugin]}</span>{/if}
+					{#if notes[c.plugin]}<span class="muted small">{srv(notes[c.plugin])}</span>{/if}
 				</div>
 			{:else if notes[c.plugin]}
-				<p class="muted small">{notes[c.plugin]}</p>
+				<p class="muted small">{srv(notes[c.plugin])}</p>
 			{/if}
 			{#each c.panels as p (`${p.addon}/${p.method}`)}
 				{#if p.table.length}
 					{@const cols = Object.keys(p.table[0])}
 					<div class="table-wrap">
 						<table>
-							<thead><tr>{#each cols as col (col)}<th>{col}</th>{/each}</tr></thead>
+							<thead><tr>{#each cols as col (col)}<th>{srv(col)}</th>{/each}</tr></thead>
 							<tbody>
-								{#each p.table as row, r (r)}<tr>{#each cols as col (col)}<td>{row[col] ?? ''}</td>{/each}</tr>{/each}
+								{#each p.table as row, r (r)}<tr>{#each cols as col (col)}<td>{srv(String(row[col] ?? ''))}</td>{/each}</tr>{/each}
 							</tbody>
 						</table>
 					</div>

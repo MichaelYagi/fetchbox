@@ -284,3 +284,12 @@ async def test_a_title_with_everything_has_no_find_button(fetchbox_app: Any) -> 
     # French wanted too: not done, the button back
     await languages(app, ["en", "fr"])
     assert not (await addon.status(app.ctx("subtitles"), f.title_id)).done
+
+
+async def test_its_words_in_japanese(fetchbox_app: Any) -> None:
+    """Fetchbox serves the plugin's translations to the web page; none in English."""
+    app, _seen = await _app(fetchbox_app, FakeOpenSubtitles())
+    ja = (await app.client.get("/plugins/translations", params={"language": "ja"})).json()
+    assert ["Find missing subtitles", "ない字幕を探す"] in ja["rules"]
+    en = (await app.client.get("/plugins/translations", params={"language": "en"})).json()
+    assert en["rules"] == []

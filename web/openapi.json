@@ -13328,6 +13328,38 @@
     "title": "TraktUserOut",
     "type": "object"
    },
+   "TranslationsOut": {
+    "properties": {
+     "language": {
+      "title": "Language",
+      "type": "string"
+     },
+     "rules": {
+      "description": "[English, translated] pairs from running plugins; {name} is a value",
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Rules",
+      "type": "array"
+     }
+    },
+    "required": [
+     "language",
+     "rules"
+    ],
+    "title": "TranslationsOut",
+    "type": "object"
+   },
    "TrayRequestsOut": {
     "properties": {
      "install": {
@@ -26020,6 +26052,62 @@
      }
     ],
     "summary": "Search Title",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/translations": {
+   "get": {
+    "description": "Running plugins' words in ``language`` (their ``translations``), for the web page\nto show their settings, buttons and messages in it.",
+    "operationId": "plugin_translations_api_v1_plugins_translations_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "default": "en",
+       "maxLength": 16,
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TranslationsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Plugin Translations",
     "tags": [
      "plugins"
     ]

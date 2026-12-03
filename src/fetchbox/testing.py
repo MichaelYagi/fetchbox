@@ -272,6 +272,7 @@ async def start(
                 base_url="http://fetchbox/api/v1",
                 headers={"Authorization": f"Bearer {keys[0]}"},
             )
+            fastapi.state.plugin_host = host  # (what the API says of running plugins)
             try:
                 for p in plugins:
                     await host.load(p)

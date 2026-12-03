@@ -191,6 +191,27 @@ class ComicsPlugin(Plugin):
     id = "comics"
     name = "Comics"
     description = "Comic series and issues from ComicVine, filed as CBZ or CBR."
+    # Fetchbox: its words in other languages (plugin API 1.4; English shows where missing)
+    translations: ClassVar[dict[str, dict[str, str]]] = {
+        "ja": {
+            "Comics": "コミック",
+            "series": "シリーズ",
+            "issue": "号",
+            "Comic series and issues from ComicVine, filed as CBZ or CBR.": (
+                "ComicVine のコミックのシリーズと号を CBZ または CBR で保存します。"
+            ),
+            "ComicVine API key": "ComicVine の API キー",
+            "Free: sign up at comicvine.gamespot.com/api": (
+                "無料：comicvine.gamespot.com/api で登録してください"  # noqa: RUF001
+            ),
+            "{count} issues": "{count} 号",
+            "ComicVine refused the API key": "ComicVine が API キーを拒否しました",
+            "ComicVine's rate limit: try again in an hour": (
+                "ComicVine の利用制限に達しました。1 時間後にもう一度お試しください"
+            ),
+            "The ComicVine key works": "ComicVine のキーは有効です",
+        }
+    }
     # Fetchbox: the plugin API it's written for; a Fetchbox without API 1 refuses it
     fetchbox_api = 1
     homepage = "https://github.com/MichaelYagi/fetchbox/tree/main/plugins/fetchbox-comics"

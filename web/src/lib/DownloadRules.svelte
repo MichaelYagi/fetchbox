@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localKind } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
@@ -33,7 +34,7 @@
 	// a plugin's media types (Comics): each gets a tab, from what the plugin declares
 	let kinds = $state<S['MediaKindOut'][]>([]);
 	$effect(() => {
-		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (kinds = k)).catch(() => {});
+		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (kinds = k.map(localKind))).catch(() => {});
 	});
 	const TABS = $derived<[string, string][]>([
 		['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music],

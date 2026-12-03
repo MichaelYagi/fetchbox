@@ -2,6 +2,7 @@
 	import { applyTheme, currentTheme, THEMES, type ThemeId } from './themes.ts';
 	import { i18n, LANGUAGES, tx, type Lang } from './i18n/index.svelte.ts';
 	import { patch } from './api.ts';
+	import { loadPluginWords } from './i18n/pluginWords.ts';
 
 	// The colour theme, as swatches in the top bar; and the language (kept with the account).
 	let theme = $state<ThemeId>(currentTheme());
@@ -46,6 +47,7 @@
 	async function speak(lang: Lang) {
 		if (lang === i18n.lang) return;
 		await i18n.use(lang);
+		void loadPluginWords(lang);
 		try {
 			await patch('/auth/me', { language: lang });
 		} catch {

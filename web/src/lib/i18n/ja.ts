@@ -1644,4 +1644,6 @@ export const ja: Messages = {
 	done_lower: '完了',
 	no_events_chosen: 'イベントが選ばれていません',
 	messages_in: 'メッセージの言語',
+	action_failed: (label: string, why: unknown) => `${label} が失敗しました：${why}`,
+	see_activity: 'アクティビティを参照',
 };

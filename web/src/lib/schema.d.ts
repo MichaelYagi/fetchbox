@@ -2397,6 +2397,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plugin Translations
+         * @description Running plugins' words in ``language`` (their ``translations``), for the web page
+         *     to show their settings, buttons and messages in it.
+         */
+        get: operations["plugin_translations_api_v1_plugins_translations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/{plugin_id}": {
         parameters: {
             query?: never;
@@ -9687,6 +9708,19 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** TranslationsOut */
+        TranslationsOut: {
+            /** Language */
+            language: string;
+            /**
+             * Rules
+             * @description [English, translated] pairs from running plugins; {name} is a value
+             */
+            rules: [
+                string,
+                string
+            ][];
+        };
         /** TrayRequestsOut */
         TrayRequestsOut: {
             /**
@@ -16813,6 +16847,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plugin_translations_api_v1_plugins_translations_get: {
+        parameters: {
+            query?: {
+                language?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationsOut"];
                 };
             };
             /** @description Validation Error */

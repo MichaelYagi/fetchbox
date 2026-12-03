@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import PluginSettingsForm from './PluginSettingsForm.svelte';
@@ -33,7 +34,7 @@
 	});
 
 	const TRUST = $derived(tx.plugins_trust);
-	const uses = (p: P) => (p.permissions.length ? p.permissions.map((x) => x.words).join(' · ') : tx.nothing_beyond_fetchbox);
+	const uses = (p: P) => (p.permissions.length ? p.permissions.map((x) => srv(x.words)).join(' · ') : tx.nothing_beyond_fetchbox);
 
 	function status(p: P): [string, string] {
 		if (p.running) return [tx.plugin_running, 'ok'];
@@ -170,7 +171,7 @@
 						<button class="small danger" onclick={() => remove(p)} disabled={!!busy}>{tx.remove}</button>
 					</div>
 				</div>
-				{#if p.description}<p class="small">{p.description}</p>{/if}
+				{#if p.description}<p class="small">{srv(p.description)}</p>{/if}
 				<p class="muted small">
 					{uses(p)}{#if p.contributes.length}{tx.adds(' · ', p.contributes.map((c) => c.name).join(', '))}{/if}
 					{#if p.homepage} · <a href={p.homepage} target="_blank" rel="noreferrer">{tx.homepage}</a>{/if}
@@ -179,7 +180,7 @@
 					{#each p.actions.filter((a) => a.on === 'library') as a (`${a.addon}/${a.method}`)}
 						{@const key = `${p.id}/${a.addon}/${a.method}`}
 						<div class="row small">
-							<button class="small" onclick={() => runLibrary(p, a)} disabled={!!running[key]}>{a.label}</button>
+							<button class="small" onclick={() => runLibrary(p, a)} disabled={!!running[key]}>{srv(a.label)}</button>
 							{#if results[key]}<span class="muted">{results[key]}</span>{/if}
 						</div>
 					{/each}
@@ -191,7 +192,7 @@
 				{/if}
 				{#each p.settings.filter((s) => s.schema) as part (part.id)}
 					<details bind:open={open[`${p.id}/${part.id}`]}>
-						<summary>{p.settings.length > 1 ? tx.part_settings(part.name) : tx.settings_word}{#if part.missing.length}<span class="dot" title={tx.settings_needed}></span>{/if}</summary>
+						<summary>{p.settings.length > 1 ? tx.part_settings(srv(part.name)) : tx.settings_word}{#if part.missing.length}<span class="dot" title={tx.settings_needed}></span>{/if}</summary>
 						<PluginSettingsForm plugin={p.id} {part} onsaved={load} />
 					</details>
 				{/each}

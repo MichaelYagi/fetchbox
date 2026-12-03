@@ -356,6 +356,7 @@ def create_app(
         await app.state.plugins.start()
         from fetchbox.plugin.titles import REFRESH_ALL, PluginTitles
 
+        app.state.plugin_host = plugin_host  # (its running plugins' words: /plugins/translations)
         app.state.plugin_titles = PluginTitles(plugin_host, storage)
         from fetchbox.plugin.pipeline import SEARCH_MISSING, PluginPipeline
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/server.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, post, put, type S } from './api.ts';
 
@@ -29,6 +30,9 @@
 	// enums arrive as a $ref to $defs
 	const resolve = (p: Prop): Prop => (p.$ref ? { ...p, ...(schema.$defs?.[p.$ref.split('/').pop() ?? ''] ?? {}) } : p);
 	const choicesOf = (p: Prop) => p['x-fetchbox-choices'];
+	// a choice list's names in the reader's language (the plugin's words)
+	const inLanguage = (c: Record<string, string> | undefined) =>
+		c && Object.fromEntries(Object.entries(c).map(([k, v]) => [k, srv(v)]));
 	// a list with choices: picked by name, in order (the first comes first)
 	const picked = (k: string) => (values[k] as string[] | undefined) ?? [];
 	const add = (k: string, v: string) => v && !picked(k).includes(v) && (values[k] = [...picked(k), v]);
@@ -100,9 +104,9 @@
 <form class="stack" onsubmit={(e) => (e.preventDefault(), save())}>
 	{#each fields as [key, raw] (key)}
 		{@const p = resolve(raw)}
-		{@const label = p.title ?? key}
+		{@const label = srv(p.title ?? key)}
 		{@const needed = part.missing.includes(key)}
-		{@const choices = choicesOf(p)}
+		{@const choices = inLanguage(choicesOf(p))}
 		{#if p.type === 'boolean'}
 			<label class="check"><input type="checkbox" bind:checked={values[key] as boolean} /> {label}</label>
 		{:else if p.type === 'array' && choices}
@@ -123,7 +127,7 @@
 					<option value="">{tx.add_3}</option>
 					{#each Object.entries(choices).filter(([v]) => !picked(key).includes(v)).sort((a, b) => a[1].localeCompare(b[1])) as [v, name] (v)}<option value={v}>{name}</option>{/each}
 				</select>
-				{#if p.description}<span class="muted small">{p.description}</span>{/if}
+				{#if p.description}<span class="muted small">{srv(p.description)}</span>{/if}
 			</div>
 		{:else}
 			<label class="field">
@@ -145,7 +149,7 @@
 				{:else}
 					<input type="text" bind:value={values[key]} placeholder={p['x-fetchbox'] === 'folder' ? '/path/to/a/folder' : p['x-fetchbox'] === 'url' ? 'https://' : ''} />
 				{/if}
-				{#if p.description}<span class="muted small">{p.description}</span>{/if}
+				{#if p.description}<span class="muted small">{srv(p.description)}</span>{/if}
 			</label>
 		{/if}
 	{/each}

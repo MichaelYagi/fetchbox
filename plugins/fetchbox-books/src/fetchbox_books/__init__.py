@@ -89,6 +89,20 @@ class BooksPlugin(Plugin):
     id = "books"
     name = "Books"
     description = "Ebooks found on Open Library, filed as EPUB, AZW3, MOBI or PDF."
+    # Fetchbox: its words in other languages (plugin API 1.4; English shows where missing)
+    translations: ClassVar[dict[str, dict[str, str]]] = {
+        "ja": {
+            "Books": "本",
+            "book": "本",
+            "Ebooks found on Open Library, filed as EPUB, AZW3, MOBI or PDF.": (
+                "Open Library で見つけた電子書籍を EPUB、AZW3、MOBI、PDF で保存します。"
+            ),
+            "by {authors}": "著者：{authors}",  # noqa: RUF001
+            "Unknown author": "著者不明",
+            "Open Library doesn't have that book": "Open Library にその本はありません",
+            "Open Library works": "Open Library に接続できます",
+        }
+    }
     fetchbox_api = 1
     homepage = "https://github.com/MichaelYagi/fetchbox/tree/main/plugins/fetchbox-books"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK}

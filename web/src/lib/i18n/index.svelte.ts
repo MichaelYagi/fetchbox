@@ -17,6 +17,7 @@ export type Lang = (typeof LANGUAGES)[number]['code'];
 const KEY = 'fetchbox.language'; // this browser's last choice (for the signed-out pages)
 
 let current = $state<Lang>('en');
+let revision = $state(0); // more words arrived (plugins'): what reads them shows them
 let loaded = $state.raw<Partial<Record<Lang, Messages>>>({ en });
 
 async function load(lang: Lang): Promise<Messages> {
@@ -38,6 +39,13 @@ export const tx: Messages = new Proxy({} as Messages, {
 export const i18n = {
 	get lang(): Lang {
 		return current;
+	},
+	/** Read where words that arrive later are used (plugins'), to show them once they do. */
+	get revision(): number {
+		return revision;
+	},
+	touch(): void {
+		revision++;
 	},
 	/** For Intl (dates, numbers): undefined in English, so English looks as it always has. */
 	get locale(): string | undefined {

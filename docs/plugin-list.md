@@ -29,13 +29,13 @@ a download came with, which Fetchbox keeps), or, unless turned off, a subtitle t
 *Choose subtitles…* on a movie or an episode lists OpenSubtitles' subtitles in your
 languages, with filters (language, timed to this file, by people, hearing impaired): tick
 any, several of a language included (`Movie.en.2.srt`, …: Plex shows each); those already
-downloaded are marked and counted. Version 0.5.0 needs Fetchbox 0.10.54 or later (the
+downloaded are marked and counted. Version 0.6.0 needs Fetchbox 0.10.54 or later (the
 languages are Fetchbox's); with an older Fetchbox, use 0.4.0 from its release.
 
 - **Needs:** a free OpenSubtitles account's API key (Profile > API consumers > New
   consumer). Your username and password are optional: they raise the daily download limit.
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.5.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_subtitles-0.6.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles)
 
 ## Comics
@@ -48,7 +48,7 @@ volume counts for its issues.
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.1.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.2.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Books
@@ -61,7 +61,7 @@ skipped.
 
 - **Needs:** no key; indexers that carry ebooks (the Books categories, 7020 EBook and 7000).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.1.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.2.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-books`](../plugins/fetchbox-books)
 
 ## Copying the file instead
@@ -78,7 +78,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.1.0-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.2.0-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and

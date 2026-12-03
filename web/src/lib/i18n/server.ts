@@ -31,9 +31,17 @@ function compile(rules: [string, string][]): Rule[] {
 }
 
 const RULES: Record<string, Rule[]> = {};
+let pluginRules: { lang: string; rules: Rule[] } = { lang: 'en', rules: [] };
 function rules(lang: string): Rule[] {
-	if (lang !== 'ja') return [];
-	return (RULES[lang] ??= compile(SERVER_JA));
+	void i18n.revision; // (plugins' words may arrive later)
+	const own = lang === 'ja' ? (RULES[lang] ??= compile(SERVER_JA)) : [];
+	return pluginRules.lang === lang ? [...pluginRules.rules, ...own] : own;
+}
+
+/** Running plugins' words in ``lang`` (their translations), from the server. */
+export function setPluginWords(lang: string, pairs: [string, string][]): void {
+	pluginRules = { lang, rules: compile(pairs) };
+	i18n.touch();
 }
 
 function fill(out: string, names: string[], values: string[]): string {
@@ -59,14 +67,23 @@ export function srv(text: string | null | undefined): string {
 	const list = rules(lang);
 	const whole = one(text, list);
 	if (whole !== null) return whole;
-	// several messages joined: each on its own
-	for (const sep of ['; ', ': ', ' · ']) {
+	// several messages joined ("English: added · French: waiting"): each piece on its own,
+	// the outermost joins first
+	return joined(text, list, 0) ?? text;
+}
+
+const JOINS = [' · ', '; ', ': '];
+function joined(text: string, list: Rule[], from: number): string | null {
+	for (let j = from; j < JOINS.length; j++) {
+		const sep = JOINS[j];
 		if (!text.includes(sep)) continue;
-		const parts = text.split(sep);
-		const done = parts.map((p) => one(p, list));
-		if (done.some((d) => d !== null)) return parts.map((p, i) => done[i] ?? p).join(sep === '; ' ? '。' : sep);
+		const parts = text.split(sep).map((p) => one(p, list) ?? joined(p, list, j + 1));
+		if (parts.some((d) => d !== null)) {
+			const raw = text.split(sep);
+			return parts.map((p, i) => p ?? raw[i]).join(sep === '; ' ? '。' : sep === ': ' ? '：' : sep);
+		}
 	}
-	return text;
+	return null;
 }
 
 /** An activity entry, worded from its event (type and values) in the reader's language;
@@ -81,4 +98,20 @@ export function activityLine(e: { category: string; action: string; message: str
 		if (typeof v === 'boolean') return v ? 'オン' : 'オフ';
 		return srv(String(v));
 	});
+}
+
+/** A plugin's media kind with its words (name, plural, levels) in the reader's language. */
+export function localKind<T extends { name: string; plural: string; levels: string[] }>(k: T): T {
+	return {
+		...k,
+		get name() {
+			return srv(k.name);
+		},
+		get plural() {
+			return srv(k.plural);
+		},
+		get levels() {
+			return k.levels.map((l) => srv(l));
+		}
+	};
 }
