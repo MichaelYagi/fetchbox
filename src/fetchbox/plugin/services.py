@@ -230,6 +230,13 @@ class PluginLibrary:
         return FileInfo(f.id, title_id, path, f.size, quality, tuple(items), f.imported_at)
 
     @_api_errors
+    async def subtitle_languages(self) -> list[str]:
+        """The subtitle languages chosen in Settings > Library (codes such as "en",
+        "pt-br"; the main one first)."""
+        cfg = self._s.library.subtitles()
+        return list(cfg.languages) if cfg is not None else ["en"]
+
+    @_api_errors
     async def wanted(self, item_id: str, monitored: bool = True) -> None:
         """Mark an item (a movie, an episode, an album) wanted, or not."""
         await self._s.media.update_wanted(

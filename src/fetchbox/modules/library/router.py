@@ -51,7 +51,9 @@ def _svc(request: Request) -> LibraryService:
 class SidecarOut(BaseModel):
     suffix: str = Field(description='After the file\'s name: "en.srt"')
     relative_path: str = Field(description="Beside its file, in the same library folder")
-    plugin: str = Field(description="The plugin that added it")
+    plugin: str = Field(
+        description='The plugin that added it; "fetchbox": the download came with it'
+    )
     meta: dict[str, Any]
     created_at: datetime
 

@@ -257,6 +257,21 @@ class NetworkInterface(BaseModel):
     )
 
 
+class SubtitleLanguage(BaseModel):
+    code: str
+    name: str
+
+
+@router.get("/subtitle-languages", response_model=list[SubtitleLanguage], dependencies=_read)
+async def subtitle_languages() -> list[SubtitleLanguage]:
+    """The languages subtitles can be kept in (``subtitles.languages`` in the config)."""
+    from fetchbox.core.languages import LANGUAGES
+
+    return [
+        SubtitleLanguage(code=c, name=n) for c, n in sorted(LANGUAGES.items(), key=lambda x: x[1])
+    ]
+
+
 @router.get("/network-interfaces", response_model=list[NetworkInterface], dependencies=_read)
 async def network_interfaces() -> list[NetworkInterface]:
     """This computer's network interfaces, to bind the torrent engine to one (a VPN)."""

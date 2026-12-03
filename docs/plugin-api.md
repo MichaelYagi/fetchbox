@@ -502,6 +502,7 @@ and events as the web UI.
 - **`async file(file_id: str) -> FileInfo`**
 - **`async wanted(item_id: str, monitored: bool = True) -> None`**
 - **`async search(item_id: str) -> str | None`**
+- **`async subtitle_languages() -> list[str]`**: The subtitle languages chosen in Settings > Library, the main one first (OpenSubtitles' codes: "en", "pt-br"). API 1.3, Fetchbox 0.10.54.
 
 ### `ctx: Jobs`
 

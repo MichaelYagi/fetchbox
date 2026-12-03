@@ -318,3 +318,69 @@ def test_each_type_gets_its_own_profiles(tmp_path: Path) -> None:
             assert titles[show] == hd
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("config_row", [None, {"music": {"folder": "artist/album"}}])
+def test_the_subtitles_plugins_languages_move_to_fetchbox(
+    tmp_path: Path, config_row: dict[str, Any] | None
+) -> None:
+    """0038: the languages chosen in the Subtitles plugin become Fetchbox's (Settings >
+    Library), and leave the plugin's settings; downgrading puts them back."""
+    import json
+
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'subs.db').as_posix()}"
+    migrations.upgrade(url, "0037_album_songs")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    plugin = {"subtitles": {"api_key": "sealed", "languages": ["fr", "en", "xx"]}}
+    try:
+        with engine.begin() as conn:
+            _insert(conn, "plugin", id="subtitles", settings=json.dumps(plugin), approved=1,
+                    enabled=1)  # fmt: skip
+            _insert(conn, "plugin", id="comics", settings=json.dumps({"comics": {"k": 1}}),
+                    approved=1, enabled=1)  # fmt: skip
+            if config_row is not None:
+                _insert(conn, "app_config", id="system", data=json.dumps(config_row), version=3)
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, settings FROM plugin").all())
+            cfg = conn.exec_driver_sql("SELECT data, version FROM app_config").one()
+        assert json.loads(got["subtitles"]) == {"subtitles": {"api_key": "sealed"}}
+        assert json.loads(got["comics"]) == {"comics": {"k": 1}}  # others untouched
+        data = json.loads(cfg[0])
+        assert data["subtitles"] == {"keep": True, "languages": ["fr", "en"]}  # unknown dropped
+        assert data.get("music") == (config_row or {}).get("music")
+        assert cfg[1] == (4 if config_row else 1)
+        engine.dispose()
+        command.downgrade(migrations.alembic_config(url), "0037_album_songs")
+        with engine.connect() as conn:
+            back = conn.exec_driver_sql("SELECT settings FROM plugin WHERE id='subtitles'").one()
+        assert json.loads(back[0])["subtitles"]["languages"] == ["fr", "en"]
+    finally:
+        engine.dispose()
+
+
+def test_fetchboxs_own_languages_are_kept(tmp_path: Path) -> None:
+    """0038: languages Fetchbox has already aren't overwritten by the plugin's."""
+    import json
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'own.db').as_posix()}"
+    migrations.upgrade(url, "0037_album_songs")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    try:
+        with engine.begin() as conn:
+            _insert(conn, "plugin", id="subtitles",
+                    settings=json.dumps({"subtitles": {"languages": ["fr"]}}))  # fmt: skip
+            own = {"subtitles": {"keep": False, "languages": ["de"]}}
+            _insert(conn, "app_config", id="system", version=1, data=json.dumps(own))
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            cfg = conn.exec_driver_sql("SELECT data FROM app_config").one()
+            plug = conn.exec_driver_sql("SELECT settings FROM plugin").one()
+        assert json.loads(cfg[0])["subtitles"] == {"keep": False, "languages": ["de"]}
+        assert json.loads(plug[0]) == {"subtitles": {}}
+    finally:
+        engine.dispose()

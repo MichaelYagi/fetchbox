@@ -1,8 +1,9 @@
 """Subtitles: subtitles from OpenSubtitles for movies and episodes, filed beside them.
 
-When a movie or an episode is imported (or upgraded), the subtitles in your languages are
-fetched and written beside it as ``<its name>.<language>.srt``. Fetchbox keeps them with the
-file from then on: renamed, moved and deleted together with it.
+When a movie or an episode is imported (or upgraded), the subtitles in your languages (chosen
+in Fetchbox: Settings > Library > Subtitles) are fetched and written beside it as
+``<its name>.<language>.srt``; those the download came with (kept by Fetchbox) count.
+Fetchbox keeps them with the file from then on: renamed, moved and deleted together with it.
 
 A language not found yet is tried again once a day; "Find missing subtitles" tries at once, for
 an episode, a season, a movie or show, or the whole library.
@@ -51,9 +52,17 @@ from fetchbox_subtitles.moviehash import moviehash
 from fetchbox_subtitles.opensubtitles import Found, OpenSubtitles, OpenSubtitlesError, QuotaReached
 
 
-def _lang_of(suffix: str) -> str:
-    """A subtitle file's language from its suffix: en.srt, en.2.srt -> en."""
-    return suffix.removesuffix(".srt").split(".")[0]
+def _lang_of(suffix: str) -> str | None:
+    """A subtitle file's language from its suffix: en.srt, en.2.srt, en.sdh.srt -> en; a
+    forced one (signs and foreign dialogue only: en.forced.srt) doesn't count: None."""
+    parts = suffix.split(".")
+    return None if "forced" in parts else parts[0]
+
+
+async def _languages(ctx: Any) -> list[str]:
+    """Your subtitle languages: chosen in Fetchbox, Settings > Library (the main one first),
+    shared with the subtitles Fetchbox keeps from a release."""
+    return list(await ctx.library.subtitle_languages())
 
 
 MISSING = "missing"  # store: {file id: [languages not found yet]}
@@ -65,12 +74,6 @@ class SubtitleSettings(Settings):
     api_key: Secret = Field(
         title="OpenSubtitles API key",
         help="Free: sign up at opensubtitles.com, then API Consumers in your profile",
-    )
-    languages: list[str] = Field(
-        ["en"],
-        title="Languages",
-        help="Each one gets its own subtitle file; the first comes first",
-        choices=LANGUAGES,
     )
     username: str = Field("", title="OpenSubtitles username", help="Optional: more downloads a day")
     password: Secret = Field("", title="OpenSubtitles password")
@@ -161,7 +164,7 @@ class Subtitles(Addon):
                            empty="Nothing to search by: it has no TMDB or IMDb id")  # fmt: skip
         client = self._client(ctx)
         rows: list[Choice] = []
-        for lang in self.settings.languages:
+        for lang in await _languages(ctx):
             found = await client.search({**query, "languages": lang})
             # timed to this file first, then by people, then the most downloaded
             found.sort(key=lambda x: (not x.hash_match, x.machine_made, -x.downloads))
@@ -194,10 +197,11 @@ class Subtitles(Addon):
         taken = {s.suffix for s in mine}
         had = {str((s.meta or {}).get("file_id")) for s in mine}
         client = self._client(ctx)
+        langs = await _languages(ctx)
         added = 0
         for choice in ids:
             lang, _, raw = choice.partition(":")
-            if not raw.isdigit() or raw in had or lang not in self.settings.languages:
+            if not raw.isdigit() or raw in had or lang not in langs:
                 continue
             try:
                 data = await client.download(int(raw))
@@ -214,7 +218,7 @@ class Subtitles(Addon):
             added += 1
         if added:  # what's still missing for this file (it may have been waiting)
             have = await self._present(ctx, f)
-            await self._remember(ctx, f.id, [x for x in self.settings.languages if x not in have])
+            await self._remember(ctx, f.id, [x for x in langs if x not in have])
         return {"added": added, "message": f"{added} subtitle file(s) downloaded" if added
                 else "Already downloaded"}  # fmt: skip
 
@@ -265,13 +269,14 @@ class Subtitles(Addon):
 
     async def _present(self, ctx: Any, f: FileInfo) -> dict[str, str]:
         """Each of your languages the file has already, and how: "added" (by this
-        plugin), "beside" (a subtitle file already there), "inside" (a track in it)."""
-        langs = list(self.settings.languages)
+        plugin), "release" (it came with the download), "beside" (a subtitle file already
+        there), "inside" (a track in it)."""
+        langs = await _languages(ctx)
         out: dict[str, str] = {}
         for s in await ctx.files.sidecars(f.id):
             lang = _lang_of(s.suffix)
             if lang in langs:
-                out[lang] = "added"
+                out.setdefault(lang, "added" if s.plugin == "subtitles" else "release")
         if len(out) < len(langs):
             for lang in await asyncio.to_thread(beside, f.path, langs):
                 out.setdefault(lang, "beside")
@@ -285,11 +290,12 @@ class Subtitles(Addon):
         them), a first batch fetched now, and a message saying how it went. Only these files
         are fetched now; others already waiting keep waiting their turn."""
         missing: dict[str, list[str]] = await ctx.store.get(MISSING, {})
+        langs = await _languages(ctx)
         files, lacking = 0, []
         for f in files_in:
             files += 1
             have = await self._present(ctx, f)
-            if lack := [x for x in self.settings.languages if x not in have]:
+            if lack := [x for x in langs if x not in have]:
                 missing[f.id] = sorted(set(missing.get(f.id, [])) | set(lack))
                 lacking.append(f.id)
         await ctx.store.set(MISSING, missing)
@@ -320,7 +326,7 @@ class Subtitles(Addon):
         """On a movie's or show's page: each file, and each of your languages: added,
         waiting (tried again daily), or not tried yet."""
         files = await ctx.library.files(title)
-        langs = list(self.settings.languages)
+        langs = await _languages(ctx)
         if not files:
             return Panel(status="No file yet: subtitles come once it's downloaded")
         waiting: dict[str, list[str]] = await ctx.store.get(MISSING, {})
@@ -336,7 +342,8 @@ class Subtitles(Addon):
             row: dict[str, Any] = {"File": name}
             for lang in langs:
                 if lang in have:
-                    how = {"added": "✓", "beside": "✓ (was there)", "inside": "✓ (in the video)"}
+                    how = {"added": "✓", "release": "✓ (came with it)", "beside": "✓ (was there)",
+                           "inside": "✓ (in the video)"}  # fmt: skip
                     row[LANGUAGES.get(lang, lang)] = how[have[lang]]
                     have_count[lang] += 1
                 elif lang in waiting.get(f.id, []):
@@ -365,8 +372,8 @@ class Subtitles(Addon):
     @staticmethod
     def _where(cell: str) -> str:
         """A table cell as words for the status line."""
-        return {"✓": "added", "✓ (was there)": "was there", "✓ (in the video)": "in the video",
-                "—": "not yet"}.get(cell, cell)  # fmt: skip
+        return {"✓": "added", "✓ (came with it)": "came with it", "✓ (was there)": "was there",
+                "✓ (in the video)": "in the video", "—": "not yet"}.get(cell, cell)  # fmt: skip
 
     @every(hours=24)
     async def retry_missing(self, ctx: Any) -> dict[str, Any]:
@@ -386,7 +393,7 @@ class Subtitles(Addon):
             await self._forget(ctx, file_id)  # gone from the library
             return 0
         have = await self._present(ctx, f)
-        wanted = [lang for lang in self.settings.languages if lang not in have]
+        wanted = [lang for lang in await _languages(ctx) if lang not in have]
         if not wanted:
             await self._forget(ctx, file_id)
             return 0
@@ -489,7 +496,7 @@ class SubtitlesPlugin(Plugin):
     name = "Subtitles"
     description = "Subtitles from OpenSubtitles for movies and episodes, filed beside them."
     fetchbox_api = 1
-    min_fetchbox = "0.10.4"  # the library-wide action and the language choices
+    min_fetchbox = "0.10.54"  # the subtitle languages come from Fetchbox
     homepage = "https://github.com/MichaelYagi/fetchbox/tree/main/plugins/fetchbox-subtitles"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK, Permission.LIBRARY_FILES}
     contributes: ClassVar[list[type[Any]]] = [Subtitles]

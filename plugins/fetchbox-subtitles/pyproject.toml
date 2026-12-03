@@ -1,10 +1,10 @@
 [project]
 name = "fetchbox-subtitles"
-version = "0.4.0"
+version = "0.5.0"
 description = "Subtitles from OpenSubtitles for movies and episodes, filed beside them."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["fetchbox-plugin-api>=1,<2"]
+dependencies = ["fetchbox-plugin-api>=1.3,<2"]
 
 [project.entry-points."fetchbox.plugins"]
 subtitles = "fetchbox_subtitles:SubtitlesPlugin"

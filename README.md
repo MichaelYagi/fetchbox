@@ -35,6 +35,10 @@ What it does:
   the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,
   show, season or episode in Plex, Jellyfin or Emby, and a file whose name doesn't say which
   episode it is gets placed by the server's own matching.
+- **Subtitles that come with a download are kept** beside the video in your languages
+  (English unless you choose others in Settings → Library), named for Plex: `Movie.en.srt`,
+  `Movie.en.forced.srt`, `Movie.en.sdh.srt`. Turn it off there to have them deleted with the
+  rest of the download. The Subtitles plugin fills in the languages a download didn't have.
 - **Trending on the Add page:** what's **popular** (TMDB's or Trakt's trending movies and
   shows, ListenBrainz's most-listened albums) and what's **most downloaded** on your own
   indexers right now (movies, TV, music and plugin types like comics), today or this

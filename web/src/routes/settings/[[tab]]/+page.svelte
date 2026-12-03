@@ -11,6 +11,7 @@
 	import LibraryCheckCard from '#lib/LibraryCheckCard.svelte';
 	import MediaServersCard from '#lib/MediaServersCard.svelte';
 	import MusicFolderCard from '#lib/MusicFolderCard.svelte';
+	import SubtitlesCard from '#lib/SubtitlesCard.svelte';
 	import NetworkCard from '#lib/NetworkCard.svelte';
 	import NotificationsCard from '#lib/NotificationsCard.svelte';
 	import PlexWatchlistCard from '#lib/PlexWatchlistCard.svelte';
@@ -1122,6 +1123,7 @@
 					dest={destinations.find((d) => d.media_kind === 'music' && d.is_default) ?? destinations.find((d) => d.media_kind === 'music')}
 					onChanged={load}
 				/>
+				<SubtitlesCard />
 				<LibraryCheckCard />
 			</div>
 		{/if}

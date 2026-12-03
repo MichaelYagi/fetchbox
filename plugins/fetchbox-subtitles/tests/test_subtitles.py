@@ -13,7 +13,7 @@ from fetchbox_subtitles.moviehash import moviehash
 from fetchbox_subtitles.opensubtitles import Found
 
 SRT = b"1\n00:00:01,000 --> 00:00:03,000\nThe spice must flow.\n"
-SETTINGS = {"subtitles": {"api_key": "k3y", "languages": ["en", "fr"]}}
+SETTINGS = {"subtitles": {"api_key": "k3y"}}
 
 
 class FakeOpenSubtitles:
@@ -66,10 +66,17 @@ class FakeOpenSubtitles:
         return httpx.Response(404)
 
 
+async def languages(app: Any, langs: list[str]) -> None:
+    """Fetchbox's subtitle languages (Settings > Library), which the plugin uses."""
+    r = await app.client.patch("/system/config", json={"subtitles": {"languages": langs}})
+    assert r.status_code == 200, r.text
+
+
 async def _app(
-    fetchbox_app: Any, fake: FakeOpenSubtitles, settings: Any = SETTINGS
+    fetchbox_app: Any, fake: FakeOpenSubtitles, langs: list[str] | None = None
 ) -> tuple[Any, list[httpx.Request]]:
-    app = await fetchbox_app(plugins=[SubtitlesPlugin], settings=settings)
+    app = await fetchbox_app(plugins=[SubtitlesPlugin], settings=SETTINGS)
+    await languages(app, langs or ["en", "fr"])
     return app, app.fake_http("subtitles", fake)
 
 
@@ -202,12 +209,30 @@ async def test_finding_what_the_library_already_has(fetchbox_app: Any) -> None:
     assert ran.result["message"] == "1 file(s) checked: all have subtitles in your languages."
 
 
-def test_languages_are_picked_by_name() -> None:
+def test_languages_are_fetchboxs() -> None:
+    """The languages are chosen in Fetchbox (Settings > Library), not here."""
     from fetchbox_subtitles import SubtitleSettings
 
-    schema = SubtitleSettings.model_json_schema()["properties"]["languages"]
-    choices = schema["x-fetchbox-choices"]
-    assert choices["en"] == "English" and choices["pt-br"] == "Portuguese (Brazil)"
+    assert "languages" not in SubtitleSettings.model_json_schema()["properties"]
+
+
+async def test_subtitles_a_download_came_with_count(fetchbox_app: Any) -> None:
+    """English came with the download (kept by Fetchbox): only French is looked for."""
+    fake = FakeOpenSubtitles()
+    app, seen = await _app(fetchbox_app, fake)
+    f = await app.add_file("Dune", 2021, tmdb_id=438631, imported=False)
+    await app.fastapi.state.library.add_sidecar(f.id, "en.srt", SRT, plugin="fetchbox")
+    ran = await app.run("subtitles", "search_now", f.item_ids[0])
+    searches = [r for r in seen if r.url.path.endswith("/subtitles")]
+    assert {r.url.params["languages"] for r in searches} == {"fr"}
+    assert ran.result is not None
+    p = (
+        await app.host.loaded["subtitles"]
+        .addons["subtitles"]
+        .status(app.ctx("subtitles"), f.title_id)
+    )
+    assert p.table == [] or p.table[0]["English"] == "✓ (came with it)"
+    assert p.status.startswith("English: came with it")
 
 
 async def test_finding_for_one_season(fetchbox_app: Any) -> None:
@@ -250,13 +275,12 @@ async def test_a_title_with_everything_has_no_find_button(fetchbox_app: Any) -> 
     """Every file has every language: the panel says so and is done (no Find button)."""
     from fetchbox_subtitles import Subtitles
 
-    only_english = {"subtitles": {"api_key": "k3y", "languages": ["en"]}}
-    app, _seen = await _app(fetchbox_app, FakeOpenSubtitles(), only_english)
+    app, _seen = await _app(fetchbox_app, FakeOpenSubtitles(), ["en"])
     f = await app.add_file("Dune", 2021, tmdb_id=438631)
     addon = app.host.loaded["subtitles"].addons["subtitles"]
     assert isinstance(addon, Subtitles)
     p = await addon.status(app.ctx("subtitles"), f.title_id)
     assert p.status == "English: added · all your languages are there" and p.done
     # French wanted too: not done, the button back
-    addon.settings = addon.settings.model_copy(update={"languages": ["en", "fr"]})
+    await languages(app, ["en", "fr"])
     assert not (await addon.status(app.ctx("subtitles"), f.title_id)).done

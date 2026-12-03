@@ -3342,6 +3342,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/subtitle-languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subtitle Languages
+         * @description The languages subtitles can be kept in (``subtitles.languages`` in the config).
+         */
+        get: operations["subtitle_languages_api_v1_system_subtitle_languages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/tray/requests": {
         parameters: {
             query?: never;
@@ -9151,6 +9171,13 @@ export interface components {
             expires_in: number;
             /** Token */
             token: string;
+        };
+        /** SubtitleLanguage */
+        SubtitleLanguage: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
         };
         /** Summary */
         Summary: {
@@ -18955,6 +18982,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusInfo"];
+                };
+            };
+        };
+    };
+    subtitle_languages_api_v1_system_subtitle_languages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleLanguage"][];
                 };
             };
         };
