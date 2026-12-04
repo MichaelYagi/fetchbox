@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -135,7 +136,7 @@
 		(titles ?? [])
 			.filter((t) => {
 				const s = stage(t);
-				if (filter && !`${t.name} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
+				if (filter && !`${t.name} ${titleName(t)} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
 				if (!inTab(t)) return false;
 				if (show === 'missing') return s === 'missing';
 				if (show === 'acquired') return s === 'acquired';

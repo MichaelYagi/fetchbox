@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
 	import { srv, localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
+	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -17,6 +19,18 @@
 
 	const id = $derived(page.params.id ?? '');
 	let title = $state<Title | null>(null);
+	// its words in the reader's language (none in English, or until the server has them)
+	let local = $state<S['TitleTextOut'] | null>(null);
+	$effect(() => {
+		const id = title?.id, lang = i18n.lang;
+		local = null;
+		if (!id || lang === 'en' || title?.kind === 'music') return;
+		get<S['TitleTextOut']>(`/titles/${id}/text`, { language: lang })
+			.then((t) => title?.id === id && i18n.lang === lang && (local = t))
+			.catch(() => {});
+	});
+	const epName = (season: number, e: { number: number; name?: string | null }) =>
+		local?.episodes[`${season}:${e.number}`] ?? e.name;
 	// What friends and family asked for of it: whose, how long it's kept; the admin's say
 	let asks = $state<S['RequestOut'][]>([]);
 	async function loadAsks() {
@@ -78,7 +92,8 @@
 	$effect(() => {
 		const t = title;
 		if (!t || !t.tmdb_id || (t.kind !== 'movie' && t.kind !== 'series')) return;
-		const key = `${t.kind}:${t.tmdb_id}`;
+		const lang = i18n.lang;
+		const key = `${t.kind}:${t.tmdb_id}:${lang}`;
 		if (key === picturesFor) return;
 		picturesFor = key;
 		backdrop = null;
@@ -86,7 +101,7 @@
 		extra = { cast: [] };
 		seasonPosters = {};
 		const path = t.kind === 'movie' ? `/discovery/movies/${t.tmdb_id}` : `/discovery/series/${t.tmdb_id}`;
-		get<S['MovieDetail'] | S['SeriesDetail']>(path)
+		get<S['MovieDetail'] | S['SeriesDetail']>(path, lang === 'en' ? undefined : { language: lang })
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
@@ -145,7 +160,7 @@
 	const posterHref = $derived(
 		watchAt?.url ??
 			(title?.tmdb_id && (title.kind === 'movie' || title.kind === 'series')
-				? `https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}`
+				? localUrl(`https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}`)
 				: null)
 	);
 	// an episode you have, where Plex has it: its page there
@@ -742,7 +757,7 @@
 	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title={tx.open_it_in(watchAt?.server)}>{tx.open_in(watchAt?.app || 'Plex')}</a>
 {/snippet}
 {#snippet trailer()}
-	{#if extra.trailer_url}<a class="button" href={extra.trailer_url} target="_blank" rel="noreferrer">{tx.trailer}</a>{/if}
+	{#if extra.trailer_url}<a class="button" href={localUrl(extra.trailer_url)} target="_blank" rel="noreferrer">{tx.trailer}</a>{/if}
 {/snippet}
 
 <main>
@@ -758,31 +773,31 @@
 			{#if posterHref}
 				{@const where = watchAt ? 'Plex' : 'TMDB'}
 				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title={tx.in_4(title.name, where)}>
-					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} alt={tx.in_4(title.name, where)} fill eager /></span>
+					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? titlePoster(title)} name={title.name} alt={tx.in_4(title.name, where)} fill eager /></span>
 				</a>
 			{:else}
-				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} fill eager /></span>
+				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? titlePoster(title)} name={title.name} fill eager /></span>
 			{/if}
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
-					<h1>{title.name} <span class="muted year">{title.year ?? ''}</span></h1>
-					{#if extra.tagline}<p class="tagline">{extra.tagline}</p>{/if}
+					<h1>{local?.name ?? titleName(title)} <span class="muted year">{title.year ?? ''}</span></h1>
+					{#if local?.tagline ?? extra.tagline}<p class="tagline">{local?.tagline ?? extra.tagline}</p>{/if}
 					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
 					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
 						{#if extra.rating}<span class="rating" title={tx.viewers_rating}>★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{tx.min(title.runtime)}</span>{/if}
 						{#if title.tmdb_id}
-							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
+							<span><a href={localUrl(`https://www.themoviedb.org/${series ? 'tv' : 'movie'}/${title.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
 						{/if}
 					</div>
 					{#if title.genres.length}
-						<div class="pills">{#each title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
+						<div class="pills">{#each local?.genres.length ? local.genres : title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
 					{/if}
 					<!-- where it came from, without a TMDB key (their licences ask for credit) -->
 					{#if extra.credits?.length}
 						<div class="muted small credits">
-							{tx.info_from} {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={cr.url} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
+							{tx.info_from} {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={localUrl(cr.url)} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
 						</div>
 					{/if}
 				</div>
@@ -802,7 +817,7 @@
 						{/each}
 					</div>
 				{/if}
-				{#if title.overview}<p class="overview">{title.overview}</p>{/if}
+				{#if local?.overview ?? title.overview}<p class="overview">{local?.overview ?? title.overview}</p>{/if}
 				{#if folder}
 					<!-- the title's folder, as this system sees it; Change moves it -->
 					<div class="small where">
@@ -1256,7 +1271,7 @@
 														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><img class="still" src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></a>
 														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
 													{/if}
-													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{e.name ?? tx.episode_n(e.number)}</a>{:else}{e.name ?? tx.episode_n(e.number)}{/if}
+													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>

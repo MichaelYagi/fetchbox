@@ -634,6 +634,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Local
+         * @description Search results' and trending titles' names, overviews and posters in
+         *     ``language``, where TMDB has them (a TMDB key needed): "movie:603" -> them.
+         */
+        get: operations["local_api_v1_discovery_local_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/movies/{tmdb_id}": {
         parameters: {
             query?: never;
@@ -3488,6 +3509,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Titles Local
+         * @description The library's titles' names and posters in ``language``, where they have them
+         *     (title id -> both); fetched in the background once someone reads Fetchbox in it.
+         */
+        get: operations["titles_local_api_v1_titles_local_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}": {
         parameters: {
             query?: never;
@@ -3710,6 +3752,27 @@ export interface paths {
          *     Covers its aired episodes that aren't downloaded yet (or upgradable).
          */
         post: operations["search_season_api_v1_titles__title_id__seasons__number__search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{title_id}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Title Text
+         * @description The title's name, overview, tagline, genres and episode names in ``language``
+         *     (all empty until fetched, or where its sources have none).
+         */
+        get: operations["title_text_api_v1_titles__title_id__text_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6640,6 +6703,15 @@ export interface components {
             /** Uploaded */
             uploaded: number;
         };
+        /** LocalSummary */
+        LocalSummary: {
+            /** Name */
+            name?: string | null;
+            /** Overview */
+            overview?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+        };
         /** LogLineOut */
         LogLineOut: {
             /**
@@ -9467,6 +9539,13 @@ export interface components {
             /** Tmdb Id */
             tmdb_id: number;
         };
+        /** TitleLocalOut */
+        TitleLocalOut: {
+            /** Name */
+            name?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+        };
         /** TitleOut */
         TitleOut: {
             /**
@@ -9671,6 +9750,37 @@ export interface components {
             votes?: number | null;
             /** Year */
             year?: number | null;
+        };
+        /**
+         * TitleTextOut
+         * @description A title's words in another language, where its sources have them (each null or
+         *     empty where none: show the title's own).
+         */
+        TitleTextOut: {
+            /**
+             * Episodes
+             * @description "season:episode" -> its name
+             * @default {}
+             */
+            episodes: {
+                [key: string]: string;
+            };
+            /**
+             * Genres
+             * @default []
+             */
+            genres: string[];
+            /** Name */
+            name?: string | null;
+            /** Overview */
+            overview?: string | null;
+            /**
+             * Poster Url
+             * @description A poster in that language
+             */
+            poster_url?: string | null;
+            /** Tagline */
+            tagline?: string | null;
         };
         /** TrackOut */
         TrackOut: {
@@ -12338,9 +12448,47 @@ export interface operations {
             };
         };
     };
+    local_api_v1_discovery_local_get: {
+        parameters: {
+            query: {
+                language: string;
+                /** @description "movie:603,series:95396", at most 60 */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["LocalSummary"];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     movie_api_v1_discovery_movies__tmdb_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none) */
+                language?: string | null;
+            };
             header?: never;
             path: {
                 tmdb_id: number;
@@ -12464,7 +12612,10 @@ export interface operations {
     };
     series_api_v1_discovery_series__tmdb_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none) */
+                language?: string | null;
+            };
             header?: never;
             path: {
                 tmdb_id: number;
@@ -19361,6 +19512,40 @@ export interface operations {
             };
         };
     };
+    titles_local_api_v1_titles_local_get: {
+        parameters: {
+            query: {
+                /** @description A language people read Fetchbox in other than English (ja) */
+                language: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["TitleLocalOut"];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_title_api_v1_titles__title_id__get: {
         parameters: {
             query?: never;
@@ -20042,6 +20227,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    title_text_api_v1_titles__title_id__text_get: {
+        parameters: {
+            query: {
+                /** @description A language people read Fetchbox in other than English (ja) */
+                language: string;
+            };
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleTextOut"];
                 };
             };
             /** @description Validation Error */

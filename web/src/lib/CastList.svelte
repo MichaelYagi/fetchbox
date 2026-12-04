@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
 	// A title's cast: a row of faces that scrolls sideways, each opening that person's TMDB
 	// page (IMDb's when there's no TMDB one). The title page and Add's dialog alike.
 	import type { S } from './api.ts';
@@ -10,7 +11,7 @@
 	{#each cast as m, i (i)}
 		<!-- each opens their TMDB page, as titles do (it links on to IMDb); IMDb's only
 		     when there's no TMDB page (a movie's cast from Wikidata, without a TMDB key) -->
-		{@const href = m.tmdb_id ? `https://www.themoviedb.org/person/${m.tmdb_id}` : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null}
+		{@const href = m.tmdb_id ? localUrl(`https://www.themoviedb.org/person/${m.tmdb_id}`) : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null}
 		<svelte:element this={href ? 'a' : 'div'} class="person" {href} target={href ? '_blank' : null} rel={href ? 'noreferrer' : null} title={href ? `${m.name} on ${m.tmdb_id ? 'TMDB' : 'IMDb'}` : null}>
 			{#if m.photo_url}<img src={m.photo_url} alt="" loading="lazy" />{:else}<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{/if}
 			<span class="who">{m.name}</span>

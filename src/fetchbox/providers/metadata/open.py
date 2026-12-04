@@ -30,6 +30,7 @@ from fetchbox.providers.metadata import (
     Credit,
     EpisodeDetail,
     ExternalSource,
+    LocalText,
     MediaKind,
     MetadataError,
     MetadataProvider,
@@ -517,6 +518,66 @@ class OpenProvider(MetadataProvider):
             credits=[Credit(name="TVmaze", url=full.get("url") or f"https://www.tvmaze.com/shows/{sid}",
                             what="show, episodes, pictures, CC BY-SA")],
         )  # fmt: skip
+
+    # ---- in another language --------------------------------------------------------------
+
+    async def local_text(
+        self, kind: MediaKind, lang: str, *,
+        tmdb_id: int | None = None, imdb_id: str | None = None, tvdb_id: int | None = None,
+    ) -> LocalText:  # fmt: skip
+        """The title's name and genres in ``lang`` from Wikidata, its summary from that
+        language's Wikipedia, and (a show) its name there from TVmaze; empty where none."""
+        ids = [(P_TMDB_MOVIE if kind == "movie" else P_TMDB_TV, tmdb_id), (P_IMDB, imdb_id)]
+        if kind == "series":
+            ids.append((P_TVDB, tvdb_id))
+        item = None
+        for prop, value in ids:
+            if value and (item := await self._item_by(prop, str(value))):
+                break
+        out = LocalText()
+        if item is None:
+            return out
+        wiki = f"{lang}wiki"
+        data = await self._get(
+            WIKIDATA_API, "Wikidata", action="wbgetentities", ids=item,
+            props="labels|claims|sitelinks", languages=lang, sitefilter=wiki, format="json",
+        )  # fmt: skip
+        e = (data.get("entities") or {}).get(item) or {}
+        out.name = ((e.get("labels") or {}).get(lang) or {}).get("value") or None
+        genres = [g for v in _values(e, P_GENRE) if (g := _qid(v))]
+        if genres:
+            labels = await self._get(
+                WIKIDATA_API, "Wikidata", action="wbgetentities", ids="|".join(genres[:20]),
+                props="labels", languages=lang, format="json",
+            )  # fmt: skip
+            for g in genres[:20]:
+                ent = (labels.get("entities") or {}).get(g) or {}
+                name = ((ent.get("labels") or {}).get(lang) or {}).get("value") or ""
+                # "SF映画" (SF film), "スリラーTVシリーズ": the genre itself, as in English
+                name = re.sub(r"(映画|TVシリーズ|テレビシリーズ|テレビドラマ)$", "", name).strip()
+                if name and name not in out.genres:
+                    out.genres.append(name)
+        if page := ((e.get("sitelinks") or {}).get(wiki) or {}).get("title"):
+            try:
+                summary = await self._get(
+                    f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/"
+                    + quote(page.replace(" ", "_"), safe=""),
+                    "Wikipedia",
+                )
+                out.overview = (summary.get("extract") or "").strip() or None
+            except MetadataError:
+                pass
+        if kind == "series" and (maze := next(iter(_values(e, P_TVMAZE)), None)):
+            try:
+                akas = await self._tvmaze(f"/shows/{maze}/akas")
+            except MetadataError:
+                akas = []
+            country = {"ja": "JP"}.get(lang)
+            for a in akas if isinstance(akas, list) else []:
+                if ((a.get("country") or {}).get("code") == country) and a.get("name"):
+                    out.name = out.name or a["name"]
+                    break
+        return out
 
     async def get_changes(self, kind: MediaKind, since: datetime) -> list[str]:
         return []  # no change feed: titles are refreshed on their own schedule

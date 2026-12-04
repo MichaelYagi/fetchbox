@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// Discover: a requester's Add page. The same search, Trending and cards; "Request"
 	// instead of "Add", and the same choices (quality, which episodes or albums, when to
 	// start searching), plus how long to keep it and a note for the admin.
@@ -113,6 +115,7 @@
 			} else {
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
 				if (n === seq) results = r;
+				if (n === seq) void loadFound(r);
 			}
 		} catch (e) {
 			if (n === seq) error = e instanceof ApiError ? e.message : String(e);
@@ -177,7 +180,7 @@
 		const p = pending;
 		detail = null;
 		if (!p || p.kind === 'music' || !p.tmdb_id) return;
-		get<S['MovieDetail'] | S['SeriesDetail']>(p.kind === 'movie' ? `/discovery/movies/${p.tmdb_id}` : `/discovery/series/${p.tmdb_id}`)
+		get<S['MovieDetail'] | S['SeriesDetail']>(p.kind === 'movie' ? `/discovery/movies/${p.tmdb_id}` : `/discovery/series/${p.tmdb_id}`, i18n.lang === 'en' ? undefined : { language: i18n.lang })
 			.then((d) => pending === p && (detail = d))
 			.catch(() => {});
 	});
@@ -303,7 +306,7 @@
 		}
 	}
 	const noun = $derived(KINDS.find((k) => k[0] === kind)?.[2] ?? tx.noun_titles);
-	const tmdbLink = (k: string, id: number) => `https://www.themoviedb.org/${k === 'movie' ? 'movie' : 'tv'}/${id}`;
+	const tmdbLink = (k: string, id: number) => localUrl(`https://www.themoviedb.org/${k === 'movie' ? 'movie' : 'tv'}/${id}`);
 </script>
 
 <main>
@@ -336,16 +339,16 @@
 			{#each results as r (r.tmdb_id)}
 				{@const st = cardState(kind, r.tmdb_id)}
 				<ResultCard
-					poster={r.poster_url}
-					name={r.name}
+					poster={local(r)?.poster_url || r.poster_url}
+					name={local(r)?.name || r.name}
 					year={r.year}
 					rating={r.rating}
 					original={r.original_name}
 					status={st}
-					overview={r.overview}
+					overview={local(r)?.overview || r.overview}
 					link={[tmdbLink(r.kind, r.tmdb_id), 'TMDB']}
 					onopen={() => ask({ kind, tmdb_id: r.tmdb_id, name: r.name, year: r.year, poster: r.poster_url, overview: r.overview, link: tmdbLink(r.kind, r.tmdb_id) })}
-					label={here(st) ? tx.card_open_title(r.name, st!.label.replace('✓ ', '')) : tx.request_name(r.name)}
+					label={here(st) ? tx.card_open_title(local(r)?.name || r.name, st!.label.replace('✓ ', '')) : tx.request_name(local(r)?.name || r.name)}
 				/>
 			{/each}
 		</div>
@@ -447,10 +450,10 @@
 	{#if pending}
 		<form class="stack" onsubmit={send}>
 			<div class="head">
-				<Cover src={pending.poster} name={pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
+				<Cover src={local(pending)?.poster_url || pending.poster} name={local(pending)?.name || pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
 				<div class="what">
-					<h2>{tx.request_2(pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
-					{#if pending.overview}<p class="small muted about">{pending.overview}</p>{/if}
+					<h2>{tx.request_2(local(pending)?.name || pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
+					{#if local(pending)?.overview || pending.overview}<p class="small muted about">{local(pending)?.overview || pending.overview}</p>{/if}
 					{#if pending.link}<a class="small" href={pending.link} target="_blank" rel="noreferrer">{pending.kind === 'music' ? 'MusicBrainz' : 'TMDB'}</a>{/if}
 				</div>
 			</div>

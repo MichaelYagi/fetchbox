@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
@@ -618,12 +619,12 @@
 			<p class="small intro">
 				<span class="ok-text">✓</span> <strong>{tx.using_tvmaze_and_wikidata_no_key}</strong>
 				{tx.shows_come_from} <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">{tx.tvmaze}</a>{tx.movies_from}
-				<a href="https://www.wikidata.org" target="_blank" rel="noreferrer">{tx.wikidata}</a> {tx.and_wikipedia_music_from_deezer_and}
+				<a href={localUrl('https://www.wikidata.org')} target="_blank" rel="noreferrer">{tx.wikidata}</a> {tx.and_wikipedia_music_from_deezer_and}
 			</p>
 		{/if}
 		<form class="card stack" onsubmit={saveTmdb}>
 			<p class="muted small">
-				<strong>{tx.posters_for_every_movie_optional}</strong> {tx.a_free_key_from_tmdb_the} <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a>
+				<strong>{tx.posters_for_every_movie_optional}</strong> {tx.a_free_key_from_tmdb_the} <a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a>
 				{tx.the_api_key_or_the_longer}
 			</p>
 			{#if config?.overridden.includes('tmdb.api_key')}

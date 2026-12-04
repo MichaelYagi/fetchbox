@@ -1,4 +1,5 @@
-"""TheTVDB (v4): only used for what TMDB lacks, absolute episode numbers.
+"""TheTVDB (v4): used for what TMDB lacks: absolute episode numbers, and a series' words in
+another language where TMDB has none (for people reading Fetchbox in it).
 
 Anime is released by absolute number (``[Group] Show - 1071``); TMDB doesn't carry
 those, TheTVDB does. With a TVDB key configured, a series refresh fills each episode's
@@ -12,6 +13,8 @@ import time
 from typing import Any
 
 import httpx
+
+from fetchbox.providers.metadata import SOURCE_LANGUAGES, LocalText, episode_name
 
 BASE = "https://api4.thetvdb.com/v4"
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
@@ -94,6 +97,34 @@ class TvdbClient:
                 s, n, a = e.get("seasonNumber"), e.get("number"), e.get("absoluteNumber")
                 if isinstance(s, int) and isinstance(n, int) and isinstance(a, int) and a > 0:
                     out[(s, n)] = a
+            if not (doc.get("links") or {}).get("next"):
+                break
+        return out
+
+    async def local_text(self, series_id: int, lang: str) -> LocalText:
+        """The series' name, overview and episode names in ``lang`` (empty where TVDB has
+        none)."""
+        code = SOURCE_LANGUAGES[lang][1]
+        out = LocalText()
+        try:
+            d = (await self._get(f"/series/{series_id}/translations/{code}")).get("data") or {}
+            out.name = (d.get("name") or "").strip() or None
+            out.overview = (d.get("overview") or "").strip() or None
+        except TvdbError:
+            pass  # not translated
+        for page in range(MAX_PAGES):
+            try:
+                doc = await self._get(f"/series/{series_id}/episodes/default/{code}", page=page)
+            except TvdbError:
+                break
+            for e in (doc.get("data") or {}).get("episodes") or []:
+                s, n = e.get("seasonNumber"), e.get("number")
+                if (
+                    isinstance(s, int)
+                    and isinstance(n, int)
+                    and (name := episode_name(e.get("name")))
+                ):
+                    out.episodes[f"{s}:{n}"] = name
             if not (doc.get("links") or {}).get("next"):
                 break
         return out

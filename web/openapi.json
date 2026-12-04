@@ -5927,6 +5927,45 @@
     "title": "LiveOut",
     "type": "object"
    },
+   "LocalSummary": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "overview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overview"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     }
+    },
+    "title": "LocalSummary",
+    "type": "object"
+   },
    "LogLineOut": {
     "properties": {
      "area": {
@@ -12590,6 +12629,34 @@
     "title": "TitleIn",
     "type": "object"
    },
+   "TitleLocalOut": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     }
+    },
+    "title": "TitleLocalOut",
+    "type": "object"
+   },
    "TitleOut": {
     "properties": {
      "added_at": {
@@ -13211,6 +13278,75 @@
      "name"
     ],
     "title": "TitleSummary",
+    "type": "object"
+   },
+   "TitleTextOut": {
+    "description": "A title's words in another language, where its sources have them (each null or\nempty where none: show the title's own).",
+    "properties": {
+     "episodes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "default": {},
+      "description": "\"season:episode\" -> its name",
+      "title": "Episodes",
+      "type": "object"
+     },
+     "genres": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "overview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overview"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A poster in that language",
+      "title": "Poster Url"
+     },
+     "tagline": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tagline"
+     }
+    },
+    "title": "TitleTextOut",
     "type": "object"
    },
    "TrackOut": {
@@ -18388,6 +18524,77 @@
     ]
    }
   },
+  "/api/v1/discovery/local": {
+   "get": {
+    "description": "Search results' and trending titles' names, overviews and posters in\n``language``, where TMDB has them (a TMDB key needed): \"movie:603\" -> them.",
+    "operationId": "local_api_v1_discovery_local_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "language",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z]{2}$",
+       "title": "Language",
+       "type": "string"
+      }
+     },
+     {
+      "description": "\"movie:603,series:95396\", at most 60",
+      "in": "query",
+      "name": "ids",
+      "required": true,
+      "schema": {
+       "description": "\"movie:603,series:95396\", at most 60",
+       "maxLength": 2000,
+       "title": "Ids",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "$ref": "#/components/schemas/LocalSummary"
+         },
+         "title": "Response Local Api V1 Discovery Local Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Local",
+    "tags": [
+     "discovery"
+    ]
+   }
+  },
   "/api/v1/discovery/movies/{tmdb_id}": {
    "get": {
     "operationId": "movie_api_v1_discovery_movies__tmdb_id__get",
@@ -18399,6 +18606,25 @@
       "schema": {
        "title": "Tmdb Id",
        "type": "integer"
+      }
+     },
+     {
+      "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z]{2}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+       "title": "Language"
       }
      }
     ],
@@ -18610,6 +18836,25 @@
       "schema": {
        "title": "Tmdb Id",
        "type": "integer"
+      }
+     },
+     {
+      "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z]{2}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+       "title": "Language"
       }
      }
     ],
@@ -30358,6 +30603,67 @@
     ]
    }
   },
+  "/api/v1/titles/local": {
+   "get": {
+    "description": "The library's titles' names and posters in ``language``, where they have them\n(title id -> both); fetched in the background once someone reads Fetchbox in it.",
+    "operationId": "titles_local_api_v1_titles_local_get",
+    "parameters": [
+     {
+      "description": "A language people read Fetchbox in other than English (ja)",
+      "in": "query",
+      "name": "language",
+      "required": true,
+      "schema": {
+       "description": "A language people read Fetchbox in other than English (ja)",
+       "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "$ref": "#/components/schemas/TitleLocalOut"
+         },
+         "title": "Response Titles Local Api V1 Titles Local Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Titles Local",
+    "tags": [
+     "media"
+    ]
+   }
+  },
   "/api/v1/titles/{title_id}": {
    "delete": {
     "description": "Remove the title and its wanted items. Files on disk are not touched.",
@@ -31515,6 +31821,72 @@
     "summary": "Search Season",
     "tags": [
      "releases"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/text": {
+   "get": {
+    "description": "The title's name, overview, tagline, genres and episode names in ``language``\n(all empty until fetched, or where its sources have none).",
+    "operationId": "title_text_api_v1_titles__title_id__text_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A language people read Fetchbox in other than English (ja)",
+      "in": "query",
+      "name": "language",
+      "required": true,
+      "schema": {
+       "description": "A language people read Fetchbox in other than English (ja)",
+       "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TitleTextOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Text",
+    "tags": [
+     "media"
     ]
    }
   },

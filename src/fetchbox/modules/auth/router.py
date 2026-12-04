@@ -77,6 +77,8 @@ async def update_me(body: MePatch, p: CurrentPrincipal, request: Request) -> Me:
         raise ProblemError(409, "Conflict", "an API key has no account to keep a language in",
                            slug="not-a-user")  # fmt: skip
     await _auth(request).set_language(p.id, None if body.language == "en" else body.language)
+    if body.language != "en" and (titles := getattr(request.app.state, "localizer", None)):
+        await titles.kick()  # the library's titles in it, in the background
     return await me(p, request)
 
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import MediaServersCard from '#lib/MediaServersCard.svelte';
@@ -186,7 +187,7 @@
 			<h2>{tx.movies_and_tv_information}</h2>
 			<p class="muted">
 				<strong>{tx.nothing_to_do_here_unless_you}</strong> {tx.without_a_key_shows_come_from} <strong>{tx.optional_3}</strong> {tx.a_free_tmdb_key_gives_the}
-				<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a> {tx.and_paste_the_api_key_v3}
+				<a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a> {tx.and_paste_the_api_key_v3}
 			</p>
 			{#if status?.tmdb}<p class="ok small">{tx.a_tmdb_key_is_set}</p>{/if}
 			<label class="field"><span>{tx.tmdb_api_key_optional}</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>

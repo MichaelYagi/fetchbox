@@ -12,7 +12,10 @@
 </script>
 
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
+	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// Trending on the Add page, for one media type, as two lists:
 	// - Popular: what the world is watching or listening to (TMDB's trending, else Trakt's;
 	//   ListenBrainz's most-listened albums). Movies, shows and music.
@@ -159,10 +162,16 @@
 	}
 	// its page elsewhere, to read about it first: TMDB (which links on to IMDb), MusicBrainz
 	function away(summary?: S['TitleSummary'] | null, album?: S['TrendingAlbum'] | null): [string, string] | null {
-		if (summary) return [`https://www.themoviedb.org/${summary.kind === 'movie' ? 'movie' : 'tv'}/${summary.tmdb_id}`, 'TMDB'];
+		if (summary) return [localUrl(`https://www.themoviedb.org/${summary.kind === 'movie' ? 'movie' : 'tv'}/${summary.tmdb_id}`), 'TMDB'];
 		if (album?.mbid) return [`https://musicbrainz.org/release-group/${album.mbid}`, 'MusicBrainz'];
 		return null;
 	}
+	// what's shown: in the reader's language where known (a library title's, else TMDB's)
+	const shownName = (c: Card) => local(c.pick?.summary)?.name || (c.titleId ? titleName({ id: c.titleId, name: c.name }) : c.name);
+	const shownPoster = (c: Card) => local(c.pick?.summary)?.poster_url || (c.titleId ? titlePoster({ id: c.titleId, poster_url: c.poster }) : c.poster);
+	$effect(() => {
+		if (cards && i18n.lang !== 'en') void loadFound(cards.map((c) => c.pick?.summary));
+	});
 	const cards = $derived.by((): Card[] | null => {
 		if (showing === 'popular') {
 			if (!pop) return null;
@@ -266,24 +275,24 @@
 				{#each shown as c, n (c.key)}
 					<li>
 						<ResultCard
-							poster={c.poster}
-							name={square && c.detail ? c.detail : c.name}
+							poster={shownPoster(c)}
+							name={square && c.detail ? c.detail : shownName(c)}
 							year={c.year}
 							rating={c.rating}
-							detail={square && c.detail ? c.name : c.detail}
+							detail={square && c.detail ? shownName(c) : c.detail}
 							status={c.titleId
 								? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
 								: c.tmdb && inServer(c.tmdb)
 									? { label: tx.in_app(serverApp), tone: 'inplex' }
 									: null}
 							stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
-							overview={c.overview || (!c.pick && !c.titleId ? tx.not_matched_click_to_search : '')}
+							overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId ? tx.not_matched_click_to_search : '')}
 							link={c.link}
 							rank={n + 1}
 							{square}
 							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							label={c.titleId ? tx.card_open_title(c.name, (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : c.name) : tx.search_for(c.name)}
+							label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : tx.search_for(c.name)}
 						/>
 					</li>
 				{/each}

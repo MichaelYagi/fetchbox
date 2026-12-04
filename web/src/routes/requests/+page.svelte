@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Requests. An admin: everyone's, what's waiting first, grouped (by person, status,
 	// title, kind or date); approve (as asked or with changes), decline with a reason, and
@@ -262,7 +263,7 @@
 									<div class="title">
 										{#if admin && r.title_id && r.state === 'approved'}<a class="name" href="/title/{r.title_id}">{r.name}</a>{:else}<strong class="name">{r.name}</strong>{/if}
 										{#if r.year}<span class="muted">{r.year}</span>{/if}
-										{#if r.tmdb_id}<a class="away small" href="https://www.themoviedb.org/{r.kind === 'movie' ? 'movie' : 'tv'}/{r.tmdb_id}" target="_blank" rel="noreferrer">{tx.tmdb}</a>{/if}
+										{#if r.tmdb_id}<a class="away small" href={localUrl(`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a>{/if}
 									</div>
 									{#if admin || b.label !== name}<span class="status small {b.tone}">{b.label}</span>{/if}
 								</div>

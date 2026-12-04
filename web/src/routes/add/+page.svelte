@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
+	import { localUrl } from '#lib/i18n/links.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
@@ -185,7 +187,7 @@
 		detail = null;
 		if (!p || p.kind === 'music') return;
 		const path = p.kind === 'movie' ? `/discovery/movies/${p.r.tmdb_id}` : `/discovery/series/${p.r.tmdb_id}`;
-		get<S['MovieDetail'] | S['SeriesDetail']>(path)
+		get<S['MovieDetail'] | S['SeriesDetail']>(path, i18n.lang === 'en' ? undefined : { language: i18n.lang })
 			.then((d) => {
 				if (pending !== p) return;
 				detail = d;
@@ -378,6 +380,7 @@
 			} else {
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
 				if (mine === seq) results = r;
+				if (mine === seq) void loadFound(r);
 			}
 			if (mine === seq) searched = query;
 		} catch (err) {
@@ -543,7 +546,7 @@
 			{error.message}
 			{#if error.slug === 'metadata-not-configured'}
 				{tx.get_a_free_key_at}
-				<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer"
+				<a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer"
 					>{tx.themoviedb_org_settings_api}</a
 				>{tx.then} <a href="/settings/sources#tmdb">{tx.paste_it_in_settings}</a>.
 			{/if}
@@ -687,19 +690,19 @@
 					{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
 					{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
 					<ResultCard
-						poster={r.poster_url}
-						name={r.name}
+						poster={local(r)?.poster_url || r.poster_url}
+						name={local(r)?.name || r.name}
 						year={r.year}
 						rating={r.rating}
 						original={r.original_name}
 						status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : null}
-						overview={r.overview}
-						link={[`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`, 'TMDB']}
+						overview={local(r)?.overview || r.overview}
+						link={[localUrl(`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`), 'TMDB']}
 						href={mine ? `/title/${mine}` : null}
 						onopen={() => pickIf(adding === null && !!profile, open)}
 						busy={!mine && (adding !== null || !profile)}
 						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
-						label={mine ? tx.card_open_title(r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(r.name, r.year)}
+						label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
 					/>
 				{/each}
 			</div>
@@ -709,11 +712,11 @@
 		{#if pending}
 			{@const isMusic = pending.kind === 'music'}
 			{@const rel = pending.kind === 'music' ? pending.release : undefined}
-			{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
+			{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${local(pending.r)?.name || pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
 			<form method="dialog" class="stack" onsubmit={confirmAdd}>
 				<div class="head">
 					{#if pending.kind !== 'music'}
-						<Cover src={pending.r.poster_url} name={pending.r.name} width="56px" radius="6px" eager />
+						<Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="56px" radius="6px" eager />
 					{:else if rel}
 						<Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager />
 					{/if}
@@ -739,7 +742,7 @@
 						{:else if pending.kind === 'music'}
 							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
 						{:else}
-							<a class="small verify" href="https://www.themoviedb.org/{pending.kind === 'movie' ? 'movie' : 'tv'}/{pending.r.tmdb_id}" target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
+							<a class="small verify" href={localUrl(`https://www.themoviedb.org/${pending.kind === 'movie' ? 'movie' : 'tv'}/${pending.r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
 							<!-- what's there already: a badge (it's added without searching) -->
 							{#if inServer(pending.kind, pending.r.tmdb_id)}
 								<span class="have-badge small">{tx.in_2(server.app)}</span>
@@ -764,8 +767,8 @@
 					{/if}
 				{/if}
 				<!-- what it's about: to be sure it's the right one (search results and Trending) -->
-				{#if pending.kind !== 'music' && pending.r.overview}
-					<p class="small about">{pending.r.overview}</p>
+				{#if pending.kind !== 'music' && (local(pending.r)?.overview || pending.r.overview)}
+					<p class="small about">{local(pending.r)?.overview || pending.r.overview}</p>
 				{/if}
 				{#if detail}<ReleaseDates {detail} />{/if}
 				{#if shots.length}

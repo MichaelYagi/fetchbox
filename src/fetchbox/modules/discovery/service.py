@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import OrderedDict
 from typing import Any
@@ -13,12 +14,15 @@ from fetchbox.core.errors import ProblemError
 from fetchbox.core.providers import HealthStatus
 from fetchbox.modules.system.config import ConfigService, SystemConfig
 from fetchbox.providers.metadata import (
+    SOURCE_LANGUAGES,
+    LocalText,
     MediaKind,
     MetadataError,
     MetadataProvider,
     MovieDetail,
     SeriesDetail,
     TitleSummary,
+    episode_name,
 )
 from fetchbox.providers.metadata.open import OpenProvider
 from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
@@ -70,6 +74,7 @@ class DiscoveryService:
         self._transport: httpx.AsyncBaseTransport | None = None  # tests inject a mock
         self._provider: MetadataProvider | None = None
         self._tvdb: TvdbClient | None = None
+        self._local: dict[str, TmdbProvider] = {}  # TMDB in another language, by language
         self._cache = _TTLCache(CACHE_SIZE)
         config.on_change(self._reset)
 
@@ -84,6 +89,7 @@ class DiscoveryService:
         self._transport = value
         self._provider = None
         self._tvdb = None
+        self._local = {}
         self._cache.clear()
 
     async def _reset(self, _cfg: SystemConfig) -> None:
@@ -97,6 +103,9 @@ class DiscoveryService:
         if self._tvdb is not None:
             await self._tvdb.aclose()
             self._tvdb = None
+        for p in self._local.values():
+            await p.aclose()
+        self._local = {}
 
     def tvdb(self) -> TvdbClient | None:
         """The TVDB client when a TVDB key is set (optional), else None."""
@@ -180,6 +189,107 @@ class DiscoveryService:
             out = await self.provider().get_series(str(tmdb_id))
         except MetadataError as exc:
             raise problem(exc) from None
+        self._cache.put(key, out, DETAIL_TTL)
+        return out
+
+    # ---- for people reading Fetchbox in another language (display only) ------------------
+
+    def local_provider(self, lang: str | None) -> TmdbProvider | None:
+        """TMDB asked in ``lang`` (with a key; none for English or a language it can't)."""
+        tmdb = self.config.current.tmdb
+        if not lang or lang not in SOURCE_LANGUAGES or tmdb.api_key is None:
+            return None
+        if lang not in self._local:
+            self._local[lang] = TmdbProvider(TmdbSettings(
+                api_key=tmdb.api_key, language=SOURCE_LANGUAGES[lang][0],
+                include_adult=tmdb.include_adult,
+            ), transport=self.transport)  # fmt: skip
+        return self._local[lang]
+
+    async def local_summaries(
+        self, lang: str, wanted: list[tuple[MediaKind, int]]
+    ) -> dict[str, LocalText]:
+        """Titles' names, overviews and posters in ``lang`` ("movie:603" -> them), for
+        search results and trending; none without a TMDB key, or where nothing is."""
+        local = self.local_provider(lang)
+        if local is None:
+            return {}
+        gate = asyncio.Semaphore(6)
+
+        async def one(kind: MediaKind, tmdb_id: int) -> tuple[str, LocalText | None]:
+            key = ("local", lang, kind, tmdb_id)
+            if (hit := self._cache.get(key)) is None:
+                async with gate:
+                    try:
+                        hit = await local.local_text(kind, tmdb_id, lang, episodes=False)
+                    except MetadataError:
+                        return f"{kind}:{tmdb_id}", None
+                self._cache.put(key, hit, DETAIL_TTL)
+            return f"{kind}:{tmdb_id}", hit
+
+        found = await asyncio.gather(*(one(k, i) for k, i in dict.fromkeys(wanted)))
+        return {key: t for key, t in found
+                if t is not None and (t.name or t.overview or t.poster_url)}  # fmt: skip
+
+    async def local_detail(
+        self, kind: MediaKind, tmdb_id: int, lang: str
+    ) -> MovieDetail | SeriesDetail:
+        """A title's details for showing to someone reading in ``lang``: the English ones,
+        with what TMDB has in that language in their place (name, overview, tagline,
+        genres, poster, cast's characters and names, trailer, seasons' and episodes'
+        names)."""
+        en: MovieDetail | SeriesDetail = await (
+            self.movie(tmdb_id) if kind == "movie" else self.series(tmdb_id)
+        )
+        local = self.local_provider(lang)
+        if local is None:
+            return en
+        key = ("local-detail", lang, kind, tmdb_id)
+        if (hit := self._cache.get(key)) is not None:
+            return hit  # type: ignore[no-any-return]
+        try:
+            text = await local.local_text(kind, tmdb_id, lang, episodes=False)
+            other = await (local.get_movie(str(tmdb_id)) if kind == "movie"
+                           else local.get_series(str(tmdb_id)))  # fmt: skip
+        except MetadataError:
+            return en
+        theirs = {c.tmdb_id: c for c in other.cast if c.tmdb_id}
+        names = await asyncio.gather(
+            *(local.person_name(c.tmdb_id, lang) for c in en.cast if c.tmdb_id)
+        )
+        named = dict(zip([c.tmdb_id for c in en.cast if c.tmdb_id], names, strict=True))
+        cast = [
+            c.model_copy(update={
+                "name": named.get(c.tmdb_id or 0) or c.name,
+                "character": (theirs[c.tmdb_id].character if c.tmdb_id in theirs else None)
+                or c.character,
+            })
+            for c in en.cast
+        ]  # fmt: skip
+        update: dict[str, Any] = {
+            "name": text.name or en.name,
+            "overview": text.overview or en.overview,
+            "tagline": text.tagline or en.tagline,
+            "genres": text.genres or en.genres,
+            "poster_url": text.poster_url or en.poster_url,
+            "cast": cast,
+            "trailer_url": other.trailer_url or en.trailer_url,
+        }
+        if isinstance(en, SeriesDetail) and isinstance(other, SeriesDetail):
+            seasons = {s.number: s for s in other.seasons}
+            update["seasons"] = [
+                s.model_copy(update={
+                    "name": (seasons[s.number].name if s.number in seasons else None) or s.name,
+                    "episodes": [
+                        e.model_copy(update={"name": episode_name(next((x.name for x in
+                            seasons[s.number].episodes if x.number == e.number), None)
+                            if s.number in seasons else None) or e.name})
+                        for e in s.episodes
+                    ],
+                })
+                for s in en.seasons
+            ]  # fmt: skip
+        out = en.model_copy(update=update)
         self._cache.put(key, out, DETAIL_TTL)
         return out
 

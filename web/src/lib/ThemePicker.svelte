@@ -3,6 +3,7 @@
 	import { i18n, LANGUAGES, tx, type Lang } from './i18n/index.svelte.ts';
 	import { patch } from './api.ts';
 	import { loadPluginWords } from './i18n/pluginWords.ts';
+	import { loadTitleNames } from './i18n/titles.svelte.ts';
 
 	// The colour theme, as swatches in the top bar; and the language (kept with the account).
 	let theme = $state<ThemeId>(currentTheme());
@@ -48,8 +49,11 @@
 		if (lang === i18n.lang) return;
 		await i18n.use(lang);
 		void loadPluginWords(lang);
+		void loadTitleNames(lang);
 		try {
 			await patch('/auth/me', { language: lang });
+			// the server starts fetching the titles in it now: what it's found by then
+			if (lang !== 'en') setTimeout(() => i18n.lang === lang && void loadTitleNames(lang), 30_000);
 		} catch {
 			// not kept (an API key session): this browser still remembers it
 		}

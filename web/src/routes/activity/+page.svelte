@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { activityLine, srv } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
@@ -61,7 +62,7 @@
 	async function loadNames() {
 		try {
 			const page = await get<S['TitlePage']>('/titles', { limit: 500 });
-			names = Object.fromEntries(page.items.map((t) => [t.id, t.year ? `${t.name} (${t.year})` : t.name]));
+			names = Object.fromEntries(page.items.map((t) => [t.id, t.year ? `${titleName(t)} (${t.year})` : titleName(t)]));
 		} catch {
 			names = {};
 		}

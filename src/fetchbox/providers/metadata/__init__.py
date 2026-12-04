@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Any, ClassVar, Literal
 
@@ -121,6 +122,41 @@ class SeriesDetail(TitleSummary, Extras):
     alt_titles: list[str] = []
     backdrop_urls: list[str] = []
     seasons: list[SeasonDetail] = []
+
+
+# a language people read Fetchbox in -> how the sources name it (TMDB, TVDB)
+SOURCE_LANGUAGES: dict[str, tuple[str, str]] = {"ja": ("ja-JP", "jpn")}
+# an episode name that's only its number ("Episode 3", "第3話"): no name
+_NUMBERED = re.compile(r"^\s*(episode|エピソード|第)?\s*\d+\s*(話)?\s*$", re.I)
+
+
+def episode_name(name: str | None) -> str | None:
+    """An episode's name, None when it's just its number."""
+    name = (name or "").strip()
+    return None if not name or _NUMBERED.match(name) else name
+
+
+class LocalText(BaseModel):
+    """A title's words in another language, for showing (never for searching or naming):
+    what a source has, each empty where it has none (the title's own shows instead)."""
+
+    name: str | None = None
+    overview: str | None = None
+    tagline: str | None = None
+    genres: list[str] = []
+    episodes: dict[str, str] = {}  # "season:episode" -> its name
+    poster_url: str | None = None  # a poster in that language (its words on it)
+
+    def fill(self, other: LocalText) -> LocalText:
+        """This, with what's missing taken from ``other``."""
+        return LocalText(
+            name=self.name or other.name,
+            overview=self.overview or other.overview,
+            tagline=self.tagline or other.tagline,
+            genres=self.genres or other.genres,
+            episodes={**other.episodes, **self.episodes},
+            poster_url=self.poster_url or other.poster_url,
+        )
 
 
 class MetadataProvider(Provider):

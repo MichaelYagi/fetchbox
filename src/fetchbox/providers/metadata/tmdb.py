@@ -17,8 +17,10 @@ from pydantic import BaseModel, Field, SecretStr
 
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.providers.metadata import (
+    SOURCE_LANGUAGES,
     EpisodeDetail,
     ExternalSource,
+    LocalText,
     MediaKind,
     MetadataError,
     MetadataProvider,
@@ -26,6 +28,7 @@ from fetchbox.providers.metadata import (
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
+    episode_name,
     score,
 )
 
@@ -37,6 +40,10 @@ MAX_BACKDROPS = 8
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 MAX_RETRY_AFTER = 5.0
 ENDED = {"Ended", "Canceled"}
+_KANA = re.compile(r"[\u3040-\u30ff]")  # hiragana, katakana
+_KANJI = re.compile(r"[\u4e00-\u9fff]")
+# TMDB's own genre names that are mistranslated ("History" as 履歴, a log)
+GENRE_FIXES = {"履歴": "歴史"}
 _EXTERNAL_ID = {"imdb": re.compile(r"tt\d{1,10}"), "tvdb": re.compile(r"\d{1,10}")}
 
 
@@ -178,6 +185,8 @@ class TmdbProvider(MetadataProvider):
         self._http = httpx.AsyncClient(
             base_url=base_url, headers=headers, timeout=TIMEOUT, transport=transport
         )
+        self._genres: dict[tuple[str, str], dict[int, str]] = {}  # genre names by language
+        self._people: dict[tuple[int, str], str | None] = {}  # people's names by language
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -385,6 +394,74 @@ class TmdbProvider(MetadataProvider):
             if rows:
                 return self._summary(kind, rows[0])  # type: ignore[arg-type]
         return None
+
+    # ---- in another language --------------------------------------------------------------
+
+    async def local_text(
+        self, kind: MediaKind, tmdb_id: int, lang: str, *, episodes: bool = True
+    ) -> LocalText:
+        """The title's name, tagline, overview, genres, poster and (``episodes``) episode
+        names as TMDB's people translated them into ``lang`` (empty where nobody has)."""
+        tag = SOURCE_LANGUAGES[lang][0]
+        path = f"/movie/{tmdb_id}" if kind == "movie" else f"/tv/{tmdb_id}"
+        d = await self._get(path, append_to_response="translations,images",
+                            include_image_language=lang)  # fmt: skip
+        mine = [t for t in (d.get("translations") or {}).get("translations") or []
+                if t.get("iso_639_1") == lang]  # fmt: skip
+        mine.sort(key=lambda t: t.get("iso_3166_1") != tag[3:])  # its home country's first
+        data: dict[str, Any] = (mine[0].get("data") or {}) if mine else {}
+        genres = await self._genre_names("movie" if kind == "movie" else "tv", tag)
+        out = LocalText(
+            name=(data.get("title") or data.get("name") or "").strip() or None,
+            overview=(data.get("overview") or "").strip() or None,
+            tagline=(data.get("tagline") or "").strip() or None,
+            genres=[genres[g["id"]] for g in d.get("genres") or [] if g.get("id") in genres],
+        )
+        posters = [p for p in (d.get("images") or {}).get("posters") or []
+                   if p.get("iso_639_1") == lang and p.get("file_path")]  # fmt: skip
+        if posters:
+            best = max(
+                posters, key=lambda p: (p.get("vote_average") or 0, p.get("vote_count") or 0)
+            )
+            out.poster_url = f"{IMAGE_URL}{best['file_path']}"
+        if kind == "series" and episodes:
+            for s in d.get("seasons") or []:
+                n = s.get("season_number")
+                if not isinstance(n, int):
+                    continue
+                season = await self._get(f"/tv/{tmdb_id}/season/{n}", language=tag)
+                for e in season.get("episodes") or []:
+                    if isinstance(e.get("episode_number"), int) and (
+                        name := episode_name(e.get("name"))
+                    ):
+                        out.episodes[f"{n}:{e['episode_number']}"] = name
+        return out
+
+    async def person_name(self, person_id: int, lang: str) -> str | None:
+        """A person's name as written in ``lang`` (Japanese: from the names TMDB knows them
+        by, the one in kana or kanji), or None."""
+        key = (person_id, lang)
+        if key not in self._people:
+            name = None
+            if lang == "ja":
+                try:
+                    d = await self._get(f"/person/{person_id}", language=SOURCE_LANGUAGES[lang][0])
+                except MetadataError:
+                    d = {}
+                known = [n for n in d.get("also_known_as") or [] if isinstance(n, str)]
+                name = next((n for n in known if _KANA.search(n)), None) or next(
+                    (n for n in known if _KANJI.search(n)), None)  # fmt: skip
+            self._people[key] = name
+        return self._people[key]
+
+    async def _genre_names(self, kind: str, tag: str) -> dict[int, str]:
+        key = (kind, tag)
+        if key not in self._genres:
+            d = await self._get(f"/genre/{kind}/list", language=tag)
+            self._genres[key] = {g["id"]: GENRE_FIXES.get(g["name"], g["name"])
+                                 for g in d.get("genres") or []
+                                 if isinstance(g.get("id"), int) and g.get("name")}  # fmt: skip
+        return self._genres[key]
 
 
 registry.register(TmdbProvider)

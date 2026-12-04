@@ -80,10 +80,16 @@ EPISODES = [
 ]  # fmt: skip
 
 
+# what Wikidata, Japanese Wikipedia and TVmaze have in Japanese (asked with languages=ja)
+JA_LABELS = {"Q1": "デューン 砂の惑星PART2", "Q10": "SF映画", "Q50": "セヴェランス"}
+JA_SITELINKS = {"Q1": {"jawiki": {"title": "デューン 砂の惑星PART2"}}}
+
+
 class FakeOpen:
-    def __init__(self) -> None:
+    def __init__(self, japanese: bool = False) -> None:
         self.requests: list[httpx.Request] = []
         self.down = False
+        self.japanese = japanese  # TVmaze knows a show's Japanese name
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -109,6 +115,17 @@ class FakeOpen:
                         }
                     }
                 )
+            if action == "wbgetentities" and q.get("languages") == "ja":
+                out = {}
+                for i in q["ids"].split("|"):
+                    if i in ENTITIES:
+                        e = ENTITIES[i]
+                        claims = dict(e.get("claims") or {})
+                        if i == "Q50":
+                            claims["P8600"] = [_val("44933")]
+                        out[i] = {"labels": {"ja": {"value": JA_LABELS[i]}} if i in JA_LABELS else {},
+                                  "sitelinks": JA_SITELINKS.get(i, {}), "claims": claims}  # fmt: skip
+                return ok({"entities": out})
             if action == "wbgetentities":
                 ids = q["ids"].split("|")
                 return ok({"entities": {i: ENTITIES[i] for i in ids if i in ENTITIES}})
@@ -127,6 +144,8 @@ class FakeOpen:
             qid = found.get((m.group(1), m.group(2))) if m else None
             rows = [{"item": {"value": f"http://www.wikidata.org/entity/{qid}"}}] if qid else []
             return ok({"results": {"bindings": rows}})
+        if host == "ja.wikipedia.org" and path.startswith("/api/rest_v1/page/summary/"):
+            return ok({"extract": "『デューン 砂の惑星PART2』は、2024年のアメリカ合衆国のSF映画。"})
         if host == "en.wikipedia.org" and path.startswith("/api/rest_v1/page/summary/"):
             return ok({"extract": "Dune: Part Two is a 2024 American epic space opera film."})
         if host == "api.tvmaze.com":
@@ -144,7 +163,8 @@ class FakeOpen:
                 return ok([{"type": "background", "resolutions": {"original": {"url": "https://static.tvmaze.com/bg.jpg"}}},
                            {"type": "poster", "resolutions": {"original": {"url": "https://static.tvmaze.com/p2.jpg"}}}])  # fmt: skip
             if path == "/shows/44933/akas":
-                return ok([{"name": "Разделение"}])
+                ja = [{"name": "セヴェランス", "country": {"code": "JP"}}] if self.japanese else []
+                return ok([{"name": "Разделение"}, *ja])
             if path == "/shows/1":
                 return ok({"id": 1})
         return httpx.Response(404)

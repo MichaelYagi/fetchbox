@@ -15,6 +15,7 @@
 	import { letGoAfterDialogs } from '#lib/dialogFocus.ts';
 	import { i18n } from '#lib/i18n/index.svelte.ts';
 	import { loadPluginWords } from '#lib/i18n/pluginWords.ts';
+	import { loadTitleNames } from '#lib/i18n/titles.svelte.ts';
 	// signed out (sign-in, an invite): this browser's last language; signed in, the account's
 	i18n.fromBrowser();
 	// text cut short anywhere shows in full on hover
@@ -75,6 +76,7 @@
 			const me = await get<S['Me']>('/auth/me');
 			await i18n.use(me.language); // before the page shows: no flash of another language
 			void loadPluginWords(me.language);
+			void loadTitleNames(me.language);
 			session.me = me;
 		} catch (e) {
 			session.me = null;

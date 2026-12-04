@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -104,8 +105,8 @@
 					<span class="mo">{d.toLocaleDateString(i18n.locale, { month: 'short' })}</span>
 				</div>
 				{#each list as e, i (i)}
-					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{e.name} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''}">
-						<span class="name">{e.name}</span>
+					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''}">
+						<span class="name">{titleName({ id: e.title_id, name: e.name })}</span>
 						<span class="what">{what(e)}{#if e.episode_name}<span class="epname"> · {e.episode_name}</span>{/if}</span>
 					</a>
 				{/each}
