@@ -1,13 +1,27 @@
 # ruff: noqa: RUF001, E501  (Japanese text: full-width punctuation, long lines)
-"""Japanese: what the server writes in it. Only text: copy this file for another
+"""Japanese, on the server: how the metadata sources name it, and what the server writes in
+it. Fetchbox finds this file by its name (the language's code); copy it for another
 language (docs/translating.md) and translate the strings, keeping each {placeholder}.
 
-The web page's Japanese is in web/src/lib/i18n/ja/."""
+The web page's Japanese is web/src/lib/i18n/ja.ts."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any
+
+# ---- the language: how the sources name it ----------------------------------------------
+TMDB = "ja-JP"  # TMDB's tag for it
+TVDB = "jpn"  # TVDB's code for it
+COUNTRY = "JP"  # where it's spoken (TVmaze lists shows' other names by country)
+# its letters, when it isn't written in Latin ones (None otherwise): a person's name in
+# them is their name in this language; OWN_LETTERS, only its own (kanji are Chinese too)
+SCRIPT = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # kana, kanji
+OWN_LETTERS = re.compile(r"[\u3040-\u30ff]")  # hiragana, katakana
+# Wikidata's genre labels end saying "film", "TV series": taken off, as in English
+GENRE_SUFFIX = re.compile(r"(映画|TVシリーズ|テレビシリーズ|テレビドラマ)$")
+GENRE_FIXES = {"履歴": "歴史"}  # a source's wrong word -> the right one (TMDB's "History")
 
 # ---- the bell's notices (and the emails and pushes people get of them) ----------------
 # the notice's English as the server writes it, with {placeholders} for its values, and

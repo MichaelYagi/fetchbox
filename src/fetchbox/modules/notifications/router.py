@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, Field, computed_field
@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, computed_field
 from fetchbox.core.concurrency import etag
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.core.providers import TestResult
+from fetchbox.core.reading import UiLanguage
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.notifications.models import NotificationTarget
 from fetchbox.modules.notifications.service import NotificationsService
@@ -48,7 +49,7 @@ class TargetIn(BaseModel):
     enabled: bool = True
     settings: dict[str, Any]
     events: list[str] | None = Field(default=None, description="Null: the default set")
-    language: Literal["en", "ja"] = Field(
+    language: UiLanguage = Field(
         default="en", description="The language its messages are written in"
     )
 
@@ -58,7 +59,7 @@ class TargetPatch(BaseModel):
     enabled: bool | None = None
     settings: dict[str, Any] | None = None
     events: list[str] | None = None
-    language: Literal["en", "ja"] | None = None
+    language: UiLanguage | None = None
 
 
 class EventKindOut(BaseModel):

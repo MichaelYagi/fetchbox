@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from fetchbox.core.reading import UiLanguage
 
 
 class ScopeInfo(BaseModel):
@@ -85,4 +86,4 @@ class ApiKeyPatch(BaseModel):
 
 
 class MePatch(BaseModel):
-    language: Literal["en", "ja"] = Field(description="The language to read Fetchbox in")
+    language: UiLanguage = Field(description="The language to read Fetchbox in")
