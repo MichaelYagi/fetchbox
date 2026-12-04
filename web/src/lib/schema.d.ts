@@ -6837,7 +6837,7 @@ export interface components {
              * @description The language to read Fetchbox in
              * @enum {string}
              */
-            language: "en" | "ja";
+            language: "en" | "ja" | "ru";
         };
         /** MediaKindOut */
         MediaKindOut: {
@@ -9327,7 +9327,7 @@ export interface components {
              * @default en
              * @enum {string}
              */
-            language: "en" | "ja";
+            language: "en" | "ja" | "ru";
             /** Name */
             name: string;
             /** Settings */
@@ -9374,7 +9374,7 @@ export interface components {
             /** Events */
             events?: string[] | null;
             /** Language */
-            language?: ("en" | "ja") | null;
+            language?: ("en" | "ja" | "ru") | null;
             /** Name */
             name?: string | null;
             /** Settings */

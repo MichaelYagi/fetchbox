@@ -6226,7 +6226,8 @@
       "description": "The language to read Fetchbox in",
       "enum": [
        "en",
-       "ja"
+       "ja",
+       "ru"
       ],
       "title": "Language",
       "type": "string"
@@ -12101,7 +12102,8 @@
       "description": "The language its messages are written in",
       "enum": [
        "en",
-       "ja"
+       "ja",
+       "ru"
       ],
       "title": "Language",
       "type": "string"
@@ -12238,7 +12240,8 @@
        {
         "enum": [
          "en",
-         "ja"
+         "ja",
+         "ru"
         ],
         "type": "string"
        },
