@@ -7,6 +7,7 @@ PY="${PYTHON:-python3}"
 rm -rf .venv-build build/pyi dist
 "$PY" -m venv .venv-build
 .venv-build/bin/pip install --quiet --upgrade pip
-.venv-build/bin/pip install --quiet ./plugin-api . "pyinstaller>=6.10"  # the plugin API: from here, not PyPI
+# the versions CI tested (uv.lock, as constraints.txt), not whatever is newest today
+.venv-build/bin/pip install --quiet -c packaging/constraints.txt ./plugin-api . "pyinstaller>=6.10"  # the plugin API: from here, not PyPI
 .venv-build/bin/pyinstaller packaging/fetchbox.spec --noconfirm --distpath dist --workpath build/pyi
 echo "built dist/fetchbox"
