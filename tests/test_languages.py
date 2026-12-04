@@ -37,7 +37,8 @@ def test_each_server_file_says_what_it_needs_to() -> None:
 def test_each_web_file_says_what_it_needs_to() -> None:
     for code, text in _web_languages().items():
         for export in ("messages: Messages", "server: [string, string][]",
-                       "activity: Record<string, string>", "tmdb", "style"):  # fmt: skip
+                       "activity: Record<string, string>", "tmdb"):  # fmt: skip
+            # (style: only for a language the page's own fonts don't show well)
             assert f"export const {export}" in text, (code, export)
         tag = re.search(r"^export const tmdb = '([^']+)';$", text, re.M)
         assert tag is not None and tag.group(1) == lang.MODULES[code].TMDB, code

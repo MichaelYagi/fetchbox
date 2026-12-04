@@ -95,6 +95,8 @@ def test_every_notice_rule_is_one_the_server_writes() -> None:
     assert notice("Dune was approved", "ja") == "Dune が承認されました"
     assert notice("Dune was approved", "en") == "Dune was approved"
     assert notice("something new", "ja") == "something new"  # not known: as written
+    assert notice("Dune was approved", "ru") == "Dune: запрос одобрен"
+    assert notice("Dune leaves in 3 days", "ru") == "Dune будет удалено через 3 дн."
 
 
 @pytest.mark.parametrize("plugin", ["subtitles", "comics", "books"])

@@ -101,7 +101,18 @@ class BooksPlugin(Plugin):
             "Unknown author": "著者不明",
             "Open Library doesn't have that book": "Open Library にその本はありません",
             "Open Library works": "Open Library に接続できます",
-        }
+        },
+        "ru": {
+            "Books": "Книги",
+            "book": "книга",
+            "Ebooks found on Open Library, filed as EPUB, AZW3, MOBI or PDF.": (
+                "Электронные книги из Open Library в EPUB, AZW3, MOBI или PDF."
+            ),
+            "by {authors}": "автор: {authors}",
+            "Unknown author": "Автор неизвестен",
+            "Open Library doesn't have that book": "В Open Library нет этой книги",  # noqa: RUF001
+            "Open Library works": "Open Library работает",
+        },
     }
     fetchbox_api = 1
     homepage = "https://github.com/MichaelYagi/fetchbox/tree/main/plugins/fetchbox-books"

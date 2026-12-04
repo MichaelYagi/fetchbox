@@ -210,7 +210,25 @@ class ComicsPlugin(Plugin):
                 "ComicVine の利用制限に達しました。1 時間後にもう一度お試しください"
             ),
             "The ComicVine key works": "ComicVine のキーは有効です",
-        }
+        },
+        "ru": {
+            "Comics": "Комиксы",
+            "series": "серия",
+            "issue": "выпуск",
+            "Comic series and issues from ComicVine, filed as CBZ or CBR.": (
+                "Серии и выпуски комиксов из ComicVine в CBZ или CBR."
+            ),
+            "ComicVine API key": "API-ключ ComicVine",
+            "Free: sign up at comicvine.gamespot.com/api": (
+                "Бесплатно: зарегистрируйтесь на comicvine.gamespot.com/api"
+            ),
+            "{count} issues": "выпусков: {count}",
+            "ComicVine refused the API key": "ComicVine отклонил API-ключ",
+            "ComicVine's rate limit: try again in an hour": (
+                "Лимит запросов ComicVine: попробуйте через час"
+            ),
+            "The ComicVine key works": "Ключ ComicVine работает",
+        },
     }
     # Fetchbox: the plugin API it's written for; a Fetchbox without API 1 refuses it
     fetchbox_api = 1

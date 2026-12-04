@@ -1,4 +1,4 @@
-# ruff: noqa: RUF001, E501  (Japanese: full-width punctuation, long lines)
+# ruff: noqa: RUF001, E501  (Japanese and Russian: full-width punctuation, Cyrillic, long lines)
 """The plugin's words in other languages (the plugin API's ``translations``, 1.4): its
 English exactly as it shows it, and the same in Japanese; {name} stands for a value."""
 
@@ -83,4 +83,83 @@ JA: dict[str, str] = {
     "Chinese (traditional)": "中国語（繁体字）",
 }  # fmt: skip
 
-TRANSLATIONS = {"ja": JA}
+RU: dict[str, str] = {
+    # settings
+    "OpenSubtitles API key": "API-ключ OpenSubtitles",
+    "Free: sign up at opensubtitles.com, then API Consumers in your profile": "Бесплатно: зарегистрируйтесь на opensubtitles.com, затем API Consumers в профиле",
+    "OpenSubtitles username": "Имя пользователя OpenSubtitles",
+    "Optional: more downloads a day": "Необязательно: больше загрузок в день",
+    "OpenSubtitles password": "Пароль OpenSubtitles",
+    "Prefer hearing impaired subtitles": "Предпочитать субтитры для слабослышащих",
+    "Count subtitles inside the video": "Учитывать субтитры внутри видео",
+    "An MKV with a subtitle track in one of your languages needs no download for it": "Для MKV с дорожкой субтитров на одном из ваших языков скачивать этот язык не нужно",
+    "Subtitles from OpenSubtitles for movies and episodes, filed beside them.": "Субтитры из OpenSubtitles для фильмов и эпизодов, рядом с ними.",
+    # buttons and the panel
+    "Subtitles": "Субтитры",
+    "Find missing subtitles": "Найти недостающие субтитры",
+    "Choose subtitles…": "Выбрать субтитры…",
+    "No file yet: subtitles come once it's downloaded": "Файла пока нет: субтитры появятся после загрузки",
+    "{got} subtitle(s) added": "Добавлено субтитров: {got}",
+    "None found yet; tried again daily": "Пока не найдено; повтор ежедневно",
+    "It has subtitles in all your languages": "Субтитры на всех ваших языках есть",
+    "File": "Файл",
+    "✓ (came with it)": "✓ (пришли с загрузкой)",
+    "✓ (was there)": "✓ (уже были)",
+    "✓ (in the video)": "✓ (в видео)",
+    "waiting (tried daily)": "ожидание (повтор ежедневно)",
+    "added": "добавлены",
+    "came with it": "пришли с загрузкой",
+    "was there": "уже были",
+    "in the video": "в видео",
+    "not yet": "ещё нет",
+    "{a} of {b}": "{a} из {b}",
+    "all your languages are there": "все ваши языки есть",
+    "the rest tried again daily": "остальное — повтор ежедневно",
+    "OpenSubtitles' downloads for today are used up": "лимит загрузок OpenSubtitles на сегодня исчерпан",
+    # choosing them yourself
+    "Release": "Релиз",
+    "Language": "Язык",
+    "Downloads": "Загрузки",
+    "Timed to this file": "Синхронизированы с этим файлом",
+    "By people": "Сделаны людьми",
+    "Hearing impaired": "Для слабослышащих",
+    "Nothing to search by: it has no TMDB or IMDb id": "Искать не по чему: нет ID TMDB или IMDb",
+    "(no name)": "(без названия)",
+    "Downloaded": "Скачано",
+    "In your languages. Tick any to download; subtitles already there are kept.": "На ваших языках. Отметьте нужные, чтобы скачать; уже имеющиеся субтитры сохраняются.",
+    "{n} downloaded for this file": "Для этого файла скачано: {n}",
+    "None downloaded for this file yet": "Для этого файла пока ничего не скачано",
+    "OpenSubtitles has none in your languages yet": "В OpenSubtitles пока нет субтитров на ваших языках",
+    "Nothing chosen": "Ничего не выбрано",
+    "No file yet": "Файла пока нет",
+    "{added} downloaded; OpenSubtitles' downloads for today are used up": "Скачано: {added}; лимит загрузок OpenSubtitles на сегодня исчерпан",
+    "{added} subtitle file(s) downloaded": "Скачано файлов субтитров: {added}",
+    "Already downloaded": "Уже скачано",
+    # finding missing ones
+    "{files} file(s) checked: all have subtitles in your languages.": "Проверено файлов: {files}: у всех есть субтитры на ваших языках.",
+    "No movie or episode files to check yet.": "Файлов фильмов или эпизодов для проверки пока нет.",
+    "OpenSubtitles' downloads for today are used up; {left} continue tomorrow": "Лимит загрузок OpenSubtitles на сегодня исчерпан; остальные ({left}) — завтра",
+    "{left} still to find, tried again daily ({n} files a day)": "Осталось найти: {left}, повтор ежедневно ({n} файлов в день)",
+    "nothing left to find": "искать больше нечего",
+    "{files} file(s) checked, {lacking} missing subtitles; {got} added now; {later}.": "Проверено файлов: {files}, без субтитров: {lacking}; добавлено сейчас: {got}; {later}.",
+    # the languages (OpenSubtitles' names)
+    "Arabic": "Арабский", "Bulgarian": "Болгарский", "Bengali": "Бенгальский",
+    "Catalan": "Каталанский", "Czech": "Чешский", "Danish": "Датский",
+    "German": "Немецкий", "Greek": "Греческий", "English": "Английский", "Spanish": "Испанский",
+    "Spanish (Latin America)": "Испанский (Латинская Америка)", "Estonian": "Эстонский",
+    "Basque": "Баскский", "Persian": "Персидский", "Finnish": "Финский",
+    "French": "Французский", "Galician": "Галисийский", "Hebrew": "Иврит", "Hindi": "Хинди",
+    "Croatian": "Хорватский", "Hungarian": "Венгерский", "Indonesian": "Индонезийский",
+    "Icelandic": "Исландский", "Italian": "Итальянский", "Japanese": "Японский", "Korean": "Корейский",
+    "Lithuanian": "Литовский", "Latvian": "Латышский", "Macedonian": "Македонский",
+    "Malay": "Малайский", "Dutch": "Нидерландский", "Norwegian": "Норвежский", "Polish": "Польский",
+    "Portuguese (Brazil)": "Португальский (Бразилия)", "Portuguese (Portugal)": "Португальский (Португалия)",
+    "Romanian": "Румынский", "Russian": "Русский", "Slovak": "Словацкий",
+    "Slovenian": "Словенский", "Albanian": "Албанский", "Serbian": "Сербский",
+    "Swedish": "Шведский", "Tamil": "Тамильский", "Thai": "Тайский", "Tagalog": "Тагальский",
+    "Turkish": "Турецкий", "Ukrainian": "Украинский", "Urdu": "Урду",
+    "Vietnamese": "Вьетнамский", "Chinese (simplified)": "Китайский (упрощённый)",
+    "Chinese (traditional)": "Китайский (традиционный)",
+}  # fmt: skip
+
+TRANSLATIONS = {"ja": JA, "ru": RU}
