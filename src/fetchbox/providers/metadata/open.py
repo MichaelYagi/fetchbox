@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.providers.metadata import (
+    SOURCE_LANGUAGES,
     CastMember,
     Credit,
     EpisodeDetail,
@@ -554,7 +555,8 @@ class OpenProvider(MetadataProvider):
                 ent = (labels.get("entities") or {}).get(g) or {}
                 name = ((ent.get("labels") or {}).get(lang) or {}).get("value") or ""
                 # "SF映画" (SF film), "スリラーTVシリーズ": the genre itself, as in English
-                name = re.sub(r"(映画|TVシリーズ|テレビシリーズ|テレビドラマ)$", "", name).strip()
+                if suffix := SOURCE_LANGUAGES[lang].genre_suffix:
+                    name = suffix.sub("", name).strip()
                 if name and name not in out.genres:
                     out.genres.append(name)
         if page := ((e.get("sitelinks") or {}).get(wiki) or {}).get("title"):
@@ -572,7 +574,7 @@ class OpenProvider(MetadataProvider):
                 akas = await self._tvmaze(f"/shows/{maze}/akas")
             except MetadataError:
                 akas = []
-            country = {"ja": "JP"}.get(lang)
+            country = SOURCE_LANGUAGES[lang].country
             for a in akas if isinstance(akas, list) else []:
                 if ((a.get("country") or {}).get("code") == country) and a.get("name"):
                     out.name = out.name or a["name"]

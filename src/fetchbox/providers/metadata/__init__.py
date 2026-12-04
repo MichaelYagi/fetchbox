@@ -9,6 +9,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel
 
 from fetchbox.core.providers import Provider, ProviderCategory
+from fetchbox.core.reading import READING
 
 MediaKind = Literal["movie", "series"]
 ExternalSource = Literal["imdb", "tvdb"]
@@ -124,8 +125,8 @@ class SeriesDetail(TitleSummary, Extras):
     seasons: list[SeasonDetail] = []
 
 
-# a language people read Fetchbox in -> how the sources name it (TMDB, TVDB)
-SOURCE_LANGUAGES: dict[str, tuple[str, str]] = {"ja": ("ja-JP", "jpn")}
+# the languages people read Fetchbox in (other than English), and how sources name them
+SOURCE_LANGUAGES = READING
 # an episode name that's only its number ("Episode 3", "第3話"): no name
 _NUMBERED = re.compile(r"^\s*(episode|エピソード|第)?\s*\d+\s*(話)?\s*$", re.I)
 

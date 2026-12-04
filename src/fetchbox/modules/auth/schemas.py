@@ -12,7 +12,6 @@ class ScopeInfo(BaseModel):
 
 
 # the languages Fetchbox's web UI can be read in (English is the default)
-UI_LANGUAGES = ("en", "ja")
 
 
 class Me(BaseModel):

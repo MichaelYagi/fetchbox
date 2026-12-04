@@ -104,7 +104,7 @@ class TvdbClient:
     async def local_text(self, series_id: int, lang: str) -> LocalText:
         """The series' name, overview and episode names in ``lang`` (empty where TVDB has
         none)."""
-        code = SOURCE_LANGUAGES[lang][1]
+        code = SOURCE_LANGUAGES[lang].tvdb
         out = LocalText()
         try:
             d = (await self._get(f"/series/{series_id}/translations/{code}")).get("data") or {}

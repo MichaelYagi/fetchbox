@@ -1652,4 +1652,6 @@ export const ja: Messages = {
 	link_copied: 'コピー',
 	link_moved: '移動',
 	link_symlinked: 'シンボリックリンク',
+	value_on: 'オン',
+	value_off: 'オフ',
 };

@@ -1653,6 +1653,8 @@ export const en = {
 	link_copied: 'copied',
 	link_moved: 'moved',
 	link_symlinked: 'symlinked',
+	value_on: 'on',
+	value_off: 'off',
 };
 
 /** Every language has every message, with the same parameters. */

@@ -10,10 +10,17 @@ from pathlib import Path
 
 import pytest
 
+from fetchbox.core.reading import READING
 from fetchbox.modules.system.activity import MESSAGES
 
 ROOT = Path(__file__).parents[1]
-TABLE = ROOT / "web" / "src" / "lib" / "i18n" / "serverText_ja.ts"
+I18N = ROOT / "web" / "src" / "lib" / "i18n"
+OTHERS = sorted(READING)  # every language but English: each has its table
+
+
+def _table(lang: str) -> str:
+    return (I18N / f"serverText_{lang}.ts").read_text(encoding="utf-8")
+
 
 # short words and HTTP titles the server writes as values (statuses, problem titles)
 WORDS = {"ok", "online", "offline", "unmounted", "warning", "error", "degraded", "low_space"}
@@ -33,18 +40,20 @@ def _server_source() -> str:
     return text.replace("\\'", "'")
 
 
-def _rules() -> list[str]:
-    body = TABLE.read_text(encoding="utf-8")
-    table = body[body.index("SERVER_JA") : body.index("ACTIVITY_JA")]
+def _rules(lang: str) -> list[str]:
+    body = _table(lang)
+    code = lang.upper()
+    table = body[body.index(f"SERVER_{code}") : body.index(f"ACTIVITY_{code}")]
     return [
         m.group(2).replace("\\'", "'")
         for m in re.finditer(r"^\t\[(['\"])((?:(?!\1)[^\\]|\\.)*)\1, ", table, re.M)
     ]
 
 
-def test_every_english_rule_is_one_the_server_writes() -> None:
+@pytest.mark.parametrize("lang", OTHERS)
+def test_every_english_rule_is_one_the_server_writes(lang: str) -> None:
     source = _server_source()
-    rules = _rules()
+    rules = _rules(lang)
     assert len(rules) > 80
     gone = []
     for rule in rules:
@@ -53,12 +62,15 @@ def test_every_english_rule_is_one_the_server_writes() -> None:
         for fragment in re.split(r"\{\w+\}", rule):
             if len(fragment.strip(" ():;,.")) >= 3 and fragment not in source:
                 gone.append((rule, fragment))
-    assert not gone, "server messages that changed (update serverText_ja.ts): " + repr(gone)
+    assert not gone, f"server messages that changed (update serverText_{lang}.ts): {gone!r}"
 
 
-def test_the_activity_log_is_worded_for_every_event() -> None:
-    body = TABLE.read_text(encoding="utf-8")
-    japanese = set(re.findall(r"^\t'([\w.]+)': ", body[body.index("ACTIVITY_JA") :], re.M))
+@pytest.mark.parametrize("lang", OTHERS)
+def test_the_activity_log_is_worded_for_every_event(lang: str) -> None:
+    body = _table(lang)
+    japanese = set(
+        re.findall(r"^\t'([\w.]+)': ", body[body.index(f"ACTIVITY_{lang.upper()}") :], re.M)
+    )
     assert japanese == set(MESSAGES), {
         "not in Japanese": sorted(set(MESSAGES) - japanese),
         "no such event": sorted(japanese - set(MESSAGES)),

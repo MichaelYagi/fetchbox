@@ -201,7 +201,7 @@ class DiscoveryService:
             return None
         if lang not in self._local:
             self._local[lang] = TmdbProvider(TmdbSettings(
-                api_key=tmdb.api_key, language=SOURCE_LANGUAGES[lang][0],
+                api_key=tmdb.api_key, language=SOURCE_LANGUAGES[lang].tmdb,
                 include_adult=tmdb.include_adult,
             ), transport=self.transport)  # fmt: skip
         return self._local[lang]

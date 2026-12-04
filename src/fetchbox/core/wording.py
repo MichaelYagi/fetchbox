@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from functools import cache
 
-LANGUAGES = ("en", "ja")
+from fetchbox.core.reading import UI_LANGUAGES as LANGUAGES  # noqa: F401
 
 NOTICES_JA: list[tuple[str, str]] = [
     ("{who} requested {name}", "{who} さんが {name} をリクエストしました"),
@@ -43,6 +43,8 @@ SUBJECTS_JA = {
 }  # fmt: skip
 
 RULES = {"ja": NOTICES_JA}
+SUBJECTS = {"ja": SUBJECTS_JA}
+NOTICE_WORD = {"ja": "お知らせ"}  # a subject for a kind not listed
 
 
 @cache
@@ -77,6 +79,6 @@ def _fill(template: str, values: dict[str, str]) -> str:
 
 def subject(kind: str, lang: str | None, english: str) -> str:
     """An email's or push's subject word for a notice of ``kind`` (``english`` in English)."""
-    if lang == "ja":
-        return SUBJECTS_JA.get(kind, "お知らせ")
+    if lang in SUBJECTS:
+        return SUBJECTS[lang].get(kind, NOTICE_WORD[lang])
     return english

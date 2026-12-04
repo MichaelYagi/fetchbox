@@ -7,8 +7,7 @@
 // the values placed in the other language. tests/test_server_text.py checks that every
 // English rule still exists in the server's code, so a changed message is noticed.
 
-import { i18n } from './index.svelte.ts';
-import { ACTIVITY_JA, SERVER_JA } from './serverText_ja.ts';
+import { i18n, tx } from './index.svelte.ts';
 
 type Rule = { re: RegExp; names: string[]; out: string };
 
@@ -38,7 +37,8 @@ const RULES: Record<string, Rule[]> = {};
 let pluginRules: { lang: string; rules: Rule[] } = { lang: 'en', rules: [] };
 function rules(lang: string): Rule[] {
 	void i18n.revision; // (plugins' words may arrive later)
-	const own = lang === 'ja' ? (RULES[lang] ??= compile(SERVER_JA)) : [];
+	const pack = i18n.pack;
+	const own = lang !== 'en' && i18n.lang === lang ? (RULES[lang] ??= compile(pack.server)) : [];
 	return pluginRules.lang === lang ? [...pluginRules.rules, ...own] : own;
 }
 
@@ -94,12 +94,12 @@ function joined(text: string, list: Rule[], from: number): string | null {
  *  the server's own line in English, or for an event not known here. */
 export function activityLine(e: { category: string; action: string; message: string; data: Record<string, unknown> }): string {
 	if (i18n.lang === 'en') return e.message;
-	const template = ACTIVITY_JA[`${e.category}.${e.action}`];
+	const template = i18n.pack.activity[`${e.category}.${e.action}`];
 	if (!template) return srv(e.message);
 	return template.replace(/\{(\w+)\}/g, (_, k) => {
 		const v = e.data?.[k];
 		if (v === undefined || v === null) return '?';
-		if (typeof v === 'boolean') return v ? 'オン' : 'オフ';
+		if (typeof v === 'boolean') return v ? tx.value_on : tx.value_off;
 		return srv(String(v));
 	});
 }
