@@ -1,7 +1,7 @@
 // 日本語. Every message of en.ts, with the same parameters (the type check makes sure).
 // A first pass, not yet reviewed by a native speaker; terms follow Sonarr's and Radarr's
 // Japanese where they have them (監視, インデクサー, 品質プロファイル, シード, ブロックリスト).
-import { sv, type Messages } from './en.ts';
+import { sv, type Messages } from '../en.ts';
 
 export const ja: Messages = {
 	language: '言語',

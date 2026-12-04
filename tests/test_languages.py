@@ -35,6 +35,10 @@ def test_the_server_lists_the_same_languages_everywhere() -> None:
     assert set(wording.RULES) == others and set(wording.SUBJECTS) == others
     assert set(wording.NOTICE_WORD) == others
     assert set(notifications._BY_LANGUAGE) == others
+    assert {p.stem for p in (ROOT / "src" / "fetchbox" / "core" / "lang").glob("*.py")} == {
+        "__init__",
+        *others,
+    }  # one text module per language
     for code, r in READING.items():
         assert r.code == code and r.tmdb.startswith(code) and len(r.tvdb) == 3
 
@@ -47,5 +51,5 @@ def test_the_web_page_lists_the_same_languages() -> None:
     assert [c for c, _ in listed] == list(UI_LANGUAGES)
     for code, tag in listed[1:]:
         assert tag == READING[code].tmdb
-        assert (I18N / f"{code}.ts").exists() and (I18N / f"serverText_{code}.ts").exists()
+        assert (I18N / code / "messages.ts").exists() and (I18N / code / "serverText.ts").exists()
         assert re.search(rf"^\t{code}: async \(\) =>", index, re.M), f"no pack for {code}"

@@ -1,4 +1,4 @@
-"""The web UI rewords some of the server's English (web/src/lib/i18n/serverText_ja.ts): each
+"""The web UI rewords some of the server's English (web/src/lib/i18n/<language>/serverText.ts): each
 English text there must still be one the server writes, so a changed message is noticed
 here (it would otherwise just stay in English for Japanese readers); and the activity log's
 Japanese covers every event the server words (MESSAGES)."""
@@ -19,7 +19,7 @@ OTHERS = sorted(READING)  # every language but English: each has its table
 
 
 def _table(lang: str) -> str:
-    return (I18N / f"serverText_{lang}.ts").read_text(encoding="utf-8")
+    return (I18N / lang / "serverText.ts").read_text(encoding="utf-8")
 
 
 # short words and HTTP titles the server writes as values (statuses, problem titles)
@@ -62,7 +62,7 @@ def test_every_english_rule_is_one_the_server_writes(lang: str) -> None:
         for fragment in re.split(r"\{\w+\}", rule):
             if len(fragment.strip(" ():;,.")) >= 3 and fragment not in source:
                 gone.append((rule, fragment))
-    assert not gone, f"server messages that changed (update serverText_{lang}.ts): {gone!r}"
+    assert not gone, f"server messages that changed (update {lang}/serverText.ts): {gone!r}"
 
 
 @pytest.mark.parametrize("lang", OTHERS)
@@ -85,10 +85,11 @@ def test_the_activity_log_is_worded_for_every_event(lang: str) -> None:
 
 def test_every_notice_rule_is_one_the_server_writes() -> None:
     """The bell's notices (fetchbox.core.wording), checked as the web page's rules are."""
-    from fetchbox.core.wording import NOTICES_JA, notice
+    from fetchbox.core.lang.ja import NOTICES
+    from fetchbox.core.wording import notice
 
     source = _server_source()
-    for english, _ in NOTICES_JA:
+    for english, _ in NOTICES:
         for fragment in re.split(r"\{\w+\}", english):
             if len(fragment.strip(" ():;,.")) >= 3:
                 assert fragment in source, (english, fragment)

@@ -1,4 +1,4 @@
-// The server's English (left) and its Japanese (right); {name} is a value. See server.ts.
+// The server's English (left) and its Japanese (right); {name} is a value. See ../serverText.ts.
 // Keep each English text exactly as the server writes it: tests/test_server_text.py checks.
 
 export const SERVER_JA: [string, string][] = [

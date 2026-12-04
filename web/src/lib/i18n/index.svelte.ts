@@ -9,9 +9,9 @@
 import { en, type Messages } from './en.ts';
 
 // Adding a language (docs/translating.md): an entry here (its name in itself, and TMDB's
-// tag for it: links open there in it), its messages (xx.ts, typed against en.ts), the
-// server's text in it (serverText_xx.ts) and its pack below; the server's table is
-// fetchbox.core.reading. tests/test_languages.py checks they all agree.
+// tag for it: links open there in it), its folder (xx/messages.ts, typed against en.ts,
+// and xx/serverText.ts, the server's text in it) and its pack below; the server's side is
+// fetchbox.core.reading and fetchbox.core.lang. tests/test_languages.py checks they agree.
 export const LANGUAGES = [
 	{ code: 'en', name: 'English', tmdb: 'en-US' },
 	{ code: 'ja', name: '日本語', tmdb: 'ja-JP' }
@@ -25,7 +25,7 @@ const ENGLISH: Pack = { messages: en, server: [], activity: {} };
 // here is a type error)
 const PACKS: Record<Exclude<Lang, 'en'>, () => Promise<Pack>> = {
 	ja: async () => {
-		const [m, s] = await Promise.all([import('./ja.ts'), import('./serverText_ja.ts')]);
+		const [m, s] = await Promise.all([import('./ja/messages.ts'), import('./ja/serverText.ts')]);
 		return { messages: m.ja, server: s.SERVER_JA, activity: s.ACTIVITY_JA };
 	}
 };
