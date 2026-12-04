@@ -22,12 +22,16 @@
 	const LINK: Record<string, string> = $derived({ existing: tx.link_adopted, hardlink: tx.link_hardlinked, hardlink_or_copy: tx.link_hardlinked, hardlink_only: tx.link_hardlinked, copy: tx.link_copied, move: tx.link_moved, symlink: tx.link_symlinked });
 	// its words in the reader's language (none in English, or until the server has them)
 	let local = $state<S['TitleTextOut'] | null>(null);
+	// fetched when the title or the language changes, not each time the title reloads
+	// (every few seconds): only its id and kind are followed
+	const textFor = $derived(title && title.kind !== 'music' ? `${title.id}:${i18n.lang}` : '');
 	$effect(() => {
-		const id = title?.id, lang = i18n.lang;
+		const key = textFor;
+		const [id, lang] = key.split(':');
 		local = null;
-		if (!id || lang === 'en' || title?.kind === 'music') return;
+		if (!key || lang === 'en') return;
 		get<S['TitleTextOut']>(`/titles/${id}/text`, { language: lang })
-			.then((t) => title?.id === id && i18n.lang === lang && (local = t))
+			.then((t) => textFor === key && (local = t))
 			.catch(() => {});
 	});
 	const epName = (season: number, e: { number: number; name?: string | null }) =>
