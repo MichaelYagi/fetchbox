@@ -12,7 +12,11 @@ import { ACTIVITY_JA, SERVER_JA } from './serverText_ja.ts';
 
 type Rule = { re: RegExp; names: string[]; out: string };
 
-function compile(rules: [string, string][]): Rule[] {
+// a value: anything (the server's rules); a plugin's values never span its joins (" · ",
+// "; ", ": "), so "{a} of {b}" reads "English: 8 of 8 · all there" piece by piece
+const ANY = '([\\s\\S]*?)';
+const ONE_PIECE = '((?:(?! · |; |: )[\\s\\S])*?)';
+function compile(rules: [string, string][], value = ANY): Rule[] {
 	return rules.map(([en, out]) => {
 		const names: string[] = [];
 		const re = en
@@ -21,7 +25,7 @@ function compile(rules: [string, string][]): Rule[] {
 				const m = part.match(/^\{(\w+)\}$/);
 				if (m) {
 					names.push(m[1]);
-					return '([\\s\\S]*?)';
+					return value;
 				}
 				return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 			})
@@ -40,7 +44,7 @@ function rules(lang: string): Rule[] {
 
 /** Running plugins' words in ``lang`` (their translations), from the server. */
 export function setPluginWords(lang: string, pairs: [string, string][]): void {
-	pluginRules = { lang, rules: compile(pairs) };
+	pluginRules = { lang, rules: compile(pairs, ONE_PIECE) };
 	i18n.touch();
 }
 

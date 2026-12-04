@@ -1646,4 +1646,10 @@ export const ja: Messages = {
 	messages_in: 'メッセージの言語',
 	action_failed: (label: string, why: unknown) => `${label} が失敗しました：${why}`,
 	see_activity: 'アクティビティを参照',
+	action_working: (label: string) => `${label}：実行中…`,
+	link_adopted: 'その場で取り込み',
+	link_hardlinked: 'ハードリンク',
+	link_copied: 'コピー',
+	link_moved: '移動',
+	link_symlinked: 'シンボリックリンク',
 };

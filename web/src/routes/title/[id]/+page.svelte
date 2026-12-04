@@ -4,7 +4,6 @@
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
-	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Badge from '#lib/Badge.svelte';
@@ -19,6 +18,8 @@
 
 	const id = $derived(page.params.id ?? '');
 	let title = $state<Title | null>(null);
+	// how each file was placed in the library
+	const LINK: Record<string, string> = $derived({ existing: tx.link_adopted, hardlink: tx.link_hardlinked, hardlink_or_copy: tx.link_hardlinked, hardlink_only: tx.link_hardlinked, copy: tx.link_copied, move: tx.link_moved, symlink: tx.link_symlinked });
 	// its words in the reader's language (none in English, or until the server has them)
 	let local = $state<S['TitleTextOut'] | null>(null);
 	$effect(() => {
@@ -234,7 +235,7 @@
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 	async function runItem(a: Act, item: string) {
 		clearTimeout(toastTimer);
-		toast = `${a.label}: working…`;
+		toast = tx.action_working(srv(a.label));
 		try {
 			toast = await runAction(a, item);
 			await load(); // its files and history, as the plugin left them
@@ -1185,7 +1186,7 @@
 								<td><input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
 								<td class="act">
 									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title={tx.search_for_this_and_grab_the(itemWord)}>{tx.search}</button>
-									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{a.label}</button>{/if}{/each}
+									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{srv(a.label)}</button>{/if}{/each}
 								</td>
 								<td class="rest"></td>
 							</tr>
@@ -1234,7 +1235,7 @@
 											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
 											{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
 												{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
-													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{a.label}</button>
+													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
 												{/if}
 											{/each}
 										</div>
@@ -1285,7 +1286,7 @@
 											</td>
 											<td class="act">
 												<button class="small" onclick={() => chooseEpisode(x.number, e)} disabled={!!busy || !aired(e)} title={tx.search_and_choose_a_release}>{tx.search}</button>
-												{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || e.wanted.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, e.wanted.id)}>{a.label}</button>{/if}{/each}
+												{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || e.wanted.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, e.wanted.id)}>{srv(a.label)}</button>{/if}{/each}
 											</td>
 											<td class="rest"></td>
 										</tr>

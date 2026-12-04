@@ -1647,6 +1647,12 @@ export const en = {
 	messages_in: 'Messages in',
 	action_failed: (label: string, why: unknown) => `${label} failed: ${why}`,
 	see_activity: 'see Activity',
+	action_working: (label: string) => `${label}: working…`,
+	link_adopted: 'adopted where it was',
+	link_hardlinked: 'hardlinked',
+	link_copied: 'copied',
+	link_moved: 'moved',
+	link_symlinked: 'symlinked',
 };
 
 /** Every language has every message, with the same parameters. */
