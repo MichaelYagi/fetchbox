@@ -399,12 +399,15 @@ class TmdbProvider(MetadataProvider):
         """The title's name, tagline, overview, genres, poster and (``episodes``) episode
         names as TMDB's people translated them into ``lang`` (empty where nobody has)."""
         tag = SOURCE_LANGUAGES[lang].tmdb
+        # TMDB keeps translations by language and country ("pt" + "BR"): the language's,
+        # the country's first (pt-BR: Brazil's, else Portugal's)
+        base, _, region = tag.partition("-")
         path = f"/movie/{tmdb_id}" if kind == "movie" else f"/tv/{tmdb_id}"
         d = await self._get(path, append_to_response="translations,images",
-                            include_image_language=lang)  # fmt: skip
+                            include_image_language=base)  # fmt: skip
         mine = [t for t in (d.get("translations") or {}).get("translations") or []
-                if t.get("iso_639_1") == lang]  # fmt: skip
-        mine.sort(key=lambda t: t.get("iso_3166_1") != tag[3:])  # its home country's first
+                if t.get("iso_639_1") == base]  # fmt: skip
+        mine.sort(key=lambda t: t.get("iso_3166_1") != region)  # its home country's first
         data: dict[str, Any] = (mine[0].get("data") or {}) if mine else {}
         genres = await self._genre_names("movie" if kind == "movie" else "tv", tag)
         out = LocalText(
@@ -414,7 +417,7 @@ class TmdbProvider(MetadataProvider):
             genres=[genres[g["id"]] for g in d.get("genres") or [] if g.get("id") in genres],
         )
         posters = [p for p in (d.get("images") or {}).get("posters") or []
-                   if p.get("iso_639_1") == lang and p.get("file_path")]  # fmt: skip
+                   if p.get("iso_639_1") == base and p.get("file_path")]  # fmt: skip
         if posters:
             best = max(
                 posters, key=lambda p: (p.get("vote_average") or 0, p.get("vote_count") or 0)

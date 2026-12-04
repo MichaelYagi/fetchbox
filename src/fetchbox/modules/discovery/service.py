@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
+from collections.abc import Awaitable
 from typing import Any
 
 import httpx
@@ -66,6 +67,14 @@ def problem(exc: MetadataError) -> ProblemError:
         "unavailable": (502, "Bad Gateway"),
     }[exc.kind]
     return ProblemError(status, title, exc.message, slug=f"metadata-{exc.kind.replace('_', '-')}")
+
+
+async def _or_none[T](work: Awaitable[T]) -> T | None:
+    """What ``work`` gives, None when the source fails (MetadataError)."""
+    try:
+        return await work
+    except MetadataError:
+        return None
 
 
 class DiscoveryService:
@@ -238,20 +247,26 @@ class DiscoveryService:
         with what TMDB has in that language in their place (name, overview, tagline,
         genres, poster, cast's characters and names, trailer, seasons' and episodes'
         names)."""
-        en: MovieDetail | SeriesDetail = await (
+        local = self.local_provider(lang)
+        key = ("local-detail", lang, kind, tmdb_id)
+        if local is not None and (hit := self._cache.get(key)) is not None:
+            return hit  # type: ignore[no-any-return]
+        english: Awaitable[MovieDetail | SeriesDetail] = (
             self.movie(tmdb_id) if kind == "movie" else self.series(tmdb_id)
         )
-        local = self.local_provider(lang)
         if local is None:
-            return en
-        key = ("local-detail", lang, kind, tmdb_id)
-        if (hit := self._cache.get(key)) is not None:
-            return hit  # type: ignore[no-any-return]
-        try:
-            text = await local.local_text(kind, tmdb_id, lang, episodes=False)
-            other = await (local.get_movie(str(tmdb_id)) if kind == "movie"
-                           else local.get_series(str(tmdb_id)))  # fmt: skip
-        except MetadataError:
+            return await english
+        theirs_detail: Awaitable[MovieDetail | SeriesDetail] = (
+            local.get_movie(str(tmdb_id)) if kind == "movie" else local.get_series(str(tmdb_id))
+        )
+        # the English and that language's at once (each its own requests to TMDB); English
+        # only, should that language's fail
+        en, text, other = await asyncio.gather(
+            english,
+            _or_none(local.local_text(kind, tmdb_id, lang, episodes=False)),
+            _or_none(theirs_detail),
+        )  # fmt: skip
+        if text is None or other is None:
             return en
         theirs = {c.tmdb_id: c for c in other.cast if c.tmdb_id}
         # people's names: as TMDB's cast in that language writes them, else as they're

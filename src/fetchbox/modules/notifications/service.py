@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001, E501  (the Japanese wording: full-width punctuation, long lines)
 """Notifications: which events reach which target, and what the message says.
 
 Routing lives here, not in the providers (spec): each target lists the events it wants;
@@ -18,6 +17,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from fetchbox.core import lang as languages
 from fetchbox.core.concurrency import check_if_match
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, ProblemError
@@ -96,61 +96,7 @@ EVENTS: dict[str, tuple[str, bool, Maker]] = {
 DEFAULT_EVENTS = [k for k, (_, on, _) in EVENTS.items() if on]
 
 
-def _ja_downloaded(d: dict[str, Any]) -> tuple[str, str]:
-    al = d.get("album")
-    if isinstance(al, dict) and al.get("name"):
-        songs = al.get("songs") or []
-        what = songs[0] if len(songs) == 1 else f"{al['name']}{_year(al)}"
-        n = int(al.get("tracks") or 0)
-        line = " · ".join(x for x in (f"{n} トラック" if n else "", d.get("quality")) if x)
-        folder = str(d.get("path") or "").rsplit("/", 1)[0]
-        return f"{d.get('name', '')} の {what} をダウンロードしました", "\n".join(
-            x for x in (line, folder) if x
-        )
-    return f"{d.get('name', '')}{_year(d)} をダウンロードしました", "\n".join(
-        x for x in (d.get("path"), d.get("quality")) if x
-    )
-
-
-_HEALTH_JA = {"ok": "正常", "warning": "警告", "error": "エラー"}
-
-# event -> (title, body) in Japanese, from the event's values (the same as EVENTS' English)
-EVENTS_JA: dict[str, Callable[[dict[str, Any]], tuple[str, str]]] = {
-    "import.completed": _ja_downloaded,
-    "file.upgraded": lambda d: (f"{d.get('name', '')} をアップグレードしました", d.get("path") or ""),
-    "download.failed": lambda d: (
-        f"ダウンロードに失敗しました：{d.get('name', '')}",
-        (d.get("error") or "") + "\nFetchbox が別のリリースを探します。",
-    ),
-    "import.failed": lambda d: (f"{d.get('name', '')} を取り込めませんでした", d.get("error") or ""),
-    "storage.offline": lambda d: (
-        f"ライブラリフォルダがオフラインです：{d.get('name', '')}",
-        f"{d.get('path', '')}\n{d.get('message', '')}".strip(),
-    ),
-    "storage.low_space": lambda d: (
-        f"空き容量が不足しています：{d.get('name', '')}", d.get("message") or ""
-    ),
-    "search.refused": lambda d: (
-        f"{d.get('what', '')} が見つかりましたが、どれも取得しませんでした",
-        (d.get("text") or "")
-        + "\nそのページで、大きいファイルを許可するか、リリースを選んでください。",
-    ),
-    "release.grabbed": lambda d: (
-        f"{d.get('name', '')} を取得しました",
-        " · ".join(x for x in (d.get("release_title"), d.get("quality"), d.get("indexer")) if x),
-    ),
-    "source.failed": lambda d: (
-        f"インデクサーが失敗しています：{d.get('name', '')}", d.get("error") or ""
-    ),
-    "media_server.refresh_failed": lambda d: (
-        f"{d.get('name', '')} は再スキャンできませんでした", d.get("error") or ""
-    ),
-    "system.health_changed": lambda d: (
-        f"Fetchbox の状態：{_HEALTH_JA.get(d.get('status', ''), d.get('status', ''))}",
-        "詳しくは「設定 > このコンピューター」",
-    ),
-}  # fmt: skip
-_BY_LANGUAGE = {"ja": EVENTS_JA}
+_BY_LANGUAGE = languages.EVENTS  # each language's: fetchbox.core.lang
 
 
 def in_language(n: Notification, lang: str | None) -> Notification:

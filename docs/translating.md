@@ -5,40 +5,39 @@ language (the theme button, top right; kept with their account). English is the 
 every other language is a translation of it, and anything not translated shows in
 English. Japanese (`ja`) is the example to copy.
 
-`tests/test_languages.py` checks that every place below agrees, so a language can't be
-added halfway; `npm run check` (in `web/`) checks the messages.
+## Two files
 
-## The server
+A language is two files, named by its code (`ja`, or `pt-BR` with a region; on the
+server, `pt_BR.py`). Fetchbox finds them on its own: there's nothing else to edit.
 
-1. **`src/fetchbox/core/reading.py`**: an entry in `READING`:
-   - `tmdb`, `tvdb`: how TMDB (`fr-FR`) and TVDB (`fra`) name the language.
-   - `country`: where it's spoken (TVmaze lists a show's other names by country).
-   - `script`, `own_letters`: only for a language not written in Latin letters (they
-     tell a name written in it from an English one: cast names).
-   - `genre_suffix`, `genre_fixes`: tidying of what Wikidata and TMDB have in it, if needed.
-2. **The `Literal` lists** of languages: `MePatch.language`
-   (`modules/auth/schemas.py`), `TargetIn.language` and `TargetPatch.language`
-   (`modules/notifications/router.py`).
-3. **`src/fetchbox/core/wording.py`**: the bell's notices (`RULES`), email and push
-   subjects (`SUBJECTS`, `NOTICE_WORD`).
-4. **`src/fetchbox/modules/notifications/service.py`**: `_BY_LANGUAGE`, the
-   notification targets' messages (Discord, email…), worded from each event's values.
+- **`web/src/lib/i18n/ja.ts`**: everything the web page shows in the language.
+  - `tmdb`: TMDB's tag for it (`ja-JP`): links to TMDB open in it.
+  - `style`: how its text is set: `fonts` (its system fonts first), and line breaking,
+    if it needs its own (Japanese: no line starting with 。、」). Leave it out for a
+    language the page's own fonts already show well.
+  - `messages`: every message in `en.ts`, translated. It's typed against `en.ts`: a
+    missing message, or one with different parameters, fails `npm run check`.
+  - `server`: the server's English the page rewords (health checks, rejections,
+    errors…), and `activity`: the activity log, one line per event. The tests check each
+    English text is still one the server writes, and every event is covered.
+- **`src/fetchbox/core/lang/ja.py`**: what the server needs for it.
+  - `TMDB`, `TVDB`, `COUNTRY`: how TMDB (`fr-FR`) and TVDB (`fra`) name the language, and
+    where it's spoken (TVmaze lists shows' other names by country).
+  - `SCRIPT`, `OWN_LETTERS`: only for a language not written in Latin letters (they tell
+    a person's name written in it from an English one: cast names).
+  - `GENRE_SUFFIX`, `GENRE_FIXES`: tidying of what Wikidata and TMDB have in it, if needed.
+  - `NOTICES`, `SUBJECTS`, `NOTICE_WORD`: the bell's notices and the subjects of the
+    emails and pushes people get of them; `EVENTS`: messages to notification targets
+    (Discord, email…), worded from each event's values.
+
+Copy both, rename them, and translate the strings, keeping each `{placeholder}` (its
+order may change). The language's name in the menu is its own (日本語, Русский), from
+the browser. `tests/test_languages.py` checks each language has both files and that each
+says what it needs to.
 
 Titles' names, summaries, posters, episode and cast names then come in that language
 from TMDB, TVDB, Wikidata, Wikipedia and TVmaze on their own (fetched in the background
 once someone reads Fetchbox in it), with English wherever a source has none.
-
-## The web page (`web/src/lib/i18n/`)
-
-1. **`index.svelte.ts`**: an entry in `LANGUAGES` (its name written in itself, and TMDB's
-   tag), and its pack in `PACKS`.
-2. **`xx.ts`**: every message in `en.ts`, translated. It's typed against `en.ts`: a
-   missing message, or one with different parameters, fails `npm run check`.
-3. **`serverText_xx.ts`**: the server's English it rewords (`SERVER_XX`: health checks,
-   rejections, errors…; `ACTIVITY_XX`: the activity log, one line per event). The tests
-   check each English text is still one the server writes, and every event is covered.
-4. **`../app.css`**: a font rule like `html:lang(ja)`, for a language whose letters need
-   their own fonts.
 
 ## Plugins
 

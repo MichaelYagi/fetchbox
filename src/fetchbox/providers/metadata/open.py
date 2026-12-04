@@ -182,10 +182,12 @@ class OpenProvider(MetadataProvider):
 
     # ---- requests ---------------------------------------------------------------------------
 
-    async def _get(self, url: str, source: str, **params: Any) -> Any:
+    async def _get(
+        self, url: str, source: str, *, _headers: dict[str, str] | None = None, **params: Any
+    ) -> Any:
         for attempt in range(2):
             try:
-                r = await self._http.get(url, params=params or None)
+                r = await self._http.get(url, params=params or None, headers=_headers)
             except httpx.HTTPError as exc:
                 raise MetadataError(
                     "unavailable", f"{source} unreachable: {type(exc).__name__}"
@@ -229,7 +231,7 @@ class OpenProvider(MetadataProvider):
     ) -> dict[str, Any]:
         out: dict[str, Any] = {}
         ids = list(dict.fromkeys(i for i in ids if i))
-        sites = {} if all_sites else {"sitefilter": "enwiki"}
+        sites: dict[str, Any] = {} if all_sites else {"sitefilter": "enwiki"}
         for i in range(0, len(ids), 50):
             data = await self._get(
                 WIKIDATA_API, "Wikidata", action="wbgetentities", ids="|".join(ids[i:i + 50]),
@@ -538,22 +540,34 @@ class OpenProvider(MetadataProvider):
         out = LocalText()
         if item is None:
             return out
-        wiki = f"{lang}wiki"
+        # Wikipedia is by language ("pt", "zh"); Wikidata's labels by language and region
+        # too ("pt-br", "zh-cn"): the region's first, else the language's
+        base = lang.split("-")[0]
+        wanted = list(dict.fromkeys([lang.lower(), base]))
+        wiki = f"{base}wiki"
+
+        def label(ent: dict[str, Any]) -> str | None:
+            labels = ent.get("labels") or {}
+            return next(
+                (labels[c]["value"] for c in wanted if (labels.get(c) or {}).get("value")), None
+            )
+
         data = await self._get(
             WIKIDATA_API, "Wikidata", action="wbgetentities", ids=item,
-            props="labels|claims|sitelinks", languages=lang, sitefilter=wiki, format="json",
+            props="labels|claims|sitelinks", languages="|".join(wanted), sitefilter=wiki,
+            format="json",
         )  # fmt: skip
         e = (data.get("entities") or {}).get(item) or {}
-        out.name = ((e.get("labels") or {}).get(lang) or {}).get("value") or None
+        out.name = label(e)
         genres = [g for v in _values(e, P_GENRE) if (g := _qid(v))]
         if genres:
             labels = await self._get(
                 WIKIDATA_API, "Wikidata", action="wbgetentities", ids="|".join(genres[:20]),
-                props="labels", languages=lang, format="json",
+                props="labels", languages="|".join(wanted), format="json",
             )  # fmt: skip
             for g in genres[:20]:
                 ent = (labels.get("entities") or {}).get(g) or {}
-                name = ((ent.get("labels") or {}).get(lang) or {}).get("value") or ""
+                name = label(ent) or ""
                 # "SF映画" (SF film), "スリラーTVシリーズ": the genre itself, as in English
                 if suffix := SOURCE_LANGUAGES[lang].genre_suffix:
                     name = suffix.sub("", name).strip()
@@ -562,9 +576,10 @@ class OpenProvider(MetadataProvider):
         if page := ((e.get("sitelinks") or {}).get(wiki) or {}).get("title"):
             try:
                 summary = await self._get(
-                    f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/"
+                    f"https://{base}.wikipedia.org/api/rest_v1/page/summary/"
                     + quote(page.replace(" ", "_"), safe=""),
                     "Wikipedia",
+                    _headers={"Accept-Language": lang.lower()},  # (zh-cn: simplified)
                 )
                 out.overview = (summary.get("extract") or "").strip() or None
             except MetadataError:

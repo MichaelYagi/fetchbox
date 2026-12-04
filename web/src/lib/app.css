@@ -123,13 +123,13 @@ body {
 		Roboto,
 		sans-serif;
 }
-/* Japanese (the reader's language, <html lang="ja">): the system's Japanese fonts first,
-   and Japanese line breaking (no line starting with 。、」 and the like). English is untouched. */
-html:lang(ja),
-html:lang(ja) body {
-	font-family: system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', Meiryo, 'Noto Sans JP', 'Segoe UI', Roboto, sans-serif;
-	line-break: strict;
-	overflow-wrap: anywhere;
+/* Another language's fonts and line breaking (its file's style, set on <html> while it's
+   read: Japanese, its fonts first and no line starting with 。、」). English is untouched. */
+html[data-lang-style],
+html[data-lang-style] body {
+	font-family: var(--lang-fonts);
+	line-break: var(--lang-line-break, auto);
+	overflow-wrap: var(--lang-wrap, normal);
 }
 a {
 	color: var(--accent);

@@ -30,9 +30,10 @@ async def search(
     return await _svc(request).search(q, kind, year)
 
 
-_LANG = Query(None, pattern=r"^[a-z]{2}$", description="For someone reading Fetchbox in "
-              "another language (ja): what TMDB has in it in place of the English (a TMDB "
-              "key needed; English where none)")  # fmt: skip
+_LANG = Query(None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$",
+              description="For someone reading Fetchbox in another language (ja, pt-BR): "
+              "what TMDB has in it in place of the English (a TMDB key needed; English "
+              "where none)")  # fmt: skip
 
 
 @router.get("/movies/{tmdb_id}", response_model=MovieDetail, dependencies=_read, responses=_errors)
@@ -58,7 +59,7 @@ class LocalSummary(BaseModel):
 @router.get("/local", response_model=dict[str, LocalSummary], dependencies=_read)
 async def local(
     request: Request,
-    language: str = Query(pattern=r"^[a-z]{2}$"),
+    language: str = Query(pattern=r"^[a-z]{2}(-[A-Z]{2})?$"),
     ids: str = Query(max_length=2000, description='"movie:603,series:95396", at most 60'),
 ) -> dict[str, LocalSummary]:
     """Search results' and trending titles' names, overviews and posters in

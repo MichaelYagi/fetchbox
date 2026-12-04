@@ -178,3 +178,54 @@ async def test_search_trending_and_the_title_page_in_japanese(
     assert (
         await client.get("/discovery/movies/438631", params={"language": "en"})
     ).json() == english
+
+
+async def test_a_language_with_a_region(monkeypatch: pytest.MonkeyPatch) -> None:
+    """pt-BR: TMDB's Portuguese, Brazil's before Portugal's; Wikidata's Brazilian label,
+    else the Portuguese one; Portuguese Wikipedia."""
+    from fetchbox.core.reading import READING, Reading
+    from fetchbox.providers.metadata.open import OpenProvider
+    from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
+
+    monkeypatch.setitem(
+        READING, "pt-BR", Reading(code="pt-BR", tmdb="pt-BR", tvdb="por", country="BR")
+    )
+    asked: list[httpx.Request] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        asked.append(req)
+        q, path = req.url.params, req.url.path
+        if path.endswith("/movie/603"):
+            assert q["include_image_language"] == "pt"
+            return httpx.Response(200, json={"genres": [], "translations": {"translations": [
+                {"iso_639_1": "pt", "iso_3166_1": "PT", "data": {"title": "Matrix (PT)"}},
+                {"iso_639_1": "pt", "iso_3166_1": "BR",
+                 "data": {"title": "Matrix", "overview": "Neo…"}},
+            ]}, "images": {"posters": [{"iso_639_1": "pt", "file_path": "/pt.jpg"},
+                                       {"iso_639_1": "en", "file_path": "/en.jpg"}]}})  # fmt: skip
+        if path.startswith("/3/genre/"):
+            return httpx.Response(200, json={"genres": []})
+        if req.url.host == "query.wikidata.org":
+            return httpx.Response(200, json={"results": {"bindings": [
+                {"item": {"value": "http://www.wikidata.org/entity/Q83495"}}]}})  # fmt: skip
+        if req.url.host == "www.wikidata.org":
+            assert q["languages"] == "pt-br|pt" and q.get("sitefilter", "ptwiki") == "ptwiki"
+            return httpx.Response(200, json={"entities": {"Q83495": {
+                "labels": {"pt": {"value": "Matrix (pt)"}, "pt-br": {"value": "Matrix (br)"}},
+                "sitelinks": {"ptwiki": {"title": "The Matrix"}}, "claims": {}}}})  # fmt: skip
+        if req.url.host == "pt.wikipedia.org":
+            return httpx.Response(200, json={"extract": "Matrix é um filme…"})
+        return httpx.Response(404)
+
+    tmdb = TmdbProvider(TmdbSettings(api_key=V3_KEY), transport=httpx.MockTransport(handle))
+    t = await tmdb.local_text("movie", 603, "pt-BR")
+    await tmdb.aclose()
+    assert (t.name, t.overview) == ("Matrix", "Neo…")  # Brazil's
+    assert t.poster_url and t.poster_url.endswith("/pt.jpg")
+
+    wd = OpenProvider(transport=httpx.MockTransport(handle))
+    w = await wd.local_text("movie", "pt-BR", tmdb_id=603)
+    await wd.aclose()
+    assert (w.name, w.overview) == ("Matrix (br)", "Matrix é um filme…")
+    sent = [r for r in asked if r.url.host == "pt.wikipedia.org"]
+    assert sent and sent[0].headers["accept-language"] == "pt-br"

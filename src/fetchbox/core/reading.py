@@ -1,16 +1,17 @@
-"""The languages people can read Fetchbox in, other than English: everything the server
-needs to know about one, in one place. Adding a language is an entry here plus its words
-(docs/translating.md); the tests check every other place that lists them agrees.
-
-For each: how the metadata sources name it (TMDB, TVDB, a country for TVmaze), how to tell
-a name is written in it (cast names: a person's name in that language's script), and
-fixes to what a source has in it (Wikidata's genre labels' "film" ending, a genre TMDB
-mistranslates)."""
+"""The languages people can read Fetchbox in, other than English, as the server uses them:
+from each language's module in fetchbox.core.lang (how the metadata sources name it, how
+to tell a name is written in it, fixes to what a source has in it). Adding a language is
+adding its module there, and its web file (docs/translating.md)."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Annotated
+
+from pydantic import AfterValidator, WithJsonSchema
+
+from fetchbox.core import lang
 
 
 @dataclass(frozen=True)
@@ -36,13 +37,27 @@ class Reading:
 
 
 READING: dict[str, Reading] = {
-    "ja": Reading(
-        code="ja", tmdb="ja-JP", tvdb="jpn", country="JP",
-        script=re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]"),  # kana, kanji
-        own_letters=re.compile(r"[\u3040-\u30ff]"),  # hiragana, katakana
-        genre_suffix=re.compile(r"(映画|TVシリーズ|テレビシリーズ|テレビドラマ)$"),
-        genre_fixes={"履歴": "歴史"},  # TMDB's "History" as 履歴 (a log)
-    ),
+    code: Reading(
+        code=code, tmdb=m.TMDB, tvdb=m.TVDB, country=m.COUNTRY,
+        script=getattr(m, "SCRIPT", None), own_letters=getattr(m, "OWN_LETTERS", None),
+        genre_suffix=getattr(m, "GENRE_SUFFIX", None), genre_fixes=getattr(m, "GENRE_FIXES", {}),
+    )
+    for code, m in lang.MODULES.items()
 }  # fmt: skip
 
 UI_LANGUAGES: tuple[str, ...] = ("en", *READING)
+
+
+def _known(code: str) -> str:
+    if code not in UI_LANGUAGES:
+        raise ValueError(f"not a language Fetchbox is read in: {', '.join(UI_LANGUAGES)}")
+    return code
+
+
+# a field taking one of them (a request's "language"): its schema lists them, as a
+# Literal's would
+UiLanguage = Annotated[
+    str,
+    AfterValidator(_known),
+    WithJsonSchema({"type": "string", "enum": list(UI_LANGUAGES)}),
+]
