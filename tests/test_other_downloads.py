@@ -22,12 +22,14 @@ from tests.torrents import Made, make_torrent, seeder, until
 KURUMI = "FX战士久留美 / FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]"
 DUNE = "Dune.2021.1080p.WEB-DL.DDP5.1.Atmos.H.264-FLUX"
 MB = 1024 * 1024
+# the torrent's own name (a folder on disk): Windows has no "/" or trailing space in one
+TORRENT = "FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]"
 WHEN = "Thu, 03 Dec 2026 10:00:00 +0000"
 
 
 @pytest.fixture
 async def made(tmp_path: Path) -> Made:
-    return make_torrent(tmp_path / "seedroot", KURUMI, {f"{KURUMI}.mkv": 2 * MB})
+    return make_torrent(tmp_path / "seedroot", TORRENT, {f"{TORRENT}.mkv": 2 * MB})
 
 
 @pytest.fixture
@@ -89,7 +91,7 @@ async def test_a_release_downloaded_as_it_is(
     await until(running, within=20)
     d = (await c.get("/downloads")).json()[0]
     assert d["in_library"] is False and d["title_id"] is None
-    assert d["save_path"] == folder and d["name"] == KURUMI
+    assert d["save_path"] == folder and d["name"] == KURUMI  # (the release's name)
     engine_of(server).connect_peer(made.info_hash, "127.0.0.1", seed.listen_port or 0)
 
     async def done() -> bool:
@@ -99,14 +101,14 @@ async def test_a_release_downloaded_as_it_is(
     finished = (await c.get(f"/downloads/{d['id']}")).json()
     # never imported: nothing in the library, the file where it downloaded
     assert finished["imported_to"] is None and finished["in_library"] is False
-    assert (Path(folder) / KURUMI / f"{KURUMI}.mkv").is_file() or (
-        Path(folder) / f"{KURUMI}.mkv"
+    assert (Path(folder) / TORRENT / f"{TORRENT}.mkv").is_file() or (
+        Path(folder) / f"{TORRENT}.mkv"
     ).is_file()
     assert await server.app.state.media.all_titles() == []  # nothing added to the library
     # removing it with its files: they go (it's the only copy, and you asked)
     r = await c.delete(f"/downloads/{d['id']}", params={"delete_data": True})
     assert r.status_code == 204
-    await until(lambda: _gone(Path(folder) / KURUMI), within=10)
+    await until(lambda: _gone(Path(folder) / TORRENT), within=10)
     assert (await c.get("/blocklist")).json() == []
 
 
