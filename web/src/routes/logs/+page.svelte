@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	// Live logs: what Fetchbox is writing to its log, as it happens. New lines every two
 	// seconds (paused while you read, or with Pause); filtered by level, area and text;
 	// a line opens to show all it says.
@@ -7,12 +8,12 @@
 
 	type Line = S['LogLineOut'];
 	const KEEP = 2000; // lines shown at most (the oldest go)
-	const LEVELS: [string, string][] = [
-		['debug', 'Everything'],
-		['info', 'Info and up'],
-		['warning', 'Warnings and errors'],
-		['error', 'Errors only']
-	];
+	const LEVELS: [string, string][] = $derived([
+		['debug', tx.level_everything],
+		['info', tx.level_info],
+		['warning', tx.level_warning],
+		['error', tx.level_error]
+	]);
 
 	let lines = $state<Line[]>([]);
 	let last = 0;
@@ -101,11 +102,11 @@
 	}
 	const time = (iso: string) => {
 		const d = new Date(iso);
-		return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString([], { hour12: false });
+		return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString(i18n.locale ?? [], { hour12: false });
 	};
 	const day = (iso: string) => {
 		const d = new Date(iso);
-		return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+		return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(i18n.locale);
 	};
 	const tone = (l: string) => (l === 'error' || l === 'critical' ? 'error' : l === 'warning' ? 'warn' : l === 'debug' ? 'muted' : 'ok');
 	// a line's details in brief: key=value, the long ones left for its open view
@@ -117,40 +118,40 @@
 			.join('  ');
 </script>
 
-<svelte:head><title>Logs · Fetchbox</title></svelte:head>
+<svelte:head><title>{tx.logs_fetchbox}</title></svelte:head>
 
 <main class="page stack">
 	<div class="spread head">
 		<div>
-			<a class="small" href="/settings/data#logs">← Settings</a>
-			<h1>Logs</h1>
+			<a class="small" href="/settings/data#logs">{tx.settings}</a>
+			<h1>{tx.logs}</h1>
 		</div>
 		<div class="row">
-			<button onclick={() => (paused = !paused)} aria-pressed={paused}>{paused ? '▶ Resume' : '⏸ Pause'}</button>
-			<a class="button" href="/api/v1/system/logs/download" download>Download</a>
+			<button onclick={() => (paused = !paused)} aria-pressed={paused}>{paused ? tx.resume_play : tx.pause_play}</button>
+			<a class="button" href="/api/v1/system/logs/download" download>{tx.download}</a>
 		</div>
 	</div>
 
 	<div class="card stack filters">
-		<div class="row levels" role="radiogroup" aria-label="Level">
+		<div class="row levels" role="radiogroup" aria-label={tx.level}>
 			{#each LEVELS as [v, label] (v)}
 				<button class="chip" class:on={level === v} role="radio" aria-checked={level === v} onclick={() => (level = v)}>{label}</button>
 			{/each}
 		</div>
-		<div class="row" role="group" aria-label="Areas">
-			<button class="chip" class:on={!picked.size} aria-pressed={!picked.size} onclick={() => (picked = new Set())}>All areas</button>
+		<div class="row" role="group" aria-label={tx.areas}>
+			<button class="chip" class:on={!picked.size} aria-pressed={!picked.size} onclick={() => (picked = new Set())}>{tx.all_areas}</button>
 			{#each areas as a (a)}
 				<button class="chip" class:on={picked.has(a)} aria-pressed={picked.has(a)} onclick={() => toggleArea(a)}>{a}</button>
 			{/each}
 		</div>
-		<input type="search" placeholder="Search the lines (a title, an error, an indexer…)" bind:value={text} aria-label="Search the lines" />
+		<input type="search" placeholder={tx.search_the_lines_a_title_an} bind:value={text} aria-label={tx.search_the_lines} />
 	</div>
 
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	<div class="card log" bind:this={list} onscroll={scrolled}>
 		{#if !lines.length}
-			<p class="muted">{paused ? 'Paused.' : 'No lines match yet. New ones appear here as Fetchbox writes them.'}</p>
+			<p class="muted">{paused ? tx.paused_dot : tx.no_lines_yet}</p>
 		{:else}
 			{#each lines as l, i (l.seq)}
 				{#if i === 0 || day(l.time) !== day(lines[i - 1].time)}<p class="day muted small">{day(l.time)}</p>{/if}
@@ -167,10 +168,10 @@
 		{/if}
 	</div>
 	{#if unseen && !atBottom}
-		<button class="newer primary" onclick={toBottom}>{unseen} new line{unseen === 1 ? '' : 's'} ↓</button>
+		<button class="newer primary" onclick={toBottom}>{tx.new_line(unseen, unseen === 1 ? '' : 's')}</button>
 	{/if}
 	<p class="muted small">
-		The last few thousand lines; older ones are in the downloaded logs. {paused ? 'Paused: nothing new is fetched.' : 'Live: new lines every two seconds.'}
+		{tx.the_last_few_thousand_lines_older(paused ? tx.logs_paused : tx.logs_live)}
 	</p>
 </main>
 

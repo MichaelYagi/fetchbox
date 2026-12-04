@@ -14,9 +14,9 @@ version's file names), with pytest for the test kit:
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.10.54
+R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.11.0
 pip install "$R/fetchbox_plugin_api-1.3.0-py3-none-any.whl" \
-            "$R/fetchbox-0.10.54-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
+            "$R/fetchbox-0.11.0-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 
 fetchbox plugin new hello             # fetchbox-hello/: an add-on that already works
 cd fetchbox-hello
@@ -121,6 +121,7 @@ class Subtitles(Addon):
 - **`@action(label, on="title" | "group" | "item")`** is a job run on request, given the title, group or item it was asked for. **`on="library"`** (Fetchbox 0.10.4 or later) is one button on your plugin's card in Settings > Plugins, for the whole library: `async def m(self, ctx)`. Return `{"message": "..."}` and the card shows it when the job ends.
 - **`@chooser(label, apply="method", on="title" | "group" | "item")`** (API 1.2, Fetchbox 0.10.31) is a button that opens a list to choose from: `async def m(self, ctx, item) -> Choices`. Fetchbox shows it in a dialog, with a checkbox per row and your `filters` (tags) and groups as filter chips; the rows ticked go to the `apply` method, `async def a(self, ctx, item, ids)`, run as a job like an action. `Choices(columns, items, filters=[], intro="", note="", confirm="Download", empty="")`; each `Choice(id, cells, tags=[], group="", mark="")` (`mark`: "Downloaded").
 - **`min_fetchbox = "0.10.4"`** on your `Plugin` says which Fetchbox it needs at least; an older one refuses it and says so.
+- **`translations = {"ja": {"Find missing subtitles": "ない字幕を探す", "{n} added": "{n} 件追加"}}`** on your `Plugin` (API 1.4, Fetchbox 0.11.0) gives your words in other languages, for people who read Fetchbox in one: each English text exactly as your plugin shows it (settings' titles and help, buttons, panels, table headings, messages), with `{name}` standing for a value. Fetchbox shows the translation where the text matches, and your English everywhere else; joined texts (`"English: added · French: waiting"`) are matched piece by piece. An older Fetchbox ignores it.
 - **`@every(days=, hours=, minutes=)`** is a schedule, run at most every 5 minutes. It's listed with your plugin's name; people can change its interval or run it now.
 - Each job has a 10 minute time limit. A job may return a dict: it's kept as the job's result.
 - `self.settings` is your add-on's validated settings.

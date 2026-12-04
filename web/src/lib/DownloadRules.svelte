@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { localKind } from '#lib/i18n/serverText.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { defaultProfileId } from '#lib/kinds.ts';
@@ -32,12 +34,12 @@
 	// a plugin's media types (Comics): each gets a tab, from what the plugin declares
 	let kinds = $state<S['MediaKindOut'][]>([]);
 	$effect(() => {
-		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (kinds = k)).catch(() => {});
+		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (kinds = k.map(localKind))).catch(() => {});
 	});
 	const TABS = $derived<[string, string][]>([
-		['movie', 'Movies'], ['series', 'TV'], ['music', 'Music'],
+		['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music],
 		...kinds.map((k) => [k.id, k.plural] as [string, string]),
-		['everything', 'Everything']
+		['everything', tx.tab_everything]
 	]);
 
 	let tab = $state('movie');
@@ -96,7 +98,7 @@
 	const saveRules = () =>
 		act('rules', async () => {
 			await patch('/system/config', { rules, search });
-		}, 'Saved. New searches and new titles follow these rules.');
+		}, tx.rules_saved);
 
 	// ---- quality profiles ----------------------------------------------------------------
 
@@ -125,7 +127,7 @@
 	});
 	// sizes are stored per minute; shown in the type's own terms
 	const MINUTES = $derived(tab === 'movie' ? 120 : 45);
-	const per = $derived(tab === 'movie' ? 'a 2-hour movie' : tab === 'series' ? 'a 45-minute episode' : 'a 45-minute album');
+	const per = $derived(tab === 'movie' ? tx.per_2h_movie : tab === 'series' ? tx.per_45m_episode : tx.per_45m_album);
 	// the axis (GB): from the smallest to the largest anyone would want
 	const AXIS = $derived<[number, number]>(tab === 'movie' ? [0.1, 200] : tab === 'series' ? [0.05, 80] : [10, 5000]);
 	// music in MB per album (0.1 GB reads worse than 110 MB); video in GB
@@ -184,7 +186,7 @@
 		act('profile', async () => {
 			const d = editing!;
 			const ladder = [...catalog].reverse().filter((t) => d.on.has(t.name)); // worst first
-			if (!ladder.length) throw new Error('Choose at least one quality');
+			if (!ladder.length) throw new Error(tx.choose_one_quality);
 			const cutoff = d.on.has(d.cutoff) ? d.cutoff : ladder[ladder.length - 1].name;
 			const sizes: Record<string, S['SizeLimit']> = {};
 			// only the sizes changed from the defaults: the rest follow the defaults as they change
@@ -198,7 +200,7 @@
 			await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, upgrade_allowed: d.upgrades, sizes }, d.etag);
 			await load();
 			pick(d.id);
-		}, 'Quality profile saved.');
+		}, tx.profile_saved);
 
 	const newProfile = () =>
 		act('new', async () => {
@@ -208,16 +210,16 @@
 			const made = await post<Profile>('/quality-profiles', { ...spec, name: `${from.name} (copy)` });
 			await load();
 			pick(made.id);
-		}, 'A copy to edit: rename it and change what you like.');
+		}, tx.profile_copy_made);
 
 	const removeProfile = async () => {
 		const d = editing!;
-		if (!(await ask(`Delete the quality profile ${d.name}? Titles using it keep it until you change them.`, 'Delete', true))) return;
+		if (!(await ask(tx.profile_delete_confirm(d.name), tx.delete, true))) return;
 		await act('delete', async () => {
 			await del(`/quality-profiles/${d.id}`, undefined, d.etag);
 			await load();
 			pick(null);
-		}, 'Deleted.');
+		}, tx.deleted);
 	};
 
 	// ---- release names -------------------------------------------------------------------
@@ -242,9 +244,9 @@
 		}, 400);
 	});
 
-	const MODES: [string, string][] = [['all', 'Every episode'], ['future', 'New episodes only'], ['first_season', 'The first season'], ['latest_season', 'The latest season'], ['none', 'None (choose later)']];
-	const WHEN: [string, string][] = [['released', 'Once released (digital or disc)'], ['in_cinemas', 'Once in cinemas'], ['announced', 'As soon as announced']];
-	const ALBUMS: [string, string][] = [['album', 'Albums'], ['ep', 'EPs'], ['single', 'Singles'], ['live', 'Live'], ['compilation', 'Compilations'], ['other', 'Other']];
+	const MODES: [string, string][] = $derived([['all', tx.series_mode_all], ['future', tx.series_mode_future], ['first_season', tx.series_mode_first], ['latest_season', tx.series_mode_latest], ['none', tx.series_mode_none]]);
+	const WHEN: [string, string][] = $derived([['released', tx.when_released], ['in_cinemas', tx.when_in_cinemas], ['announced', tx.when_announced]]);
+	const ALBUMS: [string, string][] = $derived([['album', tx.albums_album], ['ep', tx.albums_ep], ['single', tx.albums_single], ['live', tx.albums_live], ['compilation', tx.albums_compilation], ['other', tx.albums_other]]);
 </script>
 
 <div class="tabs" role="tablist">
@@ -259,36 +261,36 @@
 	{@const kind = tab as Kind}
 	<!-- 1. quality -->
 	<div class="card stack">
-		<h3>Quality</h3>
+		<h3>{tx.quality}</h3>
 		<label class="field"
-			><span>Default quality for new {kind === 'movie' ? 'movies' : kind === 'series' ? 'shows' : 'artists'}</span>
+			><span>{tx.default_quality_for_new(kind === 'movie' ? 'movies' : kind === 'series' ? 'shows' : 'artists')}</span>
 			<select value={effectiveDefault(kind)} onchange={(e) => (kr.default_profile_id = e.currentTarget.value)}>
 				{#each mine as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 			</select></label
 		>
-		{#if others(kind)}<p class="muted small">{others(kind)} {kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist'}{others(kind) === 1 ? ' uses' : 's use'} another quality (chosen on its page).</p>{/if}
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
+		{#if others(kind)}<p class="muted small">{tx.another_quality_chosen_on_its_page(others(kind), kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist', others(kind) === 1 ? ' uses' : 's use')}</p>{/if}
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 
 		{#if editing}
 			<div class="editor stack">
 				<div class="row">
-					<strong>Edit a profile</strong>
+					<strong>{tx.edit_a_profile}</strong>
 					<select value={editing.id} onchange={(e) => pick(e.currentTarget.value)}>
 						{#each mine as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 					</select>
-					<button class="small" onclick={newProfile} disabled={!!busy}>New (a copy)</button>
-					<button class="small danger" onclick={removeProfile} disabled={!!busy}>Delete</button>
+					<button class="small" onclick={newProfile} disabled={!!busy}>{tx.new_a_copy}</button>
+					<button class="small danger" onclick={removeProfile} disabled={!!busy}>{tx.delete}</button>
 				</div>
-				<label class="field"><span>Name</span><input bind:value={editing.name} /></label>
-				<div class="tiers" role="table" aria-label="Qualities">
+				<label class="field"><span>{tx.name}</span><input bind:value={editing.name} /></label>
+				<div class="tiers" role="table" aria-label={tx.qualities}>
 					<div class="tier head" role="row">
-						<span role="columnheader">Allowed</span><span role="columnheader">Quality</span><span role="columnheader" title="Once a copy is this good, no more upgrades">Good enough at</span><span role="columnheader">Sizes, {UNIT} for {per}</span>
+						<span role="columnheader">{tx.allowed}</span><span role="columnheader">{tx.quality}</span><span role="columnheader" title={tx.once_a_copy_is_this_good}>{tx.good_enough_at}</span><span role="columnheader">{tx.sizes_for(UNIT, per)}</span>
 					</div>
 					{#each catalog as t (t.name)}
 						<div class="tier" class:off={!editing.on.has(t.name)} role="row">
-							<span class="allow" role="cell"><input type="checkbox" checked={editing.on.has(t.name)} aria-label="Allow {t.name}" onchange={(e) => { const on = new Set(editing!.on); if (e.currentTarget.checked) on.add(t.name); else on.delete(t.name); editing!.on = on; }} /></span>
+							<span class="allow" role="cell"><input type="checkbox" checked={editing.on.has(t.name)} aria-label={tx.allow(t.name)} onchange={(e) => { const on = new Set(editing!.on); if (e.currentTarget.checked) on.add(t.name); else on.delete(t.name); editing!.on = on; }} /></span>
 							<span class="qname" role="cell">{t.name}</span>
-							<span class="enough" role="cell"><label><input type="radio" name="cutoff" checked={editing.cutoff === t.name} disabled={!editing.on.has(t.name)} aria-label="Good enough at {t.name}" onchange={() => (editing!.cutoff = t.name)} /><span class="phone-only small">Good enough</span></label></span>
+							<span class="enough" role="cell"><label><input type="radio" name="cutoff" checked={editing.cutoff === t.name} disabled={!editing.on.has(t.name)} aria-label={tx.good_enough_at_2(t.name)} onchange={() => (editing!.cutoff = t.name)} /><span class="phone-only small">{tx.good_enough}</span></label></span>
 							<div class="sizes" role="cell">
 								<SizeSlider value={shown(t.name)} lo={AXIS[0]} hi={AXIS[1]} unit={UNIT} label={t.name} typical={typical(t.qualities[0])} disabled={!editing.on.has(t.name)} onchange={(v) => setSizes(t.name, v)} />
 							</div>
@@ -296,65 +298,62 @@
 					{/each}
 				</div>
 				<p class="muted small">
-					Sizes are {UNIT} for {per}, and scale with runtime. <strong>Smallest</strong> and <strong>Largest</strong> (the big handles):
-					files outside are refused (far left: no smallest; far right: no limit). <strong>Ideal</strong> (the small dot): between
-					equally good releases, the one closest to it wins. The grey band: what releases usually are. Select a handle for ◀ ▶
-					steps, or type a size. <strong>Good enough at:</strong> once a copy is this good, Fetchbox stops looking for a better one.
+					{tx.sizes_are_for_and_scale_with(UNIT, per)} <strong>{tx.smallest}</strong> {tx.and} <strong>{tx.largest}</strong> {tx.the_big_handles_files_outside_are} <strong>{tx.ideal}</strong> {tx.the_small_dot_between_equally_good} <strong>{tx.good_enough_at_3}</strong> {tx.once_a_copy_is_this_good_2}
 				</p>
-				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> Upgrade to a better copy when one turns up (up to “Good enough at”)</label>
-				<button class="primary narrow" onclick={saveProfile} disabled={!!busy}>Save profile</button>
+				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> {tx.upgrade_to_a_better_copy_when}</label>
+				<button class="primary narrow" onclick={saveProfile} disabled={!!busy}>{tx.save_profile}</button>
 			</div>
 		{/if}
 	</div>
 
 	<!-- 2. release names -->
 	<div class="card stack">
-		<h3>Release names</h3>
-		<p class="muted small">One per line. Whole words, any case, whatever separates them: “web dl” also matches WEB-DL and WEB.DL.</p>
+		<h3>{tx.release_names}</h3>
+		<p class="muted small">{tx.one_per_line_whole_words_any}</p>
 		<div class="lists">
-			<label class="field"><span>Prefer (ranks higher)</span><textarea rows="4" value={lines(kr.prefer)} onchange={(e) => (kr.prefer = words(e.currentTarget.value))} placeholder="REPACK&#10;Atmos"></textarea></label>
-			<label class="field"><span>Never</span><textarea rows="4" value={lines(kr.never)} onchange={(e) => (kr.never = words(e.currentTarget.value))} placeholder="x265"></textarea></label>
-			<label class="field"><span>Must include one of</span><textarea rows="4" value={lines(kr.must)} onchange={(e) => (kr.must = words(e.currentTarget.value))} placeholder="(rarely needed)"></textarea></label>
+			<label class="field"><span>{tx.prefer_ranks_higher}</span><textarea rows="4" value={lines(kr.prefer)} onchange={(e) => (kr.prefer = words(e.currentTarget.value))} placeholder={tx.repack_atmos}></textarea></label>
+			<label class="field"><span>{tx.never}</span><textarea rows="4" value={lines(kr.never)} onchange={(e) => (kr.never = words(e.currentTarget.value))} placeholder="x265"></textarea></label>
+			<label class="field"><span>{tx.must_include_one_of}</span><textarea rows="4" value={lines(kr.must)} onchange={(e) => (kr.must = words(e.currentTarget.value))} placeholder={tx.rarely_needed}></textarea></label>
 		</div>
 		<details>
-			<summary>Advanced patterns ({kr.patterns.length})</summary>
-			<p class="muted small">Regular expressions, each with a score: positive ranks a release higher, negative lower.</p>
+			<summary>{tx.advanced_patterns(kr.patterns.length)}</summary>
+			<p class="muted small">{tx.regular_expressions_each_with_a_score}</p>
 			{#each kr.patterns as p, i (i)}
 				<div class="row">
 					<input class="grow mono" bind:value={p.pattern} placeholder={'\\bDV\\b'} />
 					<input class="score" type="number" bind:value={p.score} />
-					<input placeholder="Label" bind:value={p.name} />
-					<button class="small" onclick={() => (kr.patterns = kr.patterns.filter((_, j) => j !== i))}>Remove</button>
+					<input placeholder={tx.label} bind:value={p.name} />
+					<button class="small" onclick={() => (kr.patterns = kr.patterns.filter((_, j) => j !== i))}>{tx.remove}</button>
 				</div>
 			{/each}
-			<button class="small" onclick={() => (kr.patterns = [...kr.patterns, { pattern: '', score: 10, name: null }])}>Add a pattern</button>
+			<button class="small" onclick={() => (kr.patterns = [...kr.patterns, { pattern: '', score: 10, name: null }])}>{tx.add_a_pattern}</button>
 		</details>
 		<div class="preview stack">
-			<div class="row"><strong>Try them</strong><input class="grow" placeholder="A release name to test (empty: recent ones)" bind:value={trial} /></div>
+			<div class="row"><strong>{tx.try_them}</strong><input class="grow" placeholder={tx.a_release_name_to_test_empty} bind:value={trial} /></div>
 			{#each previewRows as r (r.title)}
 				<div class="small line">
-					{#if r.rejected}<span class="badge warn">Never</span>{:else}<span class="badge ok">OK</span>{/if}
+					{#if r.rejected}<span class="badge warn">{tx.never}</span>{:else}<span class="badge ok">{tx.ok}</span>{/if}
 					<span class="mono">{r.title}</span>
 					{#if r.rejected}<span class="muted">{r.rejected}</span>{:else if r.bonus}<span class="muted">+{r.bonus} ({r.matched.join(', ')})</span>{/if}
 				</div>
 			{:else}
-				<p class="muted small">No recent releases of this type yet: type a name above.</p>
+				<p class="muted small">{tx.no_recent_releases_of_this_type}</p>
 			{/each}
 		</div>
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 
 	<!-- 3. when adding -->
 	<div class="card stack">
-		<h3>When adding</h3>
-		<p class="muted small">What a new {kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist'} gets, from the Add page, a watchlist or an import. You can still change it for one title as you add it.</p>
+		<h3>{tx.when_adding}</h3>
+		<p class="muted small">{tx.what_a_new_gets_from_the(kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist')}</p>
 		{#if kind === 'series'}
-			<label class="field"><span>Download</span><select bind:value={kr.series_mode}>{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
+			<label class="field"><span>{tx.download}</span><select bind:value={kr.series_mode}>{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
 		{:else if kind === 'movie'}
-			<label class="field"><span>Start searching</span><select bind:value={kr.minimum_availability}>{#each WHEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
+			<label class="field"><span>{tx.start_searching}</span><select bind:value={kr.minimum_availability}>{#each WHEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
 		{:else}
 			<div class="field">
-				<span>Which releases</span>
+				<span>{tx.which_releases}</span>
 				<div class="row">
 					{#each ALBUMS as [v, l] (v)}
 						<label class="check"><input type="checkbox" checked={kr.album_kinds.includes(v)} onchange={(e) => (kr.album_kinds = e.currentTarget.checked ? [...kr.album_kinds, v] : kr.album_kinds.filter((x) => x !== v))} /> {l}</label>
@@ -362,87 +361,87 @@
 				</div>
 			</div>
 		{/if}
-		<label class="check"><input type="checkbox" bind:checked={kr.search_on_add} /> Search for it straight away</label>
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
+		<label class="check"><input type="checkbox" bind:checked={kr.search_on_add} /> {tx.search_for_it_straight_away}</label>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 {:else if rules && pk && pluginKind}
 	{@const all = pluginKind.qualities}
 	{@const on = pk.qualities?.length ? pk.qualities : all}
 	<div class="card stack">
-		<h3>Formats</h3>
-		<p class="muted small">Which formats a {pluginKind.name.toLowerCase()} title takes, best first, and when it's good enough (no more upgrades). A title can choose its own on its page.</p>
+		<h3>{tx.formats}</h3>
+		<p class="muted small">{tx.which_formats_a_title_takes_best(pluginKind.name.toLowerCase())}</p>
 		<div class="row">
 			{#each all as q (q)}
 				<label class="check"><input type="checkbox" checked={on.includes(q)} onchange={(e) => (pk.qualities = all.filter((x) => (x === q ? e.currentTarget.checked : on.includes(x))))} /> {q}</label>
 			{/each}
 		</div>
 		<label class="field"
-			><span>Good enough at</span>
+			><span>{tx.good_enough_at}</span>
 			<select value={pk.cutoff && on.includes(pk.cutoff) ? pk.cutoff : on[0]} onchange={(e) => (pk.cutoff = e.currentTarget.value)}>
 				{#each on as q (q)}<option value={q}>{q}</option>{/each}
 			</select></label
 		>
-		<label class="check"><input type="checkbox" bind:checked={pk.search_on_add} /> Search for a new title straight away</label>
-		<div class="tiers" role="table" aria-label="Sizes">
-			<div class="tier head plugin" role="row"><span role="columnheader">Format</span><span role="columnheader">Sizes, MB per {pluginItem}</span></div>
+		<label class="check"><input type="checkbox" bind:checked={pk.search_on_add} /> {tx.search_for_a_new_title_straight}</label>
+		<div class="tiers" role="table" aria-label={tx.sizes}>
+			<div class="tier head plugin" role="row"><span role="columnheader">{tx.format}</span><span role="columnheader">{tx.sizes_mb_per(pluginItem)}</span></div>
 			{#each all as q (q)}
 				{@const declared = (pluginKind.sizes as Record<string, (number | null)[]> | undefined)?.[q]}
 				{@const v = pk.sizes?.[q] ?? (declared ? { min: declared[0] ?? 0, preferred: null, max: declared[1] ?? null } : { min: 0, preferred: null, max: null })}
 				<div class="tier plugin" class:off={!on.includes(q)} role="row">
-					<span class="qname" role="cell">{q}{#if pk.sizes?.[q]} <button class="small link" onclick={() => { const { [q]: _gone, ...rest } = pk.sizes ?? {}; void _gone; pk.sizes = rest; }}>{declared ? "the plugin's" : 'any size'}</button>{/if}</span>
+					<span class="qname" role="cell">{q}{#if pk.sizes?.[q]} <button class="small link" onclick={() => { const { [q]: _gone, ...rest } = pk.sizes ?? {}; void _gone; pk.sizes = rest; }}>{declared ? tx.the_plugins : tx.any_size_lower}</button>{/if}</span>
 					<div class="sizes" role="cell">
 						<SizeSlider value={v} lo={1} hi={5000} unit="MB" label={q} disabled={!on.includes(q)} onchange={(nv) => (pk.sizes = { ...(pk.sizes ?? {}), [q]: nv })} />
 					</div>
 				</div>
 			{/each}
 		</div>
-		<p class="muted small">Sizes are MB per {pluginItem} (a pack counts per {pluginItem} it holds): smaller or bigger files are passed over; between equally good releases the one closest to the ideal wins. {pluginKind.sized ? `Unset: what the ${pluginKind.name} plugin says.` : 'Unset: any size.'}</p>
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
+		<p class="muted small">{tx.sizes_are_mb_per_a_pack(pluginItem, pluginItem, pluginKind.sized ? tx.unset_plugin_says(pluginKind.name) : tx.unset_any_size)}</p>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 	<div class="card stack">
-		<h3>Release names</h3>
-		<p class="muted small">One per line. Whole words, any case, whatever separates them.</p>
+		<h3>{tx.release_names}</h3>
+		<p class="muted small">{tx.one_per_line_whole_words_any_2}</p>
 		<div class="lists">
-			<label class="field"><span>Prefer (ranks higher)</span><textarea rows="4" value={lines(pk.prefer)} onchange={(e) => (pk.prefer = words(e.currentTarget.value))}></textarea></label>
-			<label class="field"><span>Never</span><textarea rows="4" value={lines(pk.never)} onchange={(e) => (pk.never = words(e.currentTarget.value))}></textarea></label>
-			<label class="field"><span>Must include one of</span><textarea rows="4" value={lines(pk.must)} onchange={(e) => (pk.must = words(e.currentTarget.value))}></textarea></label>
+			<label class="field"><span>{tx.prefer_ranks_higher}</span><textarea rows="4" value={lines(pk.prefer)} onchange={(e) => (pk.prefer = words(e.currentTarget.value))}></textarea></label>
+			<label class="field"><span>{tx.never}</span><textarea rows="4" value={lines(pk.never)} onchange={(e) => (pk.never = words(e.currentTarget.value))}></textarea></label>
+			<label class="field"><span>{tx.must_include_one_of}</span><textarea rows="4" value={lines(pk.must)} onchange={(e) => (pk.must = words(e.currentTarget.value))}></textarea></label>
 		</div>
 		<div class="preview stack">
-			<div class="row"><strong>Try them</strong><input class="grow" placeholder="A release name to test (empty: recent ones)" bind:value={trial} /></div>
+			<div class="row"><strong>{tx.try_them}</strong><input class="grow" placeholder={tx.a_release_name_to_test_empty} bind:value={trial} /></div>
 			{#each previewRows as r (r.title)}
 				<div class="small line">
-					{#if r.rejected}<span class="badge warn">Never</span>{:else}<span class="badge ok">OK</span>{/if}
+					{#if r.rejected}<span class="badge warn">{tx.never}</span>{:else}<span class="badge ok">{tx.ok}</span>{/if}
 					<span class="mono">{r.title}</span>
 					{#if r.rejected}<span class="muted">{r.rejected}</span>{:else if r.bonus}<span class="muted">+{r.bonus} ({r.matched.join(', ')})</span>{/if}
 				</div>
 			{:else}
-				<p class="muted small">No recent releases of this type yet: type a name above.</p>
+				<p class="muted small">{tx.no_recent_releases_of_this_type}</p>
 			{/each}
 		</div>
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 {:else if rules && search && tab === 'everything'}
 	<div class="card stack">
-		<h3>Never, for everything</h3>
-		<p class="muted small">Releases whose names contain any of these are never downloaded, for every type, no exceptions. For junk nobody wants: CAM, TS, fake releases.</p>
-		<textarea rows="4" value={lines(rules.never)} onchange={(e) => (rules!.never = words(e.currentTarget.value))} placeholder="CAM&#10;HDCAM&#10;TS"></textarea>
+		<h3>{tx.never_for_everything}</h3>
+		<p class="muted small">{tx.releases_whose_names_contain_any_of}</p>
+		<textarea rows="4" value={lines(rules.never)} onchange={(e) => (rules!.never = words(e.currentTarget.value))} placeholder={tx.cam_hdcam_ts}></textarea>
 	</div>
 	<div class="card stack">
-		<h3>Searching</h3>
+		<h3>{tx.searching}</h3>
 		<label class="field"
-			><span>Between equally good releases, prefer</span>
-			<select bind:value={rules.prefer_protocol}><option value="either">Either</option><option value="torrent">Torrents</option><option value="usenet">Usenet</option></select></label
+			><span>{tx.between_equally_good_releases_prefer}</span>
+			<select bind:value={rules.prefer_protocol}><option value="either">{tx.either}</option><option value="torrent">{tx.torrents}</option><option value="usenet">{tx.usenet}</option></select></label
 		>
-		<label class="field"><span>Fewest seeders a torrent may have</span><input type="number" min="0" bind:value={search.min_seeders} /></label>
-		<label class="field"><span>A season pack, when this share of its episodes is monitored</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
-		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> Search automatically</label>
-		<label class="field"><span>Search again for what's missing every (hours)</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
-		<label class="field"><span>Look for upgrades every (hours)</span><input type="number" min="1" bind:value={search.upgrade_every_hours} /></label>
-		<p class="muted small">Releases you've rejected are in <a href="/activity">Activity → Blocklist</a>.</p>
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>Save</button>
+		<label class="field"><span>{tx.fewest_seeders_a_torrent_may_have}</span><input type="number" min="0" bind:value={search.min_seeders} /></label>
+		<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
+		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> {tx.search_automatically}</label>
+		<label class="field"><span>{tx.search_again_for_what_s_missing}</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
+		<label class="field"><span>{tx.look_for_upgrades_every_hours}</span><input type="number" min="1" bind:value={search.upgrade_every_hours} /></label>
+		<p class="muted small">{tx.releases_you_ve_rejected_are_in} <a href="/activity">{tx.activity_blocklist}</a>.</p>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 {:else}
-	<p class="muted">Loading…</p>
+	<p class="muted">{tx.loading}</p>
 {/if}
 
 <style>

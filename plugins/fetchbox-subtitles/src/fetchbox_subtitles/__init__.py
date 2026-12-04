@@ -50,6 +50,7 @@ from fetchbox_subtitles.existing import beside, inside
 from fetchbox_subtitles.languages import LANGUAGES
 from fetchbox_subtitles.moviehash import moviehash
 from fetchbox_subtitles.opensubtitles import Found, OpenSubtitles, OpenSubtitlesError, QuotaReached
+from fetchbox_subtitles.translations import TRANSLATIONS
 
 
 def _lang_of(suffix: str) -> str | None:
@@ -497,6 +498,7 @@ class SubtitlesPlugin(Plugin):
     description = "Subtitles from OpenSubtitles for movies and episodes, filed beside them."
     fetchbox_api = 1
     min_fetchbox = "0.10.54"  # the subtitle languages come from Fetchbox
+    translations = TRANSLATIONS  # its words in Japanese (plugin API 1.4)
     homepage = "https://github.com/MichaelYagi/fetchbox/tree/main/plugins/fetchbox-subtitles"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK, Permission.LIBRARY_FILES}
     contributes: ClassVar[list[type[Any]]] = [Subtitles]

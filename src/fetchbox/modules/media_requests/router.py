@@ -18,11 +18,12 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from fetchbox.core import wording
 from fetchbox.core.errors import ProblemError, problem_responses
 from fetchbox.core.events import Actor
 from fetchbox.modules.auth import scopes as sc
 from fetchbox.modules.auth.cookies import set_session_cookies
-from fetchbox.modules.auth.deps import CurrentPrincipal, client_ip, public, require
+from fetchbox.modules.auth.deps import CurrentPrincipal, client_ip, get_auth, public, require
 from fetchbox.modules.auth.models import AppUser
 from fetchbox.modules.auth.service import AuthService, unauthorized
 from fetchbox.modules.media.music_router import (
@@ -1113,8 +1114,9 @@ class Notices(BaseModel):
     items: list[NoticeOut]
 
 
-def _notice(n: UserNotice) -> NoticeOut:
-    return NoticeOut(id=n.id, kind=n.kind, text=n.text, request_id=n.request_id,
+def _notice(n: UserNotice, lang: str | None = None) -> NoticeOut:
+    return NoticeOut(id=n.id, kind=n.kind, text=wording.notice(n.text, lang),
+                     request_id=n.request_id,
                      title_id=n.title_id, poster_url=n.poster_url, created_at=n.created_at,
                      read=n.read_at is not None)  # fmt: skip
 
@@ -1127,8 +1129,9 @@ async def notices(request: Request, p: CurrentPrincipal) -> Notices:
     svc = _svc(request)
     if p.type != "user":
         return Notices(unread=0, items=[])
+    lang = (await get_auth(request).user(p.id)).language  # in the reader's language
     return Notices(unread=await svc.unread(p.id),
-                   items=[_notice(n) for n in await svc.notices(p.id)])  # fmt: skip
+                   items=[_notice(n, lang) for n in await svc.notices(p.id)])  # fmt: skip
 
 
 @router.post("/notices/read", status_code=204, dependencies=_anyone)

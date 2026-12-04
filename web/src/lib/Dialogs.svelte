@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { answer, dialogs } from '#lib/dialogs.svelte.ts';
 
 	let el = $state<HTMLDialogElement | null>(null);
@@ -53,7 +54,7 @@
 				/>
 			{/if}
 			<div class="actions">
-				<button type="button" onclick={() => done(null)}>Cancel</button>
+				<button type="button" onclick={() => done(null)}>{tx.cancel}</button>
 				<button bind:this={okButton} class={current.danger ? 'danger' : 'primary'}>{current.ok}</button>
 			</div>
 		</form>

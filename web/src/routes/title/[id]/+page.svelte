@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { srv, localKind } from '#lib/i18n/serverText.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
-	const LINK: Record<string, string> = { existing: 'adopted where it was', hardlink: 'hardlinked', hardlink_or_copy: 'hardlinked', hardlink_only: 'hardlinked', copy: 'copied', move: 'moved', symlink: 'symlinked' };
+	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Badge from '#lib/Badge.svelte';
@@ -15,6 +18,24 @@
 
 	const id = $derived(page.params.id ?? '');
 	let title = $state<Title | null>(null);
+	// how each file was placed in the library
+	const LINK: Record<string, string> = $derived({ existing: tx.link_adopted, hardlink: tx.link_hardlinked, hardlink_or_copy: tx.link_hardlinked, hardlink_only: tx.link_hardlinked, copy: tx.link_copied, move: tx.link_moved, symlink: tx.link_symlinked });
+	// its words in the reader's language (none in English, or until the server has them)
+	let local = $state<S['TitleTextOut'] | null>(null);
+	// fetched when the title or the language changes, not each time the title reloads
+	// (every few seconds): only its id and kind are followed
+	const textFor = $derived(title && title.kind !== 'music' ? `${title.id}:${i18n.lang}` : '');
+	$effect(() => {
+		const key = textFor;
+		const [id, lang] = key.split(':');
+		local = null;
+		if (!key || lang === 'en') return;
+		get<S['TitleTextOut']>(`/titles/${id}/text`, { language: lang })
+			.then((t) => textFor === key && (local = t))
+			.catch(() => {});
+	});
+	const epName = (season: number, e: { number: number; name?: string | null }) =>
+		local?.episodes[`${season}:${e.number}`] ?? e.name;
 	// What friends and family asked for of it: whose, how long it's kept; the admin's say
 	let asks = $state<S['RequestOut'][]>([]);
 	async function loadAsks() {
@@ -29,11 +50,11 @@
 	async function keepAsk(r: S['RequestOut'], action: 'forever' | 'extend' | 'shorten' | 'remove') {
 		let days: number | null = null;
 		if (action === 'extend' || action === 'shorten') {
-			const got = await askText(action === 'extend' ? 'Keep it how many more days?' : 'Remove it how many days sooner?', { ok: action === 'extend' ? 'Extend' : 'Shorten' });
+			const got = await askText(action === 'extend' ? tx.keep_how_many_more : tx.remove_how_many_sooner, { ok: action === 'extend' ? tx.extend_word : tx.shorten_word });
 			days = Number(got);
 			if (got === null || !(days > 0)) return;
 		}
-		if (action === 'remove' && !(await ask(`Remove ${r.name} now? Its files go to the recycle folder and it leaves the library.`, 'Remove', true))) return;
+		if (action === 'remove' && !(await ask(tx.remove_request_confirm(r.name), tx.remove, true))) return;
 		try {
 			await post(`/requests/${r.id}/keep`, { action, days });
 			if (action === 'remove') await goto('/');
@@ -43,13 +64,13 @@
 		}
 	}
 	function keptText(r: S['RequestOut']): string {
-		if (r.keep === 'forever') return 'kept for good';
+		if (r.keep === 'forever') return tx.kept_for_good_lower;
 		if (r.expires_at) {
 			const d = Math.round((Date.parse(r.expires_at) - Date.now()) / 86_400_000);
-			return d <= 0 ? 'leaving today' : `${d} day${d === 1 ? '' : 's'} left (until ${r.expires_at.slice(0, 10)})`;
+			return d <= 0 ? tx.leaving_today_lower : tx.days_left_until(d, r.expires_at.slice(0, 10));
 		}
-		if (!r.available_at) return r.keep === 'days' ? `kept ${r.keep_days} days once it's here` : "kept until they've watched it, once it's here";
-		return "kept until they've watched it";
+		if (!r.available_at) return r.keep === 'days' ? tx.kept_days_once_here(r.keep_days) : tx.kept_until_watched_once_here;
+		return tx.kept_until_watched_lower;
 	}
 	// The header's text, measured: the poster beside it is as tall (see .poster)
 	let infoHeight = $state(0);
@@ -76,7 +97,8 @@
 	$effect(() => {
 		const t = title;
 		if (!t || !t.tmdb_id || (t.kind !== 'movie' && t.kind !== 'series')) return;
-		const key = `${t.kind}:${t.tmdb_id}`;
+		const lang = i18n.lang;
+		const key = `${t.kind}:${t.tmdb_id}:${lang}`;
 		if (key === picturesFor) return;
 		picturesFor = key;
 		backdrop = null;
@@ -84,7 +106,7 @@
 		extra = { cast: [] };
 		seasonPosters = {};
 		const path = t.kind === 'movie' ? `/discovery/movies/${t.tmdb_id}` : `/discovery/series/${t.tmdb_id}`;
-		get<S['MovieDetail'] | S['SeriesDetail']>(path)
+		get<S['MovieDetail'] | S['SeriesDetail']>(path, lang === 'en' ? undefined : { language: lang })
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
@@ -143,7 +165,7 @@
 	const posterHref = $derived(
 		watchAt?.url ??
 			(title?.tmdb_id && (title.kind === 'movie' || title.kind === 'series')
-				? `https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}`
+				? localUrl(`https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}`)
 				: null)
 	);
 	// an episode you have, where Plex has it: its page there
@@ -217,7 +239,7 @@
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 	async function runItem(a: Act, item: string) {
 		clearTimeout(toastTimer);
-		toast = `${a.label}: working…`;
+		toast = tx.action_working(srv(a.label));
 		try {
 			toast = await runAction(a, item);
 			await load(); // its files and history, as the plugin left them
@@ -245,10 +267,10 @@
 			const r = await put<S['FolderChangeOut']>(`/titles/${id}/folder`, { path: newFolder.trim(), move: moveFiles });
 			editingFolder = false;
 			message = r.failed.length
-				? `Folder changed; ${r.moved} files moved, ${r.failed.length} couldn't be (left where they were): ${r.failed[0].error}`
+				? tx.folder_changed_some_failed(r.moved, r.failed.length, r.failed[0].error)
 				: r.moved
-					? `Folder changed; ${r.moved} files moved.`
-					: 'Folder changed: new files go there.';
+					? tx.folder_changed_moved(r.moved)
+					: tx.folder_changed_new;
 			await load();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -266,7 +288,7 @@
 	$effect(() => {
 		if (pluginTitle && title)
 			get<S['MediaKindOut'][]>('/plugins/kinds')
-				.then((ks) => (itemWord = ks.find((k) => k.id === title?.kind)?.levels.at(-1) ?? 'item'))
+				.then((ks) => (itemWord = ks.map(localKind).find((k) => k.id === title?.kind)?.levels.at(-1) ?? 'item'))
 				.catch(() => {});
 	});
 	$effect(() => {
@@ -283,7 +305,7 @@
 	});
 	const savePq = () => act('qualities', async () => {
 		if (pq) pq = await put<S['TitleQualities']>(`/plugins/titles/${id}/qualities`, { qualities: pq.qualities, cutoff: pq.cutoff });
-		message = 'Saved';
+		message = tx.saved_plain;
 	});
 	const togglePq = (q: string, on: boolean) => {
 		if (!pq) return;
@@ -293,18 +315,18 @@
 	};
 	// Search all missing, or the items given: what happened, said beside the button
 	let searchNote = $state('');
-	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+	const plural = (n: number, w: string) => tx.counted(n, w);
 	const searchPlugin = (itemIds: string[] | null = null) =>
 		act('search', async () => {
 			searchNote = '';
 			const r = await post<S['PluginSearchOut']>(`/plugins/titles/${id}/search`, itemIds ? { item_ids: itemIds } : {});
 			searchNote = !r.searched
-				? `Nothing to search: no released ${itemWord} is monitored and missing`
+				? tx.nothing_to_search_item(itemWord)
 				: r.grabbed
-					? `Searched ${plural(r.searched, itemWord)}: grabbed ${plural(r.grabbed, 'release')} (see Queue)`
+					? tx.searched_grabbed(plural(r.searched, itemWord), r.grabbed)
 					: r.results
-						? `Searched ${plural(r.searched, itemWord)}: ${plural(r.results, 'release')} found, none fitting (the quality or the ${itemWord}s)`
-						: `Searched ${plural(r.searched, itemWord)}: nothing found on your indexers`;
+						? tx.searched_none_fitting(plural(r.searched, itemWord), r.results, itemWord)
+						: tx.searched_nothing(plural(r.searched, itemWord));
 			pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 		});
 	const monitorAll = (on: boolean) =>
@@ -373,7 +395,7 @@
 	}
 
 	const searchNow = () =>
-		act('search', () => post(`/titles/${id}/search`), 'Searching every indexer; the best release is grabbed automatically.');
+		act('search', () => post(`/titles/${id}/search`), tx.searching_every_indexer_grab);
 	const interactive = () =>
 		act('interactive', async () => {
 			releasesFor = '';
@@ -381,11 +403,11 @@
 		});
 	const reveal = () => setTimeout(() => document.getElementById('releases')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 	const pad = (n: number) => String(n).padStart(2, '0');
-	const seasonName = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`);
+	const seasonName = (n: number) => (n === 0 ? tx.specials : tx.season_n(n));
 	const chooseSeason = (n: number) =>
 		act('interactive', async () => {
 			releases = null;
-			releasesFor = `${seasonName(n)}: season packs first, then single episodes`;
+			releasesFor = tx.season_packs_first(seasonName(n));
 			releases = await get<S['InteractiveOut']>('/releases', { title_id: id, season: n });
 			reveal();
 		});
@@ -405,9 +427,9 @@
 				allow_rejected: !r.accepted
 			});
 			releases = null;
-		}, `Grabbed ${r.candidate.title}.`);
+		}, tx.grabbed_title(r.candidate.title));
 	const searchSeason = (n: number) =>
-		act('search', () => post(`/titles/${id}/seasons/${n}/search`), `Searching ${seasonName(n)}: a season pack if there is one, else each episode.`);
+		act('search', () => post(`/titles/${id}/seasons/${n}/search`), tx.searching_season(seasonName(n)));
 	const ticked = (x: S['SeasonOut']) => x.episodes.filter((e) => e.wanted.monitored).length;
 	const monitorSeason = (n: number, on: boolean) =>
 		act('monitor', () => patch(`/titles/${id}/seasons/${n}`, { monitored: on }));
@@ -418,41 +440,41 @@
 	const setAvailability = (v: string) =>
 		act('availability', () => patch(`/titles/${id}`, { minimum_availability: v }, title!.etag));
 	// anything monitored that isn't released yet (movie, episode, album, item): one wording
-	const notOut = (date?: string | null) => (date ? `Not out yet (${date})` : 'Not out yet');
+	const notOut = (date?: string | null) => (date ? tx.not_out_yet_date(date) : tx.not_out_yet_plain);
 	const todayIso = () => new Date().toISOString().slice(0, 10);
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
 	// Missing only when wanted (ticked), out and not here; unticked and not here: not wanted
 	function epState(e: S['EpisodeOut']): string {
-		if (e.wanted.state === 'missing' && !e.wanted.monitored) return 'Not monitored';
+		if (e.wanted.state === 'missing' && !e.wanted.monitored) return tx.not_monitored_cap;
 		if (e.wanted.state === 'missing' && !aired(e)) return notOut(e.air_date);
 		return '';
 	}
 	function seasonCount(x: S['SeasonOut']): string {
 		const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length;
-		return x.episodes.length ? `${got} of ${x.episodes.length} in your library` : 'no episodes yet';
+		return x.episodes.length ? tx.n_of_m_in_library(got, x.episodes.length) : tx.no_episodes_yet;
 	}
 	// ---- music ----
-	const ARTIST_MODES: [string, string][] = [
-		['all', 'All their albums'],
-		['future', 'Only new albums'],
-		['latest', 'The latest album, and new ones'],
-		['none', 'Nothing']
-	];
-	const KIND_NAMES: [string, string][] = [
-		['album', 'Albums'],
-		['ep', 'EPs'],
-		['single', 'Singles'],
-		['live', 'Live'],
-		['compilation', 'Compilations'],
-		['other', 'Remixes, soundtracks and more']
-	];
+	const ARTIST_MODES: [string, string][] = $derived([
+		['all', tx.artist_all_albums],
+		['future', tx.artist_new_albums],
+		['latest', tx.artist_latest_album],
+		['none', tx.nothing]
+	]);
+	const KIND_NAMES: [string, string][] = $derived([
+		['album', tx.albums_album],
+		['ep', tx.albums_ep],
+		['single', tx.albums_single],
+		['live', tx.albums_live],
+		['compilation', tx.albums_compilation],
+		['other', tx.remixes_more]
+	]);
 	// Yours first: what you have or want, when that's some of their music (an artist added
 	// for one album or song, of 1,270): then everything else, by kind
 	const mine = (a: S['AlbumOut']) => a.wanted.monitored || a.wanted.state !== 'missing';
 	const yours = $derived(albums.filter(mine));
 	const splitYours = $derived(yours.length > 0 && yours.length < albums.length && yours.length <= 24);
 	const albumKinds = $derived([
-		...(splitYours ? [{ kind: 'yours', label: 'Yours', items: yours }] : []),
+		...(splitYours ? [{ kind: 'yours', label: tx.yours, items: yours }] : []),
 		...KIND_NAMES.map(([k, l]) => ({
 			kind: k,
 			label: l,
@@ -468,9 +490,9 @@
 		act('monitor', () => patch(`/wanted/${a.wanted.id}`, { monitored: on }, a.wanted.etag));
 	// an album wanted for some songs only: all of it from now on
 	const wantWhole = (a: S['AlbumOut']) =>
-		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), `All of ${a.name} is wanted now; it's searched for.`);
+		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), tx.all_of_wanted(a.name));
 	const searchAlbum = (a: S['AlbumOut']) =>
-		act('search', () => post(`/wanted/${a.wanted.id}/search`), `Searching for ${a.name}; the best release is grabbed automatically.`);
+		act('search', () => post(`/wanted/${a.wanted.id}/search`), tx.searching_for_best(a.name));
 	const chooseAlbum = (a: S['AlbumOut']) =>
 		act('interactive', async () => {
 			releases = null;
@@ -489,23 +511,23 @@
 		}
 	}
 	const chooseEdition = (a: S['AlbumOut'], mbid: string) =>
-		act('edition', () => put(`/albums/${a.id}/edition`, { edition_mbid: mbid }), 'Edition changed: its track list is now the one wanted.');
+		act('edition', () => put(`/albums/${a.id}/edition`, { edition_mbid: mbid }), tx.edition_changed);
 	const editionLabel = (e: S['EditionOut']) =>
-		[e.date?.slice(0, 4), e.country, e.formats.join('+'), `${e.tracks} tracks`, fmtLen(e.length_ms)].filter(Boolean).join(' · ');
+		[e.date?.slice(0, 4), e.country, e.formats.join('+'), tx.n_tracks_plain(e.tracks), fmtLen(e.length_ms)].filter(Boolean).join(' · ');
 
-	const MODES: [string, string][] = [
-		['all', 'All episodes'],
-		['future', 'Only new episodes'],
-		['missing', 'Episodes without a file, and new ones'],
-		['first_season', 'First season'],
-		['latest_season', 'Latest season'],
-		['none', 'Nothing']
-	];
-	const AVAIL: [string, string][] = [
-		['released', 'Once released (digital or disc)'],
-		['in_cinemas', 'Once in cinemas'],
-		['announced', 'Right away']
-	];
+	const MODES: [string, string][] = $derived([
+		['all', tx.import_mode_all],
+		['future', tx.import_mode_future],
+		['missing', tx.import_mode_missing],
+		['first_season', tx.first_season],
+		['latest_season', tx.latest_season_opt],
+		['none', tx.nothing]
+	]);
+	const AVAIL: [string, string][] = $derived([
+		['released', tx.when_released],
+		['in_cinemas', tx.when_in_cinemas],
+		['announced', tx.right_away]
+	]);
 	const monitor = (on: boolean) =>
 		act('monitor', () => patch(`/wanted/${wanted!.id}`, { monitored: on }, wanted!.etag));
 	const setProfile = (pid: string) =>
@@ -532,11 +554,11 @@
 		const lim = (p.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? (p.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
 		if (!lim || lim.max == null) return null;
 		const minutes = title.kind === 'music' ? 45 : (title.runtime ?? (title.kind === 'series' ? 45 : 120));
-		return { mb: lim.max * minutes, per: title.kind === 'series' ? ' per episode' : title.kind === 'music' ? ' per album' : '' };
+		return { mb: lim.max * minutes, per: title.kind === 'series' ? tx.per_episode : title.kind === 'music' ? tx.per_album : '' };
 	});
 	const sizeText = (mb: number) => (mb >= 1024 ? `${mb / 1024 < 10 ? +(mb / 1024).toFixed(1) : Math.round(mb / 1024)} GB` : `${Math.round(mb)} MB`);
-	const upTo = (k: number) => (sizeBase ? `up to ${sizeText(sizeBase.mb * k)}${sizeBase.per}` : `${k} × the usual sizes`);
-	const SIZE_STEPS: [number, string][] = [[1.5, 'Larger'], [2, 'Much larger']];
+	const upTo = (k: number) => (sizeBase ? tx.up_to_size(sizeText(sizeBase.mb * k), sizeBase.per) : tx.times_usual(k));
+	const SIZE_STEPS: [number, string][] = $derived([[1.5, tx.size_larger], [2, tx.size_much_larger]]);
 	const sizeValue = $derived(title?.any_size ? 'any' : title?.size_allowance != null ? String(title.size_allowance) : '');
 	// another multiple already set (or the one a refused release needs): shown as its own size
 	const sizeExtra = $derived(
@@ -552,7 +574,7 @@
 			await patch(`/titles/${id}`, sizeBody(v), title!.etag);
 			if (pluginTitle) await post(`/plugins/titles/${id}/search`, {});
 			else await post(`/titles/${id}/search`);
-		}, 'Saved for this title; searching again.');
+		}, tx.saved_searching_again);
 	const stillMissing = $derived(
 		!!title &&
 			(title.kind === 'movie'
@@ -563,36 +585,36 @@
 						? !!title.albums?.missing
 						: pluginItems.some((i) => i.state === 'missing'))
 	);
-	const REASONS: Record<string, string> = { size_too_large: 'too large', size_too_small: 'too small', quality_not_allowed: 'not an allowed quality', rule: 'ruled out by Download rules' };
+	const REASONS: Record<string, string> = $derived({ size_too_large: tx.reason_too_large, size_too_small: tx.reason_too_small, quality_not_allowed: tx.reason_quality, rule: tx.reason_rule });
 	const gbOf = (b: number | null | undefined) => (b ? `${(b / 1024 ** 3).toFixed(1)} GB` : '');
 	const unlock = () =>
-		act('unlock', () => post(`/wanted/${wanted!.id}/unlock`), 'Unlocked: Fetchbox may grab an upgrade.');
+		act('unlock', () => post(`/wanted/${wanted!.id}/unlock`), tx.unlocked_upgrade);
 	// A bad copy, gone: to the library folder's recycle folder (emptied after the days in
 	// Settings), dropped from Plex; nothing is downloaded instead (Redownload does that)
 	const deleteFile = async (f: S['FileOut']) => {
 		const name = f.relative_path.split('/').pop();
 		const ok = await ask(
-			`Delete ${name}?\n\nIt goes to the library folder's recycle folder (deleted for good after the days set in Settings > Library), and Plex drops it. Nothing is downloaded instead: use Unlock or Redownload for that.`,
-			'Delete',
+			tx.delete_file_confirm(name),
+			tx.delete,
 			true
 		);
-		if (ok) act('delete', () => del(`/files/${f.id}`), 'Deleted.');
+		if (ok) act('delete', () => del(`/files/${f.id}`), tx.deleted);
 	};
 	const redownload = async () => {
-		if (!(await ask('Blocklist the current release, move the file to the recycle folder, and download again?', 'Download again', true))) return;
-		act('redownload', () => post(`/wanted/${wanted!.id}/redownload`), 'Searching for a new copy.');
+		if (!(await ask(tx.redownload_confirm, tx.download_again, true))) return;
+		act('redownload', () => post(`/wanted/${wanted!.id}/redownload`), tx.searching_new_copy);
 	};
 	// Files already in its folder that Fetchbox didn't know (from before it): counted as in
 	// the library, where they are
 	const rescan = () =>
 		act('rescan', async () => {
 			const r = await post<S['RescanOut']>(`/titles/${id}/rescan`);
-			const parts = [r.adopted ? `Found ${r.adopted} file${r.adopted === 1 ? '' : 's'} already there${r.by_plex ? ` (${r.by_plex} placed by Plex)` : ''}: in your library now.` : 'Nothing new in its folder.'];
-			if (r.unplaced.length) parts.push(`Couldn't tell which episode ${r.unplaced.length === 1 ? 'this is' : 'these are'}: ${r.unplaced.map((p) => p.split('/').pop()).join(', ')}.`);
+			const parts = [r.adopted ? tx.rescan_found(r.adopted, r.by_plex) : tx.rescan_nothing];
+			if (r.unplaced.length) parts.push(tx.rescan_unplaced(r.unplaced.length, r.unplaced.map((p) => p.split('/').pop()).join(', ')));
 			message = parts.join(' ');
 		});
 	const remove = async () => {
-		if (!(await ask(`Remove ${title!.name} from Fetchbox? Files on disk are kept.`, 'Remove', true))) return;
+		if (!(await ask(tx.remove_title_confirm(title!.name), tx.remove, true))) return;
 		act('delete', async () => {
 			await del(`/titles/${id}`, undefined, title!.etag);
 			await goto('/');
@@ -604,7 +626,7 @@
 		const code = suffix.split('.')[0];
 		if (!/^[a-z]{2}(-[a-z]{2})?$/i.test(code)) return null;
 		try {
-			return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? null;
+			return new Intl.DisplayNames([i18n.lang], { type: 'language' }).of(code) ?? null;
 		} catch {
 			return null;
 		}
@@ -626,9 +648,9 @@
 			// files there count, ticked or not; "x of all its episodes" (as the poster's bar)
 			if (!c.acquired) return out;
 			const all = title.episodes?.episodes ?? title.albums?.albums ?? title.items?.items ?? c.acquired;
-			const noun = title.episodes ? 'episodes' : title.albums ? 'albums' : 'items';
-			out.push(['check', c.missing ? `${c.acquired} of ${all} ${noun}` : 'In library']);
-		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', 'In library']);
+			const noun = title.episodes ? tx.noun_episodes : title.albums ? tx.noun_albums : tx.noun_items;
+			out.push(['check', c.missing ? tx.n_of_all_noun(c.acquired, all, noun) : tx.tone_in_library]);
+		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', tx.tone_in_library]);
 		else return out;
 		const f = files[0];
 		if (f && files.length === 1) {
@@ -655,17 +677,17 @@
 		plugin_action: ['◆', 'accent']
 	};
 
-	const EVENTS: Record<string, string> = {
-		grabbed: 'Grabbed',
-		imported: 'Imported',
-		upgraded: 'Upgraded',
-		failed: 'Download failed',
-		deleted: 'File deleted',
-		unlocked: 'Unlocked',
-		sidecar_added: 'Added',
-		sidecar_removed: 'Removed',
-		plugin_action: 'Plugin'
-	};
+	const EVENTS: Record<string, string> = $derived({
+		grabbed: tx.ev_grabbed,
+		imported: tx.ev_imported,
+		upgraded: tx.ev_upgraded,
+		failed: tx.ev_failed,
+		deleted: tx.ev_deleted,
+		unlocked: tx.ev_unlocked,
+		sidecar_added: tx.ev_added,
+		sidecar_removed: tx.ev_removed,
+		plugin_action: tx.ev_plugin
+	});
 	// One row per event; a grab or import of several episodes at once shows once, counted.
 	const grouped = $derived.by(() => {
 		const out: { h: S['HistoryOut']; n: number }[] = [];
@@ -680,35 +702,35 @@
 	});
 	// what a closed section has in it, in a line
 	function filesLine(): string {
-		if (!files.length) return 'No file yet';
+		if (!files.length) return tx.no_file_yet_plain;
 		const size = bytes(files.reduce((n, f) => n + (f.size ?? 0), 0));
 		const subs = files.reduce((n, f) => n + (f.sidecars?.length ?? 0), 0);
-		const what = files.length === 1 ? `${files[0].quality.name} · ${size}` : `${files.length} files · ${size}`;
-		return subs ? `${what} · ${subs} beside ${files.length === 1 ? 'it' : 'them'}` : what;
+		const what = files.length === 1 ? `${files[0].quality.name} · ${size}` : tx.n_files_size(files.length, size);
+		return subs ? tx.n_beside(what, subs, files.length === 1) : what;
 	}
 	function historyLine(): string {
 		const h = grouped[0]?.h;
-		if (!h) return 'Nothing yet';
-		return `${EVENTS[h.type] ?? h.type} ${ago(h.created_at)}${grouped.length > 1 ? ` · ${grouped.length} events` : ''}`;
+		if (!h) return tx.nothing_yet_plain;
+		return tx.history_line(EVENTS[h.type] ?? h.type, ago(h.created_at), grouped.length);
 	}
 	function describe(h: S['HistoryOut']): string {
 		const d = h.data as Record<string, unknown>;
 		if (h.type === 'plugin_action') return `${d.plugin}: ${d.label}: ${d.message}`;
 		if (h.type === 'sidecar_added' || h.type === 'sidecar_removed')
-			return `${d.path} · ${d.plugin === 'fetchbox' ? 'from the release' : `by ${d.plugin}`}`;
-		return [d.release_title, d.quality, d.reason, d.path].filter(Boolean).join(' · ');
+			return `${d.path} · ${d.plugin === 'fetchbox' ? tx.from_the_release : tx.by_plugin(d.plugin)}`;
+		return [d.release_title, d.quality, d.reason ? srv(String(d.reason)) : d.reason, d.path].filter(Boolean).join(' · ');
 	}
 </script>
 
 {#snippet sizes()}
 	{#if sizeShown}
 		<label class="inline">
-			File sizes
-			<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy} title="This title only; Settings > Download rules has every title's">
-				<option value="">Normal: {upTo(1)}</option>
+			{tx.file_sizes}
+			<select value={sizeValue} onchange={(e) => setSizes(e.currentTarget.value)} disabled={!!busy} title={tx.this_title_only_settings_download_rules}>
+				<option value="">{tx.normal(upTo(1))}</option>
 				{#each SIZE_STEPS as [k, name] (k)}<option value={String(k)}>{name}: {upTo(k)}</option>{/each}
 				{#each sizeExtra as k (k)}<option value={String(k)}>{upTo(k).replace(/^up/, 'Up')}</option>{/each}
-				<option value="any">Any size</option>
+				<option value="any">{tx.any_size}</option>
 			</select>
 		</label>
 	{/if}
@@ -719,29 +741,28 @@
 		{@const r = title.refused as { what: string; found: number; reasons: Record<string, number>; best: { title: string; size: number | null; seeders: number | null; reason: string }; allowance_needed: number | null }}
 		<div class="refused">
 			<p>
-				<strong>Found {r.what}, took none:</strong>
-				{#each Object.entries(r.reasons) as [code, n], i (code)}{i ? ' · ' : ''}{n} {REASONS[code] ?? code}{/each}.
-				Best: {[gbOf(r.best.size), r.best.seeders != null ? `${r.best.seeders} seeders` : ''].filter(Boolean).join(', ')}
+				<strong>{tx.found_took_none(r.what)}</strong>
+				{#each Object.entries(r.reasons) as [code, n], i (code)}{i ? ' · ' : ''}{n} {REASONS[code] ?? code}{/each}{tx.best([gbOf(r.best.size), r.best.seeders != null ? `${r.best.seeders} seeders` : ''].filter(Boolean).join(', '))}
 				<span class="muted">({r.best.title})</span>
 			</p>
 			<div class="row">
 				{#if r.reasons.size_too_large && r.allowance_needed}
-					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>Allow files {upTo(r.allowance_needed)} for this title</button>
+					<button class="small primary" onclick={() => allowAndSearch(String(r.allowance_needed))} disabled={!!busy}>{tx.allow_files_for_this_title(upTo(r.allowance_needed))}</button>
 				{/if}
 				{#if r.reasons.size_too_large || r.reasons.size_too_small}
-					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>Any size for this title</button>
+					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>{tx.any_size_for_this_title}</button>
 				{/if}
-				{#if title.kind === 'movie'}<button class="small" onclick={() => (interactive(), reveal())} disabled={!!busy}>Choose a release</button>{/if}
+				{#if title.kind === 'movie'}<button class="small" onclick={() => (interactive(), reveal())} disabled={!!busy}>{tx.choose_a_release}</button>{/if}
 			</div>
 		</div>
 	{/if}
 {/snippet}
 
 {#snippet plex()}
-	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title="Open it in {watchAt?.server}">▶ Open in {watchAt?.app || 'Plex'}</a>
+	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title={tx.open_it_in(watchAt?.server)}>{tx.open_in(watchAt?.app || 'Plex')}</a>
 {/snippet}
 {#snippet trailer()}
-	{#if extra.trailer_url}<a class="button" href={extra.trailer_url} target="_blank" rel="noreferrer">Trailer</a>{/if}
+	{#if extra.trailer_url}<a class="button" href={localUrl(extra.trailer_url)} target="_blank" rel="noreferrer">{tx.trailer}</a>{/if}
 {/snippet}
 
 <main>
@@ -749,44 +770,44 @@
 	{#if error && title === null}<p class="notice error">{error}</p>{/if}
 
 	{#if title === null}
-		{#if !error}<p class="muted">Loading…</p>{/if}
+		{#if !error}<p class="muted">{tx.loading}</p>{/if}
 	{:else}
 		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
 			<!-- the poster opens it in Plex when you have it, else on TMDB; every title has
 			     one: its name on its colour until the picture loads (or when there's none) -->
 			{#if posterHref}
 				{@const where = watchAt ? 'Plex' : 'TMDB'}
-				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title="{title.name} in {where}">
-					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} alt="{title.name} in {where}" fill eager /></span>
+				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title={tx.in_4(title.name, where)}>
+					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? titlePoster(title)} name={title.name} alt={tx.in_4(title.name, where)} fill eager /></span>
 				</a>
 			{:else}
-				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={title.poster_url} name={title.name} fill eager /></span>
+				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? titlePoster(title)} name={title.name} fill eager /></span>
 			{/if}
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
-					<h1>{title.name} <span class="muted year">{title.year ?? ''}</span></h1>
-					{#if extra.tagline}<p class="tagline">{extra.tagline}</p>{/if}
+					<h1>{local?.name ?? titleName(title)} <span class="muted year">{title.year ?? ''}</span></h1>
+					{#if local?.tagline ?? extra.tagline}<p class="tagline">{local?.tagline ?? extra.tagline}</p>{/if}
 					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
 					<div class="row muted small facts">
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
-						{#if extra.rating}<span class="rating" title="Viewers' rating">★ {extra.rating.toFixed(1)}</span>{/if}
-						{#if title.runtime}<span>{title.runtime} min</span>{/if}
+						{#if extra.rating}<span class="rating" title={tx.viewers_rating}>★ {extra.rating.toFixed(1)}</span>{/if}
+						{#if title.runtime}<span>{tx.min(title.runtime)}</span>{/if}
 						{#if title.tmdb_id}
-							<span><a href="https://www.themoviedb.org/{series ? 'tv' : 'movie'}/{title.tmdb_id}" target="_blank" rel="noreferrer">TMDB</a></span>
+							<span><a href={localUrl(`https://www.themoviedb.org/${series ? 'tv' : 'movie'}/${title.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
 						{/if}
 					</div>
 					{#if title.genres.length}
-						<div class="pills">{#each title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
+						<div class="pills">{#each local?.genres.length ? local.genres : title.genres as g (g)}<span class="pill">{g}</span>{/each}</div>
 					{/if}
 					<!-- where it came from, without a TMDB key (their licences ask for credit) -->
 					{#if extra.credits?.length}
 						<div class="muted small credits">
-							Info from {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={cr.url} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
+							{tx.info_from} {#each extra.credits as cr, i (cr.url)}{i ? ' · ' : ''}<a href={localUrl(cr.url)} target="_blank" rel="noreferrer" title={cr.what}>{cr.name}</a>{/each}
 						</div>
 					{/if}
 				</div>
 				{#if strip.length}
-					<div class="strip" aria-label="In library">
+					<div class="strip" aria-label={tx.in_library}>
 						{#each strip as [icon, text], i (i)}
 							<span class="strip-item" class:ok={icon === 'check'}>
 								<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -801,14 +822,14 @@
 						{/each}
 					</div>
 				{/if}
-				{#if title.overview}<p class="overview">{title.overview}</p>{/if}
+				{#if local?.overview ?? title.overview}<p class="overview">{local?.overview ?? title.overview}</p>{/if}
 				{#if folder}
 					<!-- the title's folder, as this system sees it; Change moves it -->
 					<div class="small where">
 						<div class="where-head muted">
-							<span>Folder{#if title.kind === 'music' && folder.path === folder.library_folder_path} (one folder per album){/if}</span>
+							<span>{tx.folder}{#if title.kind === 'music' && folder.path === folder.library_folder_path} {tx.one_folder_per_album}{/if}</span>
 							{#if !(title.kind === 'music' && folder.path === folder.library_folder_path) && !editingFolder}
-								<button class="change" onclick={() => ((newFolder = folder!.path), (moveFiles = true), (editingFolder = true))}>Change</button>
+								<button class="change" onclick={() => ((newFolder = folder!.path), (moveFiles = true), (editingFolder = true))}>{tx.change_2}</button>
 							{/if}
 						</div>
 						<div><Path path={folder.path} /></div>
@@ -816,21 +837,20 @@
 					{#if editingFolder}
 						<form class="card stack small" onsubmit={saveFolder}>
 							<label class="stack">
-								<span>{series ? 'Show folder' : music ? 'Artist folder' : pluginTitle ? 'Folder' : 'Movie folder'} (full path)</span>
-								<input bind:value={newFolder} required spellcheck="false" aria-label="New folder" />
+								<span>{tx.full_path(series ? tx.show_folder : music ? tx.artist_folder : pluginTitle ? tx.folder_word : tx.movie_folder)}</span>
+								<input bind:value={newFolder} required spellcheck="false" aria-label={tx.new_folder} />
 							</label>
 							<label>
-								<input type="checkbox" bind:checked={moveFiles} /> Move what's in <Path path={folder.path} /> there
+								<input type="checkbox" bind:checked={moveFiles} /> {tx.move_what_s_in} <Path path={folder.path} /> {tx.there}
 							</label>
 							<span class="muted">
-								{moveFiles
-									? 'Everything in the folder moves (subtitles and artwork too); files a torrent seeds from move with it.'
-									: "Files stay where they are; new ones go to the new folder."}
-								New files go there whatever the naming says.
+								{tx.new_files_go_there_whatever_the(moveFiles
+									? tx.move_everything
+									: tx.files_stay)}
 							</span>
 							<div class="row">
-								<button class="primary" disabled={busy === 'folder' || !newFolder.trim()}>{busy === 'folder' ? 'Moving…' : 'Save'}</button>
-								<button type="button" onclick={() => (editingFolder = false)}>Cancel</button>
+								<button class="primary" disabled={busy === 'folder' || !newFolder.trim()}>{busy === 'folder' ? tx.moving_ellipsis : tx.save}</button>
+								<button type="button" onclick={() => (editingFolder = false)}>{tx.cancel}</button>
 							</div>
 						</form>
 					{/if}
@@ -840,19 +860,19 @@
 						{#if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
 							<span class="muted small">{notOut(title.available_from)}</span>
 						{:else}<Badge state={wanted.state} monitored={wanted.monitored} />{/if}
-						{#if wanted.lock}<span class="badge" title="Automatic search leaves it alone">Locked</span>{/if}
+						{#if wanted.lock}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if wanted.state === 'acquired'}
 							<span class="badge {wanted.cutoff_met ? 'ok' : 'warn'}">
-								{wanted.cutoff_met ? 'Quality target met' : 'Below quality target'}
+								{wanted.cutoff_met ? tx.quality_target_met : tx.below_quality_target}
 							</span>
 						{/if}
 						<span class="muted small">
-							{wanted.last_search_at ? `Searched ${ago(wanted.last_search_at)}` : 'Never searched'}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? ' · held (a media server has it): press Search to look for it' : wanted.next_search_at && wanted.state !== 'acquired' ? `, next ${ago(wanted.next_search_at)}` : ''}
+							{wanted.last_search_at ? tx.searched_ago(ago(wanted.last_search_at)) : tx.never_searched}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? tx.held_by_server : wanted.next_search_at && wanted.state !== 'acquired' ? tx.next_ago(ago(wanted.next_search_at)) : ''}
 						</span>
 					</div>
 					<div class="row">
 						<label class="inline">
-							Quality
+							{tx.quality}
 							<select value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
 								{#each ownProfiles(title?.kind ?? '', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
@@ -860,68 +880,68 @@
 						{@render sizes()}
 						<label class="inline">
 							<input type="checkbox" checked={wanted.monitored} onchange={(e) => monitor(e.currentTarget.checked)} disabled={!!busy} />
-							Monitored
+							{tx.monitored}
 						</label>
 					</div>
 					{@render refusedNote()}
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>Search now</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>{tx.search_now}</button>{/if}
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search now</button>{/if}
-								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? 'Searching…' : 'Choose a release'}</button>
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
+								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? tx.searching_ellipsis : tx.choose_a_release}</button>
 								{#if wanted.state === 'acquired'}
-									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>Unlock</button>{/if}
-									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>Redownload</button>
+									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
+									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.redownload}</button>
 								{/if}
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
 					</div>
 					<div class="row small muted">
 						<label class="inline">
-							Start searching
+							{tx.start_searching}
 							<select value={title.minimum_availability} onchange={(e) => setAvailability(e.currentTarget.value)} disabled={!!busy}>
 								{#each AVAIL as [v, l] (v)}<option value={v} selected={v === title.minimum_availability}>{l}</option>{/each}
 							</select>
 						</label>
 						{#if title.available_from && wanted.state !== 'acquired'}
-							<span>Automatic search waits until {title.available_from}.</span>
+							<span>{tx.automatic_search_waits_until(title.available_from)}</span>
 						{/if}
 					</div>
 					{#if title.theatrical_date || title.digital_date || title.physical_date}
 						<div class="row small muted dots">
-							{#if title.theatrical_date}<span>Cinemas {title.theatrical_date}</span>{/if}
-							{#if title.digital_date}<span>Digital {title.digital_date}</span>{/if}
-							{#if title.physical_date}<span>Disc {title.physical_date}</span>{/if}
+							{#if title.theatrical_date}<span>{tx.cinemas(title.theatrical_date)}</span>{/if}
+							{#if title.digital_date}<span>{tx.digital(title.digital_date)}</span>{/if}
+							{#if title.physical_date}<span>{tx.disc(title.physical_date)}</span>{/if}
 						</div>
 					{/if}
 				{:else if music}
 					{#if title.albums}
 						<div class="row small">
-							<span class="badge ok">{title.albums.acquired} downloaded</span>
-							{#if title.albums.missing}<span class="badge warn">{title.albums.missing} missing</span>{/if}
-							<span class="muted">{title.albums.monitored} of {title.albums.albums} albums monitored</span>
+							<span class="badge ok">{tx.downloaded(title.albums.acquired)}</span>
+							{#if title.albums.missing}<span class="badge warn">{tx.missing_2(title.albums.missing)}</span>{/if}
+							<span class="muted">{tx.of_albums_monitored(title.albums.monitored, title.albums.albums)}</span>
 						</div>
 					{/if}
 					<div class="row">
 						<label class="inline">
-							Quality
+							{tx.quality}
 							<select value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
 								{#each ownProfiles('music', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
 						</label>
 						{@render sizes()}
 						<label class="inline">
-							Download
+							{tx.download}
 							<select value={title.monitor_mode} onchange={(e) => setMode(e.currentTarget.value)} disabled={!!busy}>
 								{#each ARTIST_MODES as [v, l] (v)}<option value={v} selected={v === title.monitor_mode}>{l}</option>{/each}
 							</select>
@@ -930,16 +950,16 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every monitored, released album still to get">Search all missing</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title={tx.every_monitored_released_album_still_to}>{tx.search_all_missing}</button>{/if}
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
-								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">MusicBrainz</a>{/if}
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.musicbrainz}</a>{/if}
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
@@ -947,20 +967,20 @@
 				{:else if series}
 					{#if title.episodes}
 						<div class="row small">
-							<span class="badge ok">{title.episodes.acquired} downloaded</span>
-							{#if title.episodes.missing}<span class="badge warn">{title.episodes.missing} missing</span>{/if}
-							<span class="muted">{title.episodes.monitored} of {title.episodes.episodes} episodes monitored</span>
+							<span class="badge ok">{tx.downloaded(title.episodes.acquired)}</span>
+							{#if title.episodes.missing}<span class="badge warn">{tx.missing_2(title.episodes.missing)}</span>{/if}
+							<span class="muted">{tx.of_episodes_monitored(title.episodes.monitored, title.episodes.episodes)}</span>
 						</div>
 					{/if}
 					<div class="row">
 						<label class="inline">
-							Quality
+							{tx.quality}
 							<select value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
 								{#each ownProfiles(title?.kind ?? '', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 							</select>
 						</label>
 						<label class="inline">
-							Download
+							{tx.download}
 							<select value={title.monitor_mode} onchange={(e) => setMode(e.currentTarget.value)} disabled={!!busy}>
 								{#each MODES as [v, l] (v)}<option value={v} selected={v === title.monitor_mode}>{l}</option>{/each}
 							</select>
@@ -970,17 +990,17 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title="Every season with aired episodes still to get">Search all missing</button>{/if}
+						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>Search all missing</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">Open in {watchAt.app || 'Plex'}</a>{/if}
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title="Count files already in its folder (nothing is moved, renamed or downloaded)">Rescan folder</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
@@ -988,62 +1008,62 @@
 				{:else if pluginTitle}
 					{#if pluginItems.length}
 						<div class="row small">
-							<span class="badge ok">{pluginItems.filter((i) => i.state === 'acquired').length} downloaded</span>
-							<span class="muted">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} monitored</span>
+							<span class="badge ok">{tx.downloaded(pluginItems.filter((i) => i.state === 'acquired').length)}</span>
+							<span class="muted">{tx.of_monitored(pluginItems.filter((i) => i.monitored).length, pluginItems.length)}</span>
 						</div>
 					{/if}
 					{#if pq}
 						<div class="row small">
-							<span class="muted">Quality:</span>
+							<span class="muted">{tx.quality_2}</span>
 							{#each pq.available as q (q)}
 								<label class="inline"><input type="checkbox" checked={pq.qualities.includes(q)} onchange={(e) => togglePq(q, e.currentTarget.checked)} disabled={!!busy || (pq.qualities.length === 1 && pq.qualities.includes(q))} /> {q}</label>
 							{/each}
-							<label class="inline">good enough at
+							<label class="inline">{tx.good_enough_at_4}
 								<select bind:value={pq.cutoff} disabled={!!busy}>{#each pq.qualities as q (q)}<option value={q}>{q}</option>{/each}</select>
 							</label>
-							<button class="small" onclick={savePq} disabled={!!busy}>Save</button>
+							<button class="small" onclick={savePq} disabled={!!busy}>{tx.save}</button>
 						</div>
 					{/if}
 					<div class="row small">{@render sizes()}</div>
 					{@render refusedNote()}
 					<div class="row actions">
-						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title="Every monitored, released item still to get">{busy === 'search' ? 'Searching…' : 'Search all missing'}</button>
+						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{busy === 'search' ? tx.searching_ellipsis : tx.search_all_missing}</button>
 						<details class="more" bind:open={menuOpen}>
-							<summary class="button" aria-label="More actions" title="More actions">⋯</summary>
+							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title="Ask the plugin again for its items">Refresh</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>File sizes for this title…</button>{/if}
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>Remove</button>
+								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
 						</details>
 					</div>
-					{#if busy === 'search'}<p class="muted small">Searching your indexers for each {itemWord}: this can take a minute.</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
+					{#if busy === 'search'}<p class="muted small">{tx.searching_your_indexers_for_each_this(itemWord)}</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
 				{/if}
 			</div>
 		</div>
 
 		{#if asks.length}
 			<!-- friends and family asked for it: it's kept as long as they asked (the longest wins) -->
-			<h2>Requested</h2>
+			<h2>{tx.requested}</h2>
 			<ul class="asks">
 				{#each asks as r (r.id)}
 					<li class="card">
 						<div>
 							<strong>{r.user}</strong>
-							<span class="muted small">asked {ago(r.created_at)}{r.source === 'watchlist' ? ' (Plex watchlist)' : ''} · {keptText(r)}</span>
-							{#if r.keep_asked}<span class="small warn-text">· asks to keep it</span>{/if}
+							<span class="muted small">{tx.asked(ago(r.created_at), r.source === 'watchlist' ? ' (Plex watchlist)' : '', keptText(r))}</span>
+							{#if r.keep_asked}<span class="small warn-text">{tx.asks_to_keep_it}</span>{/if}
 							{#if r.note}<div class="small muted">“{r.note}”</div>{/if}
 						</div>
 						<div class="row">
-							{#if r.keep !== 'forever'}<button class="small" onclick={() => keepAsk(r, 'forever')}>Keep for good</button>{/if}
+							{#if r.keep !== 'forever'}<button class="small" onclick={() => keepAsk(r, 'forever')}>{tx.keep_for_good}</button>{/if}
 							{#if r.expires_at}
-								<button class="small" onclick={() => keepAsk(r, 'extend')}>Extend…</button>
-								<button class="small" onclick={() => keepAsk(r, 'shorten')}>Shorten…</button>
+								<button class="small" onclick={() => keepAsk(r, 'extend')}>{tx.extend}</button>
+								<button class="small" onclick={() => keepAsk(r, 'shorten')}>{tx.shorten}</button>
 							{/if}
-							<button class="small danger" onclick={() => keepAsk(r, 'remove')}>Remove now</button>
+							<button class="small danger" onclick={() => keepAsk(r, 'remove')}>{tx.remove_now}</button>
 						</div>
 					</li>
 				{/each}
@@ -1051,7 +1071,7 @@
 		{/if}
 
 		{#if extra.cast.length}
-			<h2>Cast</h2>
+			<h2>{tx.cast}</h2>
 			<CastList cast={extra.cast} />
 		{/if}
 
@@ -1073,9 +1093,9 @@
 								</button>
 								<span class="a-meta small">
 									<!-- some songs wanted, not all of it: that, instead of its year -->
-									{#if a.songs && a.wanted.monitored}<span class="muted nowrap" title="Only {a.songs.join(', ')} ({a.release_date?.slice(0, 4) ?? ''})">{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{:else}<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>{/if}
-									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">Not monitored</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title="Monitored" aria-label="{a.name} monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									{#if a.songs && a.wanted.monitored}<span class="muted nowrap" title={tx.only(a.songs.join(', '), a.release_date?.slice(0, 4) ?? '')}>{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{:else}<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>{/if}
+									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">{tx.not_monitored}</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
+									<input type="checkbox" title={tx.monitored} aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 								</span>
 							</div>
 						{/each}
@@ -1089,30 +1109,30 @@
 										<strong>{a.name}</strong>
 									</button>
 									<div class="muted small">
-										{a.release_date ?? 'No date'}{a.tracks.length ? ` · ${a.tracks.length} tracks · ${albumLen(a)}` : ''}
+										{a.release_date ?? tx.no_date}{a.tracks.length ? tx.tracks_len(a.tracks.length, albumLen(a)) : ''}
 									</div>
 									{#if a.songs && a.wanted.monitored}
 										<div class="small">
-											Only {a.songs.join(', ')}: the rest isn't downloaded.
-											<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>Get the whole {a.kind === 'single' ? 'single' : 'album'}</button>
+											{tx.only_the_rest_isn_t_downloaded(a.songs.join(', '))}
+											<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>{tx.get_the_whole(a.kind === 'single' ? 'single' : 'album')}</button>
 										</div>
 									{/if}
 								</div>
 								<div class="row">
 									{#if a.wanted.state === 'missing' && !a.wanted.monitored}
-										<span class="muted small">Not monitored</span>
+										<span class="muted small">{tx.not_monitored}</span>
 									{:else if a.wanted.state === 'missing' && !released(a)}
 										<span class="muted small">{notOut(a.release_date)}</span>
 									{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title="Monitored" aria-label="Monitored" checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
-									<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>Search</button>
-									<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>Choose a release</button>
+									<input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>{tx.search}</button>
+									<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>{tx.choose_a_release}</button>
 								</div>
 							</div>
 							{#if openAlbum[a.id]}
 								{#if editions[a.id]?.length}
 									<label class="inline small edition">
-										Edition
+										{tx.edition}
 										<select value={a.edition_mbid ?? ''} onchange={(e) => chooseEdition(a, e.currentTarget.value)} disabled={!!busy}>
 											{#each editions[a.id] as e (e.mbid)}<option value={e.mbid} selected={e.mbid === a.edition_mbid}>{editionLabel(e)}</option>{/each}
 										</select>
@@ -1131,7 +1151,7 @@
 										</tbody>
 									</table>
 								{:else}
-									<p class="muted small">The track list is fetched from MusicBrainz when the album is wanted.</p>
+									<p class="muted small">{tx.the_track_list_is_fetched_from}</p>
 								{/if}
 							{/if}
 						</div>
@@ -1151,11 +1171,11 @@
 					<thead>
 						<!-- every item at once, lined up with theirs: wanted, and Search for all missing -->
 						<tr class="season-head">
-							<td colspan="4"><strong>All {itemWord}s</strong> <span class="muted small">{pluginItems.filter((i) => i.monitored).length} of {pluginItems.length} monitored</span></td>
+							<td colspan="4"><strong>{tx.all_s(itemWord)}</strong> <span class="muted small">{tx.of_monitored(pluginItems.filter((i) => i.monitored).length, pluginItems.length)}</span></td>
 							<td>
-								<input type="checkbox" title="Every {itemWord} monitored, or none" aria-label="All {itemWord}s monitored" checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
+								<input type="checkbox" title={tx.every_monitored_or_none(itemWord)} aria-label={tx.all_s_monitored(itemWord)} checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
 							</td>
-							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title="Every monitored, released {itemWord} still to get">Search</button></td>
+							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_still_to_get(itemWord)}>{tx.search}</button></td>
 							<td class="rest"></td>
 						</tr>
 					</thead>
@@ -1167,10 +1187,10 @@
 								<td>{i.name ?? `#${i.number ?? ''}`}<span class="phone-state">{@render itemState(i)}</span></td>
 								<td class="muted small date">{i.released ?? ''}</td>
 								<td class="state">{@render itemState(i)}</td>
-								<td><input type="checkbox" title="Monitored" aria-label="Monitored" checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
+								<td><input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
 								<td class="act">
-									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title="Search for this {itemWord} and grab the best release">Search</button>
-									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{a.label}</button>{/if}{/each}
+									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title={tx.search_for_this_and_grab_the(itemWord)}>{tx.search}</button>
+									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{srv(a.label)}</button>{/if}{/each}
 								</td>
 								<td class="rest"></td>
 							</tr>
@@ -1181,7 +1201,7 @@
 		{/if}
 
 		{#if series}
-			<h2>Seasons</h2>
+			<h2>{tx.seasons}</h2>
 			{#each [...seasons].sort((a, b) => (a.number === 0 ? 1 : b.number === 0 ? -1 : b.number - a.number)) as x (x.number)}
 				<div class="card season">
 					<!-- the season's line shares the episodes' columns: its checkbox above theirs, its Search above theirs -->
@@ -1199,7 +1219,7 @@
 											{#if seasonPosters[x.number]}
 												{@const plexSeason = watchAt?.seasons?.[String(x.number)]}
 												{#if plexSeason}
-													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title="{seasonName(x.number)} in {serverApp}"><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt="{seasonName(x.number)} in {serverApp}" fill radius="4px" /></span></a>
+													<a class="season-poster-link" href={plexSeason} target="_blank" rel="noreferrer" title={tx.in_4(seasonName(x.number), serverApp)}><span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} alt={tx.in_4(seasonName(x.number), serverApp)} fill radius="4px" /></span></a>
 												{:else}<span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											{:else if Object.keys(seasonPosters).length}<span class="season-poster"><Cover name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
@@ -1208,7 +1228,7 @@
 													<span class="muted small">{seasonCount(x)}</span>
 													{#if x.monitored && x.episodes.length && ticked(x) < x.episodes.length}
 														<!-- the season's own setting, said, not hidden in the checkbox -->
-														<span class="muted small new-eps">New episodes in this season will be downloaded</span>
+														<span class="muted small new-eps">{tx.new_episodes_in_this_season_will}</span>
 													{/if}
 													{#if x.episodes.length}
 														{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
@@ -1216,10 +1236,10 @@
 													{/if}
 												</span>
 											</button>
-											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">Choose a release</span><span class="short">Choose</span></button>
+											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
 											{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
 												{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
-													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{a.label}</button>
+													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
 												{/if}
 											{/each}
 										</div>
@@ -1232,8 +1252,8 @@
 										     unticks them all (a season with none listed yet: its own setting) -->
 										<input
 											type="checkbox"
-											title={x.episodes.length ? 'Want every episode of this season, or none' : 'Want this season’s episodes when they’re listed'}
-											aria-label="Whole season monitored"
+											title={x.episodes.length ? tx.want_every_episode : tx.want_season_listed}
+											aria-label={tx.whole_season_monitored}
 											checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
 											indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
 											onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
@@ -1241,7 +1261,7 @@
 										/>
 										{/if}
 									</td>
-									<td class="act">{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title="Search for the season's missing episodes">Search</button>{/if}</td>
+									<td class="act">{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title={tx.search_for_the_season_s_missing}>{tx.search}</button>{/if}</td>
 									<td class="rest"></td>
 								</tr>
 							</thead>
@@ -1253,10 +1273,10 @@
 											<td>
 												<span class="ep-name">
 													{#if stills[`${x.number}:${e.number}`]}
-														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in {serverApp}"><img class="still" src={stills[`${x.number}:${e.number}`]} alt="Watch in {serverApp}" loading="lazy" /></a>
+														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><img class="still" src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></a>
 														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
 													{/if}
-													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title="Watch in {serverApp}">{e.name ?? `Episode ${e.number}`}</a>{:else}{e.name ?? `Episode ${e.number}`}{/if}
+													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>
@@ -1266,11 +1286,11 @@
 												{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}
 											</td>
 											<td>
-												<input type="checkbox" title="Monitored" aria-label="Monitored" checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} />
+												<input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} />
 											</td>
 											<td class="act">
-												<button class="small" onclick={() => chooseEpisode(x.number, e)} disabled={!!busy || !aired(e)} title="Search and choose a release">Search</button>
-												{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || e.wanted.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, e.wanted.id)}>{a.label}</button>{/if}{/each}
+												<button class="small" onclick={() => chooseEpisode(x.number, e)} disabled={!!busy || !aired(e)} title={tx.search_and_choose_a_release}>{tx.search}</button>
+												{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || e.wanted.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, e.wanted.id)}>{srv(a.label)}</button>{/if}{/each}
 											</td>
 											<td class="rest"></td>
 										</tr>
@@ -1283,20 +1303,20 @@
 			{/each}
 		{/if}
 
-		{#if busy === 'interactive'}<p class="muted">Searching every indexer…</p>{/if}
+		{#if busy === 'interactive'}<p class="muted">{tx.searching_every_indexer}</p>{/if}
 		{#if releases}
 			<div class="spread" id="releases">
-				<h2>Releases {#if releasesFor}<span class="muted small">for {releasesFor}</span>{/if}</h2>
-				<button class="link" onclick={() => (releases = null)}>Close</button>
+				<h2>{tx.releases} {#if releasesFor}<span class="muted small">{tx.for(releasesFor)}</span>{/if}</h2>
+				<button class="link" onclick={() => (releases = null)}>{tx.close}</button>
 			</div>
 			<ReleasesTable result={releases} busy={!!busy} onGrab={grab} />
 		{/if}
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
-		<Section id="files" title="Files" summary={filesLine()}>
+		<Section id="files" title={tx.files} summary={filesLine()}>
 		{#if files.length === 0}
-			<p class="muted">No file yet.</p>
+			<p class="muted">{tx.no_file_yet}</p>
 		{:else}
 			{#each files as f (f.id)}
 				<div class="card stack file">
@@ -1312,8 +1332,8 @@
 							{#if m.duration_seconds}<span>{duration(m.duration_seconds)}</span>{/if}
 						{/if}
 						{#if f.link_mode}<span>{LINK[f.link_mode] ?? f.link_mode}</span>{/if}
-						<span>imported {ago(f.imported_at)}</span>
-						<button class="small danger delete" onclick={() => deleteFile(f)} disabled={!!busy}>Delete</button>
+						<span>{tx.imported(ago(f.imported_at))}</span>
+						<button class="small danger delete" onclick={() => deleteFile(f)} disabled={!!busy}>{tx.delete}</button>
 					</div>
 					<!-- what plugins put beside it: subtitles, say; moved, renamed and deleted with it -->
 					{#each f.sidecars ?? [] as sc (sc.suffix)}
@@ -1321,7 +1341,7 @@
 						<div class="sidecar small" title={fullPath(f, sc.relative_path)}>
 							<span class="badge">{sc.suffix.split('.').pop()?.toUpperCase()}</span>
 							<code>{sc.relative_path.split('/').pop()}</code>
-							<span class="muted">{[lang, `by ${sc.plugin}`, ago(sc.created_at)].filter(Boolean).join(' · ')}</span>
+							<span class="muted">{[lang, tx.by_plugin(sc.plugin), ago(sc.created_at)].filter(Boolean).join(' · ')}</span>
 						</div>
 					{/each}
 				</div>
@@ -1329,9 +1349,9 @@
 		{/if}
 		</Section>
 
-		<Section id="history" title="History" summary={historyLine()}>
+		<Section id="history" title={tx.history} summary={historyLine()}>
 		{#if history.length === 0}
-			<p class="muted">Nothing yet.</p>
+			<p class="muted">{tx.nothing_yet}</p>
 		{:else}
 			<ol class="timeline">
 				{#each grouped as { h, n } (h.id)}
@@ -1340,8 +1360,8 @@
 						<span class="mark {tone}" aria-hidden="true">{icon}</span>
 						<div class="event">
 							<div class="spread">
-								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{n} episodes</span>{/if}</span>
-								<span class="muted small when" title={new Date(h.created_at).toLocaleString()}>{ago(h.created_at)}</span>
+								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{tx.episodes_2(n)}</span>{/if}</span>
+								<span class="muted small when" title={new Date(h.created_at).toLocaleString(i18n.locale)}>{ago(h.created_at)}</span>
 							</div>
 							{#if describe(h)}<div class="small what">{describe(h)}</div>{/if}
 						</div>
@@ -1357,10 +1377,10 @@
      (gone after a few seconds), an error (until closed), a plugin's answer -->
 <div class="toasts">
 	{#if error && title !== null}
-		<p class="notice error" role="alert">{error}<button class="dismiss" onclick={() => (error = '')} aria-label="Dismiss">×</button></p>
+		<p class="notice error" role="alert">{error}<button class="dismiss" onclick={() => (error = '')} aria-label={tx.dismiss}>×</button></p>
 	{/if}
 	{#if message}
-		<p class="notice" role="status">{message}<button class="dismiss" onclick={() => (message = '')} aria-label="Dismiss">×</button></p>
+		<p class="notice" role="status">{message}<button class="dismiss" onclick={() => (message = '')} aria-label={tx.dismiss}>×</button></p>
 	{/if}
 	{#if toast}<p class="notice" role="status">{toast}</p>{/if}
 </div>

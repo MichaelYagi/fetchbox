@@ -381,6 +381,47 @@ async def add_title(
     return await _one(svc, t, response)
 
 
+class TitleTextOut(BaseModel):
+    """A title's words in another language, where its sources have them (each null or
+    empty where none: show the title's own)."""
+
+    name: str | None = None
+    overview: str | None = None
+    tagline: str | None = None
+    genres: list[str] = []
+    episodes: dict[str, str] = Field(default={}, description='"season:episode" -> its name')
+    poster_url: str | None = Field(default=None, description="A poster in that language")
+
+
+class TitleLocalOut(BaseModel):
+    name: str | None = None
+    poster_url: str | None = None
+
+
+_LANG = Query(pattern=r"^[a-z]{2}(-[A-Z]{2})?$", description="A language people read "
+              "Fetchbox in other than English (ja)")  # fmt: skip
+
+
+@router.get("/titles/local", response_model=dict[str, TitleLocalOut], dependencies=_read)
+async def titles_local(request: Request, language: str = _LANG) -> dict[str, TitleLocalOut]:
+    """The library's titles' names and posters in ``language``, where they have them
+    (title id -> both); fetched in the background once someone reads Fetchbox in it."""
+    found = await request.app.state.localizer.names(language)
+    return {tid: TitleLocalOut(name=n, poster_url=p) for tid, (n, p) in found.items()}
+
+
+@router.get("/titles/{title_id}/text", response_model=TitleTextOut, dependencies=_read)
+async def title_text(title_id: str, request: Request, language: str = _LANG) -> TitleTextOut:
+    """The title's name, overview, tagline, genres and episode names in ``language``
+    (all empty until fetched, or where its sources have none)."""
+    row = await request.app.state.localizer.text(title_id, language)
+    if row is None:
+        return TitleTextOut()
+    return TitleTextOut(name=row.name, overview=row.overview, tagline=row.tagline,
+                        genres=row.genres or [], episodes=row.episodes or {},
+                        poster_url=row.poster_url)  # fmt: skip
+
+
 @router.get("/titles/{title_id}", response_model=TitleOut, dependencies=_read, responses=pr(404))
 async def get_title(title_id: str, request: Request, response: Response) -> TitleOut:
     svc = _svc(request)

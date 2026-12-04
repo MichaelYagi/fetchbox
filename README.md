@@ -35,6 +35,10 @@ What it does:
   the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,
   show, season or episode in Plex, Jellyfin or Emby, and a file whose name doesn't say which
   episode it is gets placed by the server's own matching.
+- **English or Japanese:** each person picks their language (the theme button, top right),
+  kept with their account. Emails and pushes to them, and each notification target, follow
+  the language chosen for them. The Japanese is a first pass, not yet reviewed by a native
+  speaker.
 - **Subtitles that come with a download are kept** beside the video in your languages
   (English unless you choose others in Settings → Library), named for Plex: `Movie.en.srt`,
   `Movie.en.forced.srt`, `Movie.en.sdh.srt`. Turn it off there to have them deleted with the

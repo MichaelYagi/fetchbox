@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/serverText.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import '#lib/app.css';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -11,6 +13,11 @@
 	import { isAdmin } from '#lib/signIn.ts';
 	import { showFullTextOnHover } from '#lib/fullText.ts';
 	import { letGoAfterDialogs } from '#lib/dialogFocus.ts';
+	import { i18n } from '#lib/i18n/index.svelte.ts';
+	import { loadPluginWords } from '#lib/i18n/pluginWords.ts';
+	import { loadTitleNames } from '#lib/i18n/titles.svelte.ts';
+	// signed out (sign-in, an invite): this browser's last language; signed in, the account's
+	i18n.fromBrowser();
 	// text cut short anywhere shows in full on hover
 	$effect(() => showFullTextOnHover());
 	// a dialog closed with Escape leaves no highlight on the row that opened it
@@ -25,17 +32,17 @@
 	const nav = $derived(
 		admin
 			? [
-					{ href: '/', label: 'Library' },
-					{ href: '/add', label: 'Add' },
-					...(asks?.requesters ? [{ href: '/requests', label: 'Requests' }] : []),
-					{ href: '/calendar', label: 'Calendar' },
-					{ href: '/queue', label: 'Queue' },
-					{ href: '/activity', label: 'Activity' },
-					{ href: '/settings', label: 'Settings' }
+					{ href: '/', label: tx.nav_library },
+					{ href: '/add', label: tx.nav_add },
+					...(asks?.requesters ? [{ href: '/requests', label: tx.nav_requests }] : []),
+					{ href: '/calendar', label: tx.nav_calendar },
+					{ href: '/queue', label: tx.nav_queue },
+					{ href: '/activity', label: tx.nav_activity },
+					{ href: '/settings', label: tx.nav_settings }
 				]
 			: [
-					{ href: '/discover', label: 'Discover' },
-					{ href: '/requests', label: 'My requests' }
+					{ href: '/discover', label: tx.nav_discover },
+					{ href: '/requests', label: tx.nav_my_requests }
 				]
 	);
 	async function loadAsks() {
@@ -66,7 +73,11 @@
 
 	async function check() {
 		try {
-			session.me = await get<S['Me']>('/auth/me');
+			const me = await get<S['Me']>('/auth/me');
+			await i18n.use(me.language); // before the page shows: no flash of another language
+			void loadPluginWords(me.language);
+			void loadTitleNames(me.language);
+			session.me = me;
 		} catch (e) {
 			session.me = null;
 			if (e instanceof SignedOut && !open.includes(page.url.pathname)) {
@@ -134,10 +145,10 @@
 	});
 	const summary = $derived(
 		inFlight.length === 0
-			? 'No downloads'
+			? tx.no_downloads
 			: [
-					running.length ? `${running.length} downloading` : null,
-					inFlight.length - running.length ? `${inFlight.length - running.length} waiting` : null
+					running.length ? tx.n_downloading(running.length) : null,
+					inFlight.length - running.length ? tx.n_waiting(inFlight.length - running.length) : null
 				]
 					.filter(Boolean)
 					.join(', ')
@@ -189,14 +200,14 @@
 {#if session.me && !open.includes(page.url.pathname)}
 	<header>
 		<div class="bar">
-			<a class="brand" href={admin ? '/' : '/discover'} aria-label="Fetchbox">
+			<a class="brand" href={admin ? '/' : '/discover'} aria-label={tx.fetchbox}>
 				<img src="/favicon.svg" alt="" width="24" height="24" />
-				<span class="brand-name">Fetchbox</span>
+				<span class="brand-name">{tx.fetchbox}</span>
 			</a>
 			<nav>
 				{#each nav as n (n.href)}
 					<a href={n.href} class:active={active(n.href)}>
-						{n.label}{#if n.href === '/requests' && admin && asks?.pending}<span class="waiting" title="{asks.pending} waiting for you">{asks.pending}</span>{/if}
+						{n.label}{#if n.href === '/requests' && admin && asks?.pending}<span class="waiting" title={tx.waiting_for_you_2(asks.pending)}>{asks.pending}</span>{/if}
 					</a>
 				{/each}
 			</nav>
@@ -206,45 +217,45 @@
 					class="dl"
 					class:idle={inFlight.length === 0}
 					href="/queue"
-					title={inFlight.map((d) => `${d.name}: ${Math.floor(d.progress * 100)}%`).join('\n') || 'Nothing downloading'}
+					title={inFlight.map((d) => `${d.name}: ${Math.floor(d.progress * 100)}%`).join('\n') || tx.nothing_downloading}
 				>
 					<span class="arrow" aria-hidden="true">↓</span>
 					<span class="label">{summary}</span>
 					{#if inFlight.length}<span class="count">{inFlight.length}</span>{/if}
 					{#if inFlight.length}
-						<span class="dlbar" aria-label="Overall progress"><span style="width: {Math.round(overall * 100)}%"></span></span>
+						<span class="dlbar" aria-label={tx.overall_progress}><span style="width: {Math.round(overall * 100)}%"></span></span>
 						<span class="muted">{Math.floor(overall * 100)}%{speed ? ` · ${rate(speed)}` : ''}</span>
 					{/if}
-					{#if attention}<span class="badge warn">{attention} to import</span>{/if}
+					{#if attention}<span class="badge warn">{tx.to_import(attention)}</span>{/if}
 				</a>
 				{#if health}
 					<a
 						class="badge {health.status === 'ok' ? 'ok' : health.status === 'warning' ? 'warn' : 'error'}"
 						href="/settings/general#health"
-						title={problems.map((p) => `${p.name}: ${p.message}`).join('\n') || 'All checks pass'}
+						title={problems.map((p) => `${p.name}: ${srv(p.message)}`).join('\n') || tx.all_checks_pass}
 					>
-						{health.status === 'ok' ? 'Healthy' : `${problems.length} issue${problems.length === 1 ? '' : 's'}`}
+						{health.status === 'ok' ? tx.healthy : tx.n_issues(problems.length)}
 					</a>
 				{/if}
 				{/if}
 				<Bell {admin} />
 				<ThemePicker />
-				<button class="small" onclick={signOut}>Sign out</button>
+				<button class="small" onclick={signOut}>{tx.sign_out}</button>
 			</div>
 		</div>
 	</header>
 	{@render children()}
 	{#if session.host && admin}
 		<footer>
-			Fetchbox{session.version ? ` ${session.version}` : ''} is running on <strong>{session.host.name}</strong>
-			({session.host.wsl_distro ? `Linux, ${session.host.wsl_distro} in WSL` : session.host.os}).
-			<a href="/settings/general#computer">Details</a>
+			{tx.fetchbox_is_running_on(session.version ? ` ${session.version}` : '')} <strong>{session.host.name}</strong>
+			({session.host.wsl_distro ? tx.linux_in_wsl(session.host.wsl_distro) : session.host.os}).
+			<a href="/settings/general#computer">{tx.details}</a>
 		</footer>
 	{/if}
 {:else if open.includes(page.url.pathname)}
 	{@render children()}
 {:else if session.checked}
-	<main><p class="muted">Signing in…</p></main>
+	<main><p class="muted">{tx.signing_in}</p></main>
 {/if}
 <Dialogs />
 <Chooser />

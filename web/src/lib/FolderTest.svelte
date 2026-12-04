@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// "Test": can this folder be used? Nothing is created; the answer clears when the path changes.
 	import { ApiError, post, type S } from './api.ts';
 
@@ -22,7 +23,7 @@
 </script>
 
 <div class="foldertest">
-	<button type="button" class="small" onclick={test} disabled={busy || !path.trim()}>{busy ? 'Testing…' : 'Test'}</button>
+	<button type="button" class="small" onclick={test} disabled={busy || !path.trim()}>{busy ? tx.testing_ellipsis : tx.test}</button>
 	{#if shown}
 		<span class="small" class:good={shown.ok} class:bad={!shown.ok} role="status">{shown.ok ? '✓' : '✗'} {shown.message}</span>
 	{/if}

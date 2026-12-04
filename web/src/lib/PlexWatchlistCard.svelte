@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, patch, post, type S } from './api.ts';
 
@@ -30,13 +31,13 @@
 	// Plex servers under Media servers: the token each was added with reads its watchlist too
 	let servers = $state<{ id: string; name: string; kind: string }[]>([]);
 
-	const STATE: Record<string, [string, string]> = {
-		added: ['ok', 'Added'],
-		waiting: ['warn', 'Waiting'],
-		in_library: ['', 'Already in Fetchbox'],
-		dismissed: ['', 'Dismissed'],
-		skipped: ['warn', 'Skipped']
-	};
+	const STATE: Record<string, [string, string]> = $derived({
+		added: ['ok', tx.wl_added],
+		waiting: ['warn', tx.wl_waiting],
+		in_library: ['', tx.wl_in_library],
+		dismissed: ['', tx.wl_dismissed],
+		skipped: ['warn', tx.wl_skipped]
+	});
 
 	async function load() {
 		try {
@@ -92,7 +93,7 @@
 				await new Promise((r) => setTimeout(r, 2000));
 				const s = await get<S['SignInStatus']>(`/watchlist/sign-in/${start.pin_id}`);
 				if (s.done) {
-					message = `Following ${s.account?.username}'s watchlist. New titles arrive within 10 minutes; “Check now” reads it straight away.`;
+					message = tx.following_watchlist(s.account?.username);
 					await load();
 					return;
 				}
@@ -112,10 +113,10 @@
 		});
 
 	const following = $derived(accounts.length + trakt.length + lists.length > 0);
-	const who = (i: Item) => (i.source === 'list' ? i.account : `${i.account}'s ${i.source === 'trakt' ? 'Trakt' : 'Plex'} watchlist`);
-	const LIST_SITE: Record<string, string> = { imdb: 'IMDb', letterboxd: 'Letterboxd', tmdb_list: 'TMDB', tmdb_collection: 'TMDB collection' };
+	const who = (i: Item) => (i.source === 'list' ? i.account : tx.whose_watchlist(i.account, i.source === 'trakt' ? 'Trakt' : 'Plex'));
+	const LIST_SITE: Record<string, string> = $derived({ imdb: 'IMDb', letterboxd: 'Letterboxd', tmdb_list: 'TMDB', tmdb_collection: tx.tmdb_collection });
 	const countText = (n: number | null | undefined) =>
-		n == null ? '' : n === 0 ? ' · watchlist empty' : ` · ${n} title${n === 1 ? '' : 's'}`;
+		n == null ? '' : n === 0 ? tx.watchlist_empty_count : tx.n_titles_count(n);
 
 	// Check now: read the watchlists, wait for the answer, and say what each had
 	async function checkNow() {
@@ -123,7 +124,7 @@
 		error = message = '';
 		try {
 			const start = await post<{ job_id: string | null }>('/watchlist/sync');
-			if (!start.job_id) throw new Error('A read is already running: try again in a moment');
+			if (!start.job_id) throw new Error(tx.read_already_running);
 			const until = Date.now() + 120_000;
 			let job: S['JobOut'] | null = null;
 			while (Date.now() < until) {
@@ -131,19 +132,19 @@
 				job = await get<S['JobOut']>(`/jobs/${start.job_id}`);
 				if (job.status === 'succeeded' || job.status === 'failed') break;
 			}
-			if (!job || job.status === 'failed') throw new Error(job?.error ?? 'The read took too long; try again');
+			if (!job || job.status === 'failed') throw new Error(job?.error ?? tx.read_took_too_long);
 			const reads = ((job.result ?? {}) as { watchlists?: { name: string; source: string; titles?: number; new?: number; error?: string }[] }).watchlists ?? [];
 			message = reads.length
 				? reads
 						.map((r) =>
 							r.error
-								? `${r.name}'s ${r.source} watchlist: ${r.error}`
+								? tx.wl_read_error(r.name, r.source, r.error)
 								: r.titles === 0
-									? `${r.name}'s ${r.source} watchlist is empty`
-									: `${r.name}'s ${r.source} watchlist: ${r.titles} title${r.titles === 1 ? '' : 's'}, ${r.new ? `${r.new} new` : 'nothing new'}`
+									? tx.wl_read_empty(r.name, r.source)
+									: tx.wl_read_titles(r.name, r.source, r.titles, r.new)
 						)
 						.join(' · ')
-				: 'No watchlist is followed (or all are paused).';
+				: tx.no_watchlist_followed;
 			await load();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
@@ -157,12 +158,9 @@
 </script>
 
 <div class="card stack">
-	<h3>Plex</h3>
+	<h3>{tx.plex}</h3>
 	<p class="muted small">
-		Anything bookmarked with <strong>+ Watchlist</strong> in a Plex app (TV, phone, plex.tv) is added here and downloaded, then
-		shows up in Plex. Sign in once for each person whose watchlist to follow: it's Plex's own page, so no password is
-		typed here (or, with Plex under Media servers, use the token it was added with). A title removed from the
-		library isn't added back.
+		{tx.anything_bookmarked_with} <strong>{tx.watchlist}</strong> {tx.in_a_plex_app_tv_phone}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
@@ -171,19 +169,19 @@
 		<div class="spread account">
 			<div>
 				<strong>{a.username}</strong>
-				{#if !a.enabled}<span class="badge">Paused</span>{/if}
+				{#if !a.enabled}<span class="badge">{tx.paused}</span>{/if}
 				<div class="muted small">
-					{#if a.last_error}<span class="warn-text">{a.last_error}</span>{:else if a.last_sync_at}Read {ago(a.last_sync_at)}{countText(a.last_count)}{:else}Not read yet{/if}
+					{#if a.last_error}<span class="warn-text">{a.last_error}</span>{:else if a.last_sync_at}{tx.read(ago(a.last_sync_at), countText(a.last_count))}{:else}{tx.not_read_yet}{/if}
 				</div>
 			</div>
 			<div class="row">
-				<button class="small" disabled={!!busy} onclick={() => act(a.id, () => patch(`/watchlist/accounts/${a.id}`, { enabled: !a.enabled }))}>{a.enabled ? 'Pause' : 'Resume'}</button>
+				<button class="small" disabled={!!busy} onclick={() => act(a.id, () => patch(`/watchlist/accounts/${a.id}`, { enabled: !a.enabled }))}>{a.enabled ? tx.pause : tx.resume}</button>
 				<button
 					class="small danger"
 					disabled={!!busy}
 					onclick={async () =>
-						(await ask(`Stop following ${a.username}'s watchlist? What it added stays in the library.`, 'Stop following', true)) &&
-						act(a.id, () => del(`/watchlist/accounts/${a.id}`))}>Remove</button
+						(await ask(tx.stop_following_wl_confirm(a.username), tx.stop_following, true)) &&
+						act(a.id, () => del(`/watchlist/accounts/${a.id}`))}>{tx.remove}</button
 				>
 			</div>
 		</div>
@@ -196,43 +194,41 @@
 					class="primary"
 					disabled={!!busy || signingIn}
 					onclick={() =>
-						act('server', () => post('/watchlist/accounts/from-server', { server_id: srv.id }), `Following the watchlist of the Plex account ${srv.name} was added with.`)}
-					>Use {srv.name}'s token</button
+						act('server', () => post('/watchlist/accounts/from-server', { server_id: srv.id }), tx.following_server_account(srv.name))}
+					>{tx.use_s_token(srv.name)}</button
 				>
 			{/each}
 		{/if}
 		<button class={accounts.length || servers.length ? '' : 'primary'} onclick={signIn} disabled={signingIn}>
-			{signingIn ? 'Waiting for Plex… (approve Fetchbox in the tab that opened)' : accounts.length ? 'Sign in another Plex account' : 'Sign in with Plex'}
+			{signingIn ? tx.waiting_for_plex : accounts.length ? tx.sign_in_another_plex : tx.sign_in_with_plex}
 		</button>
-		{#if signingIn}<button class="link" onclick={() => (signingIn = false)}>Cancel</button>{/if}
+		{#if signingIn}<button class="link" onclick={() => (signingIn = false)}>{tx.cancel}</button>{/if}
 		{#if following}
-			<button onclick={checkNow} disabled={!!busy}>{busy === 'sync' ? 'Checking…' : 'Check now'}</button>
+			<button onclick={checkNow} disabled={!!busy}>{busy === 'sync' ? tx.checking_ellipsis : tx.check_now}</button>
 		{/if}
 	</div>
 
-	<h3>Trakt</h3>
+	<h3>{tx.trakt}</h3>
 	<p class="muted small">
-		Follow anyone's public Trakt watchlist the same way (Trakt works with Plex, Jellyfin and Emby alike). Trakt asks for a
-		free <a href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noreferrer">API app</a>: any name, redirect
-		URI <code>urn:ietf:wg:oauth:2.0:oob</code>; paste its Client ID here.
+		{tx.follow_anyone_s_public_trakt_watchlist} <a href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noreferrer">{tx.api_app}</a>{tx.any_name_redirect_uri} <code>urn:ietf:wg:oauth:2.0:oob</code>{tx.paste_its_client_id_here}
 	</p>
 	{#each trakt as u (u.id)}
 		<div class="spread account">
 			<div>
-				<strong>{u.username}</strong> <span class="muted small">on Trakt</span>
-				{#if !u.enabled}<span class="badge">Paused</span>{/if}
+				<strong>{u.username}</strong> <span class="muted small">{tx.on_trakt}</span>
+				{#if !u.enabled}<span class="badge">{tx.paused}</span>{/if}
 				<div class="muted small">
-					{#if u.last_error}<span class="warn-text">{u.last_error}</span>{:else if u.last_sync_at}Read {ago(u.last_sync_at)}{countText(u.last_count)}{:else}Not read yet{/if}
+					{#if u.last_error}<span class="warn-text">{u.last_error}</span>{:else if u.last_sync_at}{tx.read(ago(u.last_sync_at), countText(u.last_count))}{:else}{tx.not_read_yet}{/if}
 				</div>
 			</div>
 			<div class="row">
-				<button class="small" disabled={!!busy} onclick={() => act(u.id, () => patch(`/watchlist/trakt/${u.id}`, { enabled: !u.enabled }))}>{u.enabled ? 'Pause' : 'Resume'}</button>
+				<button class="small" disabled={!!busy} onclick={() => act(u.id, () => patch(`/watchlist/trakt/${u.id}`, { enabled: !u.enabled }))}>{u.enabled ? tx.pause : tx.resume}</button>
 				<button
 					class="small danger"
 					disabled={!!busy}
 					onclick={async () =>
-						(await ask(`Stop following ${u.username}'s Trakt watchlist? What it added stays in the library.`, 'Stop following', true)) &&
-						act(u.id, () => del(`/watchlist/trakt/${u.id}`))}>Remove</button
+						(await ask(tx.stop_following_trakt_confirm(u.username), tx.stop_following, true)) &&
+						act(u.id, () => del(`/watchlist/trakt/${u.id}`))}>{tx.remove}</button
 				>
 			</div>
 		</div>
@@ -240,69 +236,68 @@
 	{#if cfg && !cfg.trakt_client_id}
 		<form
 			class="row"
-			onsubmit={(e) => (e.preventDefault(), act('trakt-key', async () => { await patch('/system/config', { watchlist: { trakt_client_id: traktKey.trim() } }); cfg = { ...cfg!, trakt_client_id: '********' }; traktKey = ''; }, 'Trakt Client ID saved.'))}
+			onsubmit={(e) => (e.preventDefault(), act('trakt-key', async () => { await patch('/system/config', { watchlist: { trakt_client_id: traktKey.trim() } }); cfg = { ...cfg!, trakt_client_id: '********' }; traktKey = ''; }, tx.trakt_id_saved))}
 		>
-			<input class="grow" type="password" placeholder="Trakt Client ID" bind:value={traktKey} autocomplete="off" required />
-			<button disabled={!!busy}>Save</button>
+			<input class="grow" type="password" placeholder={tx.trakt_client_id} bind:value={traktKey} autocomplete="off" required />
+			<button disabled={!!busy}>{tx.save}</button>
 		</form>
 	{:else if cfg}
 		<form
 			class="row"
-			onsubmit={(e) => (e.preventDefault(), act('trakt-user', async () => { await post('/watchlist/trakt', { username: traktUser.trim() }); traktUser = ''; }, 'Following that Trakt watchlist.'))}
+			onsubmit={(e) => (e.preventDefault(), act('trakt-user', async () => { await post('/watchlist/trakt', { username: traktUser.trim() }); traktUser = ''; }, tx.following_trakt))}
 		>
-			<input class="grow" placeholder="Trakt username" bind:value={traktUser} autocomplete="off" required />
-			<button disabled={!!busy}>Follow</button>
-			<button type="button" class="link small" onclick={() => (cfg = { ...cfg!, trakt_client_id: null })}>Change Client ID</button>
+			<input class="grow" placeholder={tx.trakt_username} bind:value={traktUser} autocomplete="off" required />
+			<button disabled={!!busy}>{tx.follow}</button>
+			<button type="button" class="link small" onclick={() => (cfg = { ...cfg!, trakt_client_id: null })}>{tx.change_client_id}</button>
 		</form>
 	{/if}
 
-	<h3>Lists</h3>
-	<p class="muted small">Follow a public list the same way: a Letterboxd list or watchlist, or a TMDB list or collection (TMDB needs your key). IMDb lists can't be read by apps: import one into a TMDB list first.</p>
+	<h3>{tx.lists}</h3>
+	<p class="muted small">{tx.follow_a_public_list_the_same}</p>
 	{#each lists as l (l.id)}
 		<div class="spread account">
 			<div>
 				<a href={l.url} target="_blank" rel="noreferrer"><strong>{l.name}</strong></a> <span class="muted small">{LIST_SITE[l.kind] ?? l.kind}</span>
-				{#if !l.enabled}<span class="badge">Paused</span>{/if}
+				{#if !l.enabled}<span class="badge">{tx.paused}</span>{/if}
 				<div class="muted small">
-					{#if l.last_error}<span class="warn-text">{l.last_error}</span>{:else if l.last_sync_at}Read {ago(l.last_sync_at)}{countText(l.last_count)}{:else}Not read yet{/if}
+					{#if l.last_error}<span class="warn-text">{l.last_error}</span>{:else if l.last_sync_at}{tx.read(ago(l.last_sync_at), countText(l.last_count))}{:else}{tx.not_read_yet}{/if}
 				</div>
 			</div>
 			<div class="row">
-				<button class="small" disabled={!!busy} onclick={() => act(l.id, () => patch(`/watchlist/lists/${l.id}`, { enabled: !l.enabled }))}>{l.enabled ? 'Pause' : 'Resume'}</button>
+				<button class="small" disabled={!!busy} onclick={() => act(l.id, () => patch(`/watchlist/lists/${l.id}`, { enabled: !l.enabled }))}>{l.enabled ? tx.pause : tx.resume}</button>
 				<button
 					class="small danger"
 					disabled={!!busy}
-					onclick={async () => (await ask(`Stop following ${l.name}? What it added stays in the library.`, 'Stop following', true)) && act(l.id, () => del(`/watchlist/lists/${l.id}`))}
-					>Remove</button
+					onclick={async () => (await ask(tx.stop_following_list_confirm(l.name), tx.stop_following, true)) && act(l.id, () => del(`/watchlist/lists/${l.id}`))}
+					>{tx.remove}</button
 				>
 			</div>
 		</div>
 	{/each}
-	<form class="row" onsubmit={(e) => (e.preventDefault(), act('list', async () => { await post('/watchlist/lists', { url: listUrl.trim() }); listUrl = ''; }, 'Following that list.'))}>
-		<input class="grow" placeholder="https://letterboxd.com/you/list/…  or  https://www.themoviedb.org/list/…" bind:value={listUrl} autocomplete="off" required />
-		<button disabled={!!busy}>Follow</button>
+	<form class="row" onsubmit={(e) => (e.preventDefault(), act('list', async () => { await post('/watchlist/lists', { url: listUrl.trim() }); listUrl = ''; }, tx.following_list))}>
+		<input class="grow" placeholder={tx.https_letterboxd_com_you_list_or} bind:value={listUrl} autocomplete="off" required />
+		<button disabled={!!busy}>{tx.follow}</button>
 	</form>
 
 	{#if following && cfg}
 		<p class="muted small">
-			Watchlisted titles get the defaults in <a href="/settings/rules">Download rules</a>: the quality for movies and for
-			shows, and which episodes of a show.
+			{tx.watchlisted_titles_get_the_defaults_in} <a href="/settings/rules">{tx.download_rules}</a>{tx.the_quality_for_movies_and_for}
 		</p>
 		<label class="check">
 			<input type="checkbox" checked={cfg.ask_first} onchange={(e) => save({ ask_first: e.currentTarget.checked })} />
-			Ask me first: watchlisted titles wait here for approval instead of downloading
+			{tx.ask_me_first_watchlisted_titles_wait}
 		</label>
 	{/if}
 
 	{#if waiting.length}
 		<div class="block">
-			<strong>Waiting for you ({waiting.length})</strong>
+			<strong>{tx.waiting_for_you(waiting.length)}</strong>
 			{#each waiting as i (i.id)}
 				<div class="spread line">
 					<span>{i.name} <span class="muted">{i.year ?? ''} · {i.kind === 'series' ? 'show' : 'movie'} · {who(i)}</span></span>
 					<span class="row">
-						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added, and being searched for.`)}>Approve</button>
-						<button class="small" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/dismiss`))}>Dismiss</button>
+						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), tx.wl_added_searching(i.name))}>{tx.approve}</button>
+						<button class="small" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/dismiss`))}>{tx.dismiss}</button>
 					</span>
 				</div>
 			{/each}
@@ -311,7 +306,7 @@
 
 	{#if recent.length}
 		<div class="block">
-			<strong>Recently from the watchlists</strong>
+			<strong>{tx.recently_from_the_watchlists}</strong>
 			{#each recent as i (i.id)}
 				<div class="line small">
 					<span class="badge {STATE[i.state]?.[0] ?? ''}">{STATE[i.state]?.[1] ?? i.state}</span>
@@ -319,7 +314,7 @@
 					<span class="muted">{i.year ?? ''} · {who(i)} · {ago(i.updated_at)}</span>
 					{#if i.state === 'skipped' && i.reason}<span class="muted">· {i.reason}</span>{/if}
 					{#if i.state === 'skipped' && i.tmdb_id}
-						<button class="link small" onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added.`)}>Try again</button>
+						<button class="link small" onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added.`)}>{tx.try_again}</button>
 					{/if}
 				</div>
 			{/each}

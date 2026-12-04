@@ -33,6 +33,7 @@ async def test_bootstrap_default_key(server: Running, client: httpx.AsyncClient)
         "via": "api_key",
         "ip": "127.0.0.1",
         "connected_from": "127.0.0.1",
+        "language": "en",  # (an API key: always English)
     }
     assert parse_key(server.root_key) is not None
 
@@ -189,6 +190,24 @@ async def test_setup_then_session_works(server: Running) -> None:
         me = (await ui.get("/auth/me")).json()
         assert me["type"] == "user" and me["via"] == "session" and me["name"] == "admin"
         assert (await ui.post("/auth/setup", json={"password": "another-pass"})).status_code == 409
+
+
+async def test_each_person_reads_fetchbox_in_their_language(server: Running) -> None:
+    """English unless they choose Japanese; kept with their account; an API key has none."""
+    async with ui_session(server) as ui:
+        assert (await ui.get("/auth/me")).json()["language"] == "en"
+        r = await ui.patch("/auth/me", json={"language": "ja"})
+        assert r.status_code == 200 and r.json()["language"] == "ja"
+        assert (await ui.get("/auth/me")).json()["language"] == "ja"
+        assert (await ui.patch("/auth/me", json={"language": "fr"})).status_code == 422
+        r = await ui.patch("/auth/me", json={"language": "en"})
+        assert r.json()["language"] == "en"
+    async with server.client("") as c:
+        r = await c.get("/auth/me", headers={"X-Api-Key": server.root_key})
+        assert r.json()["language"] == "en"
+        r = await c.patch("/auth/me", json={"language": "ja"},
+                          headers={"X-Api-Key": server.root_key})  # fmt: skip
+        assert r.status_code == 409
 
 
 async def test_setup_rejects_short_password(server: Running) -> None:

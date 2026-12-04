@@ -92,6 +92,38 @@ async def test_webhook_receives_the_events_it_wants(
     assert bad.status_code == 422
 
 
+async def test_a_target_in_japanese_gets_japanese_messages(
+    c: httpx.AsyncClient, server: Running, receiver: Receiver
+) -> None:
+    """A target's language words its messages from the event's values; English targets,
+    and events not worded in that language (a plugin's), are as they always were."""
+    r = await c.post("/notifications/targets", json={"kind": "webhook", "name": "Home",
+                     "language": "ja", "settings": {"url": receiver.url}})  # fmt: skip
+    assert r.status_code == 201 and r.json()["language"] == "ja"
+    bus = server.app.state.fb.bus
+    path = "Stand by Me (1986)/Stand by Me (1986).mkv"
+    await bus.emit("import.completed", name="Stand by Me", year=1986, path=path,
+                   quality="Bluray-1080p")  # fmt: skip
+    await bus.emit("download.failed", name="Dune.2021.1080p", error="the tracker is down")
+
+    async def two() -> bool:
+        return len(receiver.got) >= 2
+
+    await until(two, within=10)
+    by = {b["event"]: b for _, b in receiver.got}
+    done = by["import.completed"]
+    assert done["title"] == "Stand by Me (1986) をダウンロードしました"
+    assert done["body"] == "Stand by Me (1986)/Stand by Me (1986).mkv\nBluray-1080p"
+    failed = by["download.failed"]
+    assert failed["title"] == "ダウンロードに失敗しました：Dune.2021.1080p"
+    assert failed["body"] == "the tracker is down\nFetchbox が別のリリースを探します。"
+    t = r.json()
+    r = await c.patch(f"/notifications/targets/{t['id']}", json={"language": "en"})
+    assert r.json()["language"] == "en"
+    assert (await c.patch(f"/notifications/targets/{t['id']}",
+                          json={"language": "fr"})).status_code == 422  # fmt: skip
+
+
 async def test_a_send_never_makes_saving_the_target_fail(
     c: httpx.AsyncClient, server: Running, receiver: Receiver
 ) -> None:

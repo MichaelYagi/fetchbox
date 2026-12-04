@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { srv } from '#lib/i18n/serverText.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
-	const CLIENT_KINDS: Record<string, string> = { builtin: 'Built-in engine', direct: 'Direct', qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' };
-	const CHECKS: Record<string, string> = { database: 'Database', indexers: 'Indexers', library_files: 'Library files', metadata: 'Movie and show information', plugins: 'Plugins', secrets_key: 'Secrets key', storage: 'Library folders', torrent_engine: 'Torrent engine', download_clients: 'Download clients', media_servers: 'Media servers', disk_space: 'Disk space' };
+	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
+	const CHECKS: Record<string, string> = $derived({ database: tx.chk_database, indexers: tx.chk_indexers, library_files: tx.chk_library_files, metadata: tx.chk_metadata, plugins: tx.chk_plugins, secrets_key: tx.chk_secrets_key, storage: tx.chk_storage, torrent_engine: tx.chk_torrent_engine, download_clients: tx.chk_download_clients, media_servers: tx.chk_media_servers, disk_space: tx.chk_disk_space });
 	import { ApiError, del, get, patch, post, type S } from '#lib/api.ts';
 	import BackupsCard from '#lib/BackupsCard.svelte';
 	import ConfigTransferCard from '#lib/ConfigTransferCard.svelte';
@@ -37,6 +40,17 @@
 		['data', 'Data']
 	] as const;
 	type Tab = (typeof TABS)[number][0];
+	const TAB_LABEL: Record<Tab, string> = $derived({
+		general: tx.tab_general,
+		sources: tx.tab_sources,
+		library: tx.tab_library,
+		rules: tx.tab_rules,
+		connections: tx.tab_connections,
+		users: tx.tab_users,
+		network: tx.tab_network,
+		plugins: tx.tab_plugins,
+		data: tx.tab_data
+	});
 	const SECTION_TAB: Record<string, Tab> = {
 		computer: 'general',
 		health: 'general',
@@ -377,7 +391,7 @@
 	const saveTmdb = (e: SubmitEvent) => {
 		e.preventDefault();
 		const key = tmdbKey.trim() || null;
-		act('tmdb', () => patch('/system/config', { tmdb: { api_key: key } }), key ? 'TMDB key saved.' : 'TMDB key removed: using TVmaze and Wikidata.').then(
+		act('tmdb', () => patch('/system/config', { tmdb: { api_key: key } }), key ? tx.tmdb_key_saved : tx.tmdb_key_removed).then(
 			showKeys
 		);
 	};
@@ -408,7 +422,7 @@
 			}
 			if (Date.now() - started > 5 * 60_000) {
 				installing = null;
-				installNote = "It's taking longer than expected: look at the Fetchbox tray menu on the computer it runs on.";
+				installNote = tx.update_taking_long;
 				return;
 			}
 			setTimeout(tick, 3000);
@@ -432,7 +446,7 @@
 		const key = tvdbKey.trim() || null;
 		// no key: no PIN either
 		const tvdb = { api_key: key, pin: key ? tvdbPin.trim() || null : null };
-		act('tvdb', () => patch('/system/config', { tvdb }), key ? 'TVDB key saved.' : 'TVDB key removed.').then(showKeys);
+		act('tvdb', () => patch('/system/config', { tvdb }), key ? tx.tvdb_key_saved : tx.tvdb_key_removed).then(showKeys);
 	};
 
 	const test = (kind: 'indexers' | 'download-clients', id: string) =>
@@ -459,7 +473,7 @@
 						name: n.name || definitions.find((d) => d.slug === n.definition)?.name,
 						settings: { definition: n.definition, ...(n.api_key ? { api_key: n.api_key } : {}) }
 					};
-		act('add-indexer', () => post('/indexers', body), 'Indexer added.').then(() => {
+		act('add-indexer', () => post('/indexers', body), tx.indexer_added).then(() => {
 			if (!error) newIndexer = { kind: 'prowlarr', name: '', url: '', api_key: '', definition: '' };
 		});
 	}
@@ -473,7 +487,7 @@
 			if (n.username) settings.username = n.username;
 			if (n.password) settings.password = n.password;
 		}
-		act('add-client', () => post('/download-clients', { kind: n.kind, name: n.name, settings }), 'Client added.').then(
+		act('add-client', () => post('/download-clients', { kind: n.kind, name: n.name, settings }), tx.client_added).then(
 			() => {
 				if (!error) newClient = { kind: 'qbittorrent', name: '', url: '', username: '', password: '', api_key: '' };
 			}
@@ -495,73 +509,73 @@
 </script>
 
 <main>
-	<h1>Settings</h1>
+	<h1>{tx.settings_2}</h1>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if saved}<p class="notice">{saved}</p>{/if}
 
 	<div class="layout">
-	<nav class="tabs" aria-label="Settings">
-		{#each TABS as [k, label] (k)}
+	<nav class="tabs" aria-label={tx.settings_2}>
+		{#each TABS as [k] (k)}{@const label = TAB_LABEL[k]}
 			<a href="/settings/{k}" class:active={tab === k} aria-current={tab === k ? 'page' : undefined}
-				>{label}{#if attention.has(k)}<span class="dot" title="Something here needs attention"></span>{/if}</a
+				>{label}{#if attention.has(k)}<span class="dot" title={tx.something_here_needs_attention}></span>{/if}</a
 			>
 		{/each}
 	</nav>
 	<div class="panes">
 	<div hidden={tab !== 'general'}>
-	<p class="muted small setup-again">New here, or starting over? <a href="/setup">Run the setup</a>: library folders, an indexer, downloads and Plex, one step at a time.</p>
+	<p class="muted small setup-again">{tx.new_here_or_starting_over} <a href="/setup">{tx.run_the_setup}</a>{tx.library_folders_an_indexer_downloads_and}</p>
 	{#if session.host}
 		<section id="computer">
-			<h2>This computer</h2>
+			<h2>{tx.this_computer}</h2>
 			<div class="card">
 				<table class="about">
 					<tbody>
 						<tr>
-							<td class="w muted">Running on</td>
+							<td class="w muted">{tx.running_on}</td>
 							<td>
 								<strong>{session.host.name}</strong>
 								{session.host.wsl_distro
-									? `· Linux (${session.host.wsl_distro}) in WSL on Windows`
-									: `· ${session.host.os}`}
+									? tx.linux_wsl_windows(session.host.wsl_distro)
+									: tx.dot_os(session.host.os)}
 								<div class="muted small">
-									Every folder in these settings is a folder on this machine.
+									{tx.every_folder_in_these_settings_is}
 								</div>
 							</td>
 						</tr>
-						<tr><td class="w muted">Fetchbox data</td><td><Path path={session.host.data_dir} /></td></tr>
+						<tr><td class="w muted">{tx.fetchbox_data}</td><td><Path path={session.host.data_dir} /></td></tr>
 						<tr>
-							<td class="w muted">Version</td>
+							<td class="w muted">{tx.version}</td>
 							<td>
 								{update?.current ?? ''}
 								{#if update?.update_available}
-									<a class="badge warn" href={update.url} target="_blank" rel="noreferrer">Update available: {update.latest}</a>
+									<a class="badge warn" href={update.url} target="_blank" rel="noreferrer">{tx.update_available(update.latest)}</a>
 									{#if update.can_install}
 										<button class="small primary" onclick={installUpdate} disabled={!!installing}>
-											{installing ? `Installing ${installing}… Fetchbox restarts by itself` : `Install ${update.latest}`}
+											{installing ? tx.installing_restarts(installing) : tx.install_version(update.latest)}
 										</button>
 									{/if}
 								{:else if update?.checked}
-									<span class="muted small">· up to date</span>
+									<span class="muted small">{tx.up_to_date}</span>
 								{:else if update?.error}
 									<span class="muted small">· {update.error}</span>
 								{/if}
 								{#if (config?.config.updates?.check ?? true) && !installing}
 									<button class="small" onclick={checkNow} disabled={busy === 'check-updates'}>
-										{busy === 'check-updates' ? 'Checking…' : 'Check now'}
+										{busy === 'check-updates' ? tx.checking_ellipsis : tx.check_now}
 									</button>
 								{/if}
 								{#if installNote}<div class="small">{installNote}</div>{/if}
 								<label class="muted small inline-check"
 									><input type="checkbox" checked={config?.config.updates?.check ?? true}
-										onchange={(e) => setUpdates(e.currentTarget.checked)} /> Check for updates (asks GitHub)</label
+										onchange={(e) => setUpdates(e.currentTarget.checked)} /> {tx.check_for_updates_asks_github}</label
 								>
 							</td>
 						</tr>
 						<tr>
-							<td class="w muted">Problems?</td>
+							<td class="w muted">{tx.problems}</td>
 							<td>
-								<a class="button small" href="/api/v1/system/diagnostics" download>Download diagnostics</a>
-								<div class="muted small">A zip for bug reports: versions, health, settings and recent logs, with keys and passwords removed.</div>
+								<a class="button small" href="/api/v1/system/diagnostics" download>{tx.download_diagnostics}</a>
+								<div class="muted small">{tx.a_zip_for_bug_reports_versions}</div>
 							</td>
 						</tr>
 					</tbody>
@@ -571,7 +585,7 @@
 	{/if}
 
 	<section id="health">
-		<h2>Health</h2>
+		<h2>{tx.health}</h2>
 		{#if health}
 			<div class="card">
 				<table class="health">
@@ -580,8 +594,8 @@
 							<tr>
 								<td class="w"><span class="badge {tone(c.status)}">{c.status}</span></td>
 								<td class="w"><strong>{CHECKS[c.name] ?? c.name.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase())}</strong></td>
-								<td class="small">{c.message}</td>
-								<td class="w">{#if c.status !== 'ok' && c.fix_url}<a href={c.fix_url}>Fix</a>{/if}</td>
+								<td class="small">{srv(c.message)}</td>
+								<td class="w">{#if c.status !== 'ok' && c.fix_url}<a href={c.fix_url}>{tx.fix}</a>{/if}</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -591,114 +605,109 @@
 	</section>
 
 	<section id="api-keys">
-		<h2>API keys</h2>
+		<h2>{tx.api_keys}</h2>
 		{#if tab === 'general'}<KeysCard />{/if}
 	</section>
 	</div>
 
 	<div hidden={tab !== 'sources'}>
 	<section id="tmdb">
-		<h2>API keys</h2>
+		<h2>{tx.api_keys}</h2>
 		<!-- the optional keys, TMDB's and TVDB's alike; without one, what's used instead -->
 		{#if config && !config.config.tmdb.api_key}
 			<!-- without a key it already works: say where it all comes from (with one, the TMDB card says so) -->
 			<p class="small intro">
-				<span class="ok-text">✓</span> <strong>Using TVmaze and Wikidata: no key needed.</strong>
-				Shows come from <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">TVmaze</a>, movies from
-				<a href="https://www.wikidata.org" target="_blank" rel="noreferrer">Wikidata</a> and Wikipedia, music from Deezer and
-				MusicBrainz.
+				<span class="ok-text">✓</span> <strong>{tx.using_tvmaze_and_wikidata_no_key}</strong>
+				{tx.shows_come_from} <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">{tx.tvmaze}</a>{tx.movies_from}
+				<a href={localUrl('https://www.wikidata.org')} target="_blank" rel="noreferrer">{tx.wikidata}</a> {tx.and_wikipedia_music_from_deezer_and}
 			</p>
 		{/if}
 		<form class="card stack" onsubmit={saveTmdb}>
 			<p class="muted small">
-				<strong>Posters for every movie, optional:</strong> a free key from TMDB (The Movie Database) adds a poster for every
-				movie, scenes behind the title, release dates for cinemas, digital and disc, and search in your language. Get an API
-				key at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">themoviedb.org/settings/api</a>
-				(the API Key, or the longer API Read Access Token). Clear it and Save to go back to TVmaze and Wikidata.
+				<strong>{tx.posters_for_every_movie_optional}</strong> {tx.a_free_key_from_tmdb_the} <a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a>
+				{tx.the_api_key_or_the_longer}
 			</p>
 			{#if config?.overridden.includes('tmdb.api_key')}
-				<p class="notice warn">The key is set by the FETCHBOX_TMDB_API_KEY environment variable.</p>
+				<p class="notice warn">{tx.the_key_is_set_by_the}</p>
 			{:else}
 				<div class="row key-row">
 					<label class="field grow">
-						<span>TMDB API key</span>
+						<span>{tx.tmdb_api_key}</span>
 						<input type="password" bind:value={tmdbKey} autocomplete="off" />
 					</label>
-					<button class="primary" disabled={tmdbKey.trim() === keysNow().tmdb || busy === 'tmdb'}>Save</button>
+					<button class="primary" disabled={tmdbKey.trim() === keysNow().tmdb || busy === 'tmdb'}>{tx.save}</button>
 				</div>
 			{/if}
 		</form>
 		<form class="card stack tvdb" style:margin-top="0.75rem" onsubmit={saveTvdb}>
 			<p class="muted small">
-				<strong>Anime, optional:</strong> releases numbered by absolute episode (“Show - 1071”) need TheTVDB's numbering,
-				which TMDB doesn't have. Get an API key at
-				<a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">thetvdb.com/api-information</a>
-				(a personal key also needs your subscriber PIN). Shows are updated at their next refresh. Clear the key and Save to
-				remove it.
+				<strong>{tx.anime_optional}</strong> {tx.releases_numbered_by_absolute_episode_show}
+				<a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">{tx.thetvdb_com_api_information}</a>
+				{tx.a_personal_key_also_needs_your}
 			</p>
 			<div class="row key-row">
 				<label class="field grow">
-					<span>TVDB API key</span>
+					<span>{tx.tvdb_api_key}</span>
 					<input type="password" bind:value={tvdbKey} autocomplete="off" />
 				</label>
 				<label class="field pin">
-					<span>PIN <span class="muted">(if needed)</span></span>
+					<span>{tx.pin} <span class="muted">{tx.if_needed}</span></span>
 					<input type="password" bind:value={tvdbPin} autocomplete="off" />
 				</label>
-				<button class="primary" disabled={(tvdbKey.trim() === keysNow().tvdb && tvdbPin.trim() === keysNow().pin) || busy === 'tvdb'}>Save</button>
+				<button class="primary" disabled={(tvdbKey.trim() === keysNow().tvdb && tvdbPin.trim() === keysNow().pin) || busy === 'tvdb'}>{tx.save}</button>
 			</div>
 		</form>
 	</section>
 
 	<section id="indexers">
-		<h2>Indexers</h2>
+		<h2>{tx.indexers}</h2>
 		<!-- none yet: just the form below (Health says what's missing) -->
 		{#if indexers.length}
 			<div class="card table-wrap">
 				<table>
-					<thead><tr><th>Name</th><th>Kind</th><th>Status</th><th></th></tr></thead>
+					<thead><tr><th>{tx.name}</th><th>{tx.kind}</th><th>{tx.status}</th><th></th></tr></thead>
 					<tbody>
 						{#each indexers as i, n (i.id)}
 							<tr>
 								<td>
 									<div class="row">
 										<div class="order">
-											<button class="tiny" title="Move up" aria-label="Move {i.name} up" onclick={() => moveIndexer(i, -1)} disabled={!!busy || n === 0}>▲</button>
-											<button class="tiny" title="Move down" aria-label="Move {i.name} down" onclick={() => moveIndexer(i, 1)} disabled={!!busy || n === indexers.length - 1}>▼</button>
+											<button class="tiny" title={tx.move_up_2} aria-label={tx.move_up(i.name)} onclick={() => moveIndexer(i, -1)} disabled={!!busy || n === 0}>▲</button>
+											<button class="tiny" title={tx.move_down_2} aria-label={tx.move_down(i.name)} onclick={() => moveIndexer(i, 1)} disabled={!!busy || n === indexers.length - 1}>▼</button>
 										</div>
 										<strong>{i.name}</strong>
 									</div>
 								</td>
 								<td class="muted">{i.kind === 'definition' ? (i.settings.definition as string) : i.kind}</td>
 								<td class="small">
-									{#if !i.enabled}<span class="badge">Disabled</span>
-									{:else if i.disabled_until}<span class="badge warn" title={i.last_error ?? ''}>Backing off</span>
-									{:else}<span class="badge ok">Enabled</span>{/if}
-									{#if tests[i.id]}<div class={tests[i.id].ok ? 'okt' : 'errt'}>{tests[i.id].message}</div>{/if}
+									{#if !i.enabled}<span class="badge">{tx.disabled}</span>
+									{:else if i.disabled_until}<span class="badge warn" title={i.last_error ?? ''}>{tx.backing_off}</span>
+									{:else}<span class="badge ok">{tx.enabled}</span>{/if}
+									{#if tests[i.id]}<div class={tests[i.id].ok ? 'okt' : 'errt'}>{srv(tests[i.id].message)}</div>{/if}
 								</td>
 								<td><div class="row end">
 									<button class="small" onclick={() => (editing === i.id ? (editing = null) : editIndexer(i))} disabled={!!busy}>
-										{editing === i.id ? 'Cancel' : 'Edit'}
+										{editing === i.id ? tx.cancel : tx.edit}
 									</button>
-									<button class="small" onclick={() => test('indexers', i.id)} disabled={!!busy}>Test</button>
+									<button class="small" onclick={() => test('indexers', i.id)} disabled={!!busy}>{tx.test}</button>
 									<button class="small" onclick={() => act(i.id, () => patch(`/indexers/${i.id}`, { enabled: !i.enabled }, i.etag))} disabled={!!busy}>
-										{i.enabled ? 'Disable' : 'Enable'}
+										{i.enabled ? tx.disable : tx.enable}
 									</button>
-									{#if !i.permanent}<button class="small danger" onclick={async () => (await ask(`Remove ${i.name}?`, 'Remove', true)) && act(i.id, () => del(`/indexers/${i.id}`, undefined, i.etag))} disabled={!!busy}>Remove</button>{/if}
+									{#if !i.permanent}<button class="small danger" onclick={async () => (await ask(tx.remove_name_confirm(i.name), tx.remove, true)) && act(i.id, () => del(`/indexers/${i.id}`, undefined, i.etag))} disabled={!!busy}>{tx.remove}</button>{/if}
 								</div></td>
 							</tr>
 							{#if editing === i.id}
 								<tr class="editrow">
 									<td colspan="4">
 										<form class="row" onsubmit={(e) => saveIndexer(e, i)}>
-											<label>Name <input bind:value={draft.name} required /></label>
+											<label>{tx.name} <input bind:value={draft.name} required /></label>
 											{#if FEEDS.includes(i.kind)}
-												<label class="grow">URL <input bind:value={draft.url} required placeholder="http://localhost:9696/3" /></label>
+												<label class="grow">{tx.url} <input bind:value={draft.url} required placeholder={tx.http_localhost_9696_3} /></label>
 											{/if}
-											<label>API key <input type="password" bind:value={draft.api_key} placeholder="unchanged" autocomplete="off" /></label>
-											<button class="primary" disabled={!!busy}>Save</button>
+											<label>{tx.api_key} <input type="password" bind:value={draft.api_key} placeholder={tx.unchanged} autocomplete="off" /></label>
+											<button class="primary" disabled={!!busy}>{tx.save}</button>
 										</form>
-										<p class="muted small hint">Leave the API key empty to keep the stored one.</p>
+										<p class="muted small hint">{tx.leave_the_api_key_empty_to}</p>
 									</td>
 								</tr>
 							{/if}
@@ -707,119 +716,114 @@
 				</table>
 			</div>
 			<p class="muted small hint">
-				Every enabled indexer is searched. When two releases are equally good, the one from the indexer higher in this
-				list wins; use ▲ ▼ to change the order.
+				{tx.every_enabled_indexer_is_searched_when}
 			</p>
 		{/if}
 		<form class="card stack add" onsubmit={addIndexer}>
-			<strong>Add an indexer</strong>
+			<strong>{tx.add_an_indexer}</strong>
 			<!-- labelled fields on a grid: the kind and the address across, name and key side by side -->
 			<div class="add-grid">
 				<label class="field across">
-					<span>Kind</span>
+					<span>{tx.kind}</span>
 					<select bind:value={newIndexer.kind}>
-						<option value="prowlarr">Prowlarr (all its indexers)</option>
-						<option value="torznab">Torznab feed (Jackett, one Prowlarr indexer…)</option>
-						<option value="newznab">Newznab (a Usenet indexer)</option>
-						<option value="definition">Built-in definition</option>
+						<option value="prowlarr">{tx.prowlarr_all_its_indexers}</option>
+						<option value="torznab">{tx.torznab_feed_jackett_one_prowlarr_indexer}</option>
+						<option value="newznab">{tx.newznab_a_usenet_indexer}</option>
+						<option value="definition">{tx.built_in_definition}</option>
 					</select>
 				</label>
 				{#if newIndexer.kind === 'definition'}
 					<label class="field across">
-						<span>Definition</span>
+						<span>{tx.definition}</span>
 						<select bind:value={newIndexer.definition} required>
-							<option value="" disabled>Choose…</option>
+							<option value="" disabled>{tx.choose}</option>
 							{#each definitions as d (d.slug)}<option value={d.slug}>{d.name}</option>{/each}
 						</select>
 					</label>
 				{/if}
 				<label class="field">
-					<span>Name</span>
-					<input placeholder="e.g. Prowlarr" bind:value={newIndexer.name} />
+					<span>{tx.name}</span>
+					<input placeholder={tx.e_g_prowlarr} bind:value={newIndexer.name} />
 				</label>
 				{#if FEEDS.includes(newIndexer.kind) || needsKey}
 					<label class="field">
-						<span>API key</span>
+						<span>{tx.api_key}</span>
 						<input type="password" bind:value={newIndexer.api_key} autocomplete="off" />
 					</label>
 				{/if}
 				{#if newIndexer.kind === 'prowlarr'}
 					<label class="field across">
-						<span>Address</span>
-						<input placeholder="e.g. http://192.168.1.10:9696" bind:value={newIndexer.url} required />
+						<span>{tx.address}</span>
+						<input placeholder={tx.e_g_http_192_168_1} bind:value={newIndexer.url} required />
 					</label>
 				{:else if newIndexer.kind === 'torznab'}
 					<label class="field across">
-						<span>Torznab URL</span>
+						<span>{tx.torznab_url}</span>
 						<input bind:value={newIndexer.url} required />
 					</label>
 				{:else if newIndexer.kind === 'newznab'}
 					<label class="field across">
-						<span>Address</span>
-						<input placeholder="e.g. https://api.nzbgeek.info" bind:value={newIndexer.url} required />
+						<span>{tx.address}</span>
+						<input placeholder={tx.e_g_https_api_nzbgeek_info} bind:value={newIndexer.url} required />
 					</label>
 				{/if}
 			</div>
 			{#if newIndexer.kind === 'prowlarr'}
 				<p class="muted small">
-					The address you open Prowlarr at, and its API key from Prowlarr's Settings → General →
-					Security. Every enabled indexer in Prowlarr is searched, torrent and Usenet; ones you add
-					there later are picked up automatically.
+					{tx.the_address_you_open_prowlarr_at}
 				</p>
 			{:else if newIndexer.kind === 'newznab'}
 				<p class="muted small">
-					A Usenet indexer's address and your API key from its profile page. Its releases are NZBs:
-					they need a Usenet client (SABnzbd or NZBGet) under Download clients, and a news server
-					account set up in that client.
+					{tx.a_usenet_indexer_s_address_and}
 				</p>
 			{/if}
 			{#if defn}<p class="muted small">{defn.description}</p>{/if}
 			<div class="row add-end">
-				<button class="primary" disabled={busy === 'add-indexer'}>Add indexer</button>
+				<button class="primary" disabled={busy === 'add-indexer'}>{tx.add_indexer}</button>
 			</div>
 		</form>
 	</section>
 
 	<section id="download-clients">
-		<h2>Download clients</h2>
+		<h2>{tx.download_clients}</h2>
 		<div class="card table-wrap">
 			<table>
-				<thead><tr><th>Name</th><th>Kind</th><th>Status</th><th></th></tr></thead>
+				<thead><tr><th>{tx.name}</th><th>{tx.kind}</th><th>{tx.status}</th><th></th></tr></thead>
 				<tbody>
 					{#each torrentClients as c, n (c.id)}
 						<tr>
 							<td>
 								<div class="row">
 									<div class="order">
-										<button class="tiny" title="Move up" aria-label="Move {c.name} up" onclick={() => move(c, -1)} disabled={!!busy || n === 0}>▲</button>
-										<button class="tiny" title="Move down" aria-label="Move {c.name} down" onclick={() => move(c, 1)} disabled={!!busy || n === torrentClients.length - 1}>▼</button>
+										<button class="tiny" title={tx.move_up_2} aria-label={tx.move_up(c.name)} onclick={() => move(c, -1)} disabled={!!busy || n === 0}>▲</button>
+										<button class="tiny" title={tx.move_down_2} aria-label={tx.move_down(c.name)} onclick={() => move(c, 1)} disabled={!!busy || n === torrentClients.length - 1}>▼</button>
 									</div>
-									<strong>{c.name}</strong>
-									{#if c.id === inUse}<span class="badge info">Used for torrents</span>{/if}
-									{#if c.id === usenetInUse}<span class="badge info">Used for Usenet</span>{/if}
+									<strong>{srv(c.name)}</strong>
+									{#if c.id === inUse}<span class="badge info">{tx.used_for_torrents}</span>{/if}
+									{#if c.id === usenetInUse}<span class="badge info">{tx.used_for_usenet}</span>{/if}
 								</div>
 								<div class="muted small where">
-									{#if c.kind === 'builtin'}Saves into each library folder{:else if c.saves_to}Saves to <Path path={c.saves_to} />{:else}Saves to {c.name}'s own download folder{/if}
-									· {isUsenet(c) ? 'removed from it once filed' : c.policy.seed ? 'keeps seeding after download' : 'stops when downloaded (no seeding)'}
+									{#if c.kind === 'builtin'}{tx.saves_into_each_library_folder}{:else if c.saves_to}{tx.saves_to} <Path path={c.saves_to} />{:else}{tx.saves_to_s_own_download_folder(c.name)}{/if}
+									· {isUsenet(c) ? tx.removed_once_filed : c.policy.seed ? tx.keeps_seeding : tx.stops_when_downloaded}
 								</div>
 								{#if c.guard}
 									<div class="small guard">
 										{#if c.guard.paused}
-											<span class="badge warn">Paused</span> <span class="warn-text">{c.guard.paused}</span>
+											<span class="badge warn">{tx.paused}</span> <span class="warn-text">{c.guard.paused}</span>
 										{:else if c.guard.interface}
 											{#if c.guard.following}
-												🛡 Only through your VPN, <strong>{c.guard.following}</strong> <span class="muted">(it reconnected under a new name; you chose {c.guard.interface})</span>{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+												{tx.only_through_your_vpn} <strong>{c.guard.following}</strong> <span class="muted">{tx.it_reconnected_under_a_new_name(c.guard.interface)}</span>{c.guard.kill_switch ? tx.kill_switch_on : tx.kill_switch_off}
 											{:else}
-												🛡 Only through <strong>{c.guard.interface}</strong>{c.guard.address ? '' : ' (down)'}{c.guard.kill_switch ? ' · kill switch on' : ' · kill switch off'}
+												{tx.only_through} <strong>{c.guard.interface}</strong>{c.guard.address ? '' : tx.iface_down_parens}{c.guard.kill_switch ? tx.kill_switch_on : tx.kill_switch_off}
 											{/if}
-											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? 'Checking…' : 'Check'}</button>
+											<button class="link small" onclick={() => checkIp(c)} disabled={busy === `ip-${c.id}`}>{busy === `ip-${c.id}` ? tx.checking_ellipsis : tx.check}</button>
 										{:else}
-											<span class="muted">Any connection: no VPN set (Edit to choose one)</span>
+											<span class="muted">{tx.any_connection_no_vpn_set_edit}</span>
 										{/if}
 										{#if ipChecks[c.id]}
 											{@const k = ipChecks[c.id]}
 											<div class={k.protected ? 'okt' : 'errt'}>
-												{#if k.protected}✓ Peers see {k.through_vpn}, not your usual {k.usual}: the VPN carries the torrents{:else if !k.through_vpn}Couldn't reach the internet through {k.interface}: is the VPN connected?{:else}Peers see your usual address ({k.usual}): the VPN isn't carrying the torrents{/if}
+												{#if k.protected}{tx.peers_see_not_your_usual_the(k.through_vpn, k.usual)}{:else if !k.through_vpn}{tx.couldn_t_reach_the_internet_through(k.interface)}{:else}{tx.peers_see_your_usual_address_the(k.usual)}{/if}
 											</div>
 										{/if}
 									</div>
@@ -827,19 +831,19 @@
 							</td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
-								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? 'Running' : 'Not running') : 'Disabled'}</span>
-								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{tests[c.id].message}</div>{/if}
+								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
+								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{srv(tests[c.id].message)}</div>{/if}
 							</td>
 							<td><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
-									{editing === c.id ? 'Cancel' : 'Edit'}
+									{editing === c.id ? tx.cancel : tx.edit}
 								</button>
-								<button class="small" onclick={() => test('download-clients', c.id)} disabled={!!busy}>Test</button>
+								<button class="small" onclick={() => test('download-clients', c.id)} disabled={!!busy}>{tx.test}</button>
 								<button class="small" onclick={() => act(c.id, () => patch(`/download-clients/${c.id}`, { enabled: !c.enabled }, c.etag))} disabled={!!busy}>
-									{c.enabled ? 'Disable' : 'Enable'}
+									{c.enabled ? tx.disable : tx.enable}
 								</button>
 								{#if c.kind !== 'builtin' && c.kind !== 'direct'}
-									<button class="small danger" onclick={async () => (await ask(`Remove ${c.name}?`, 'Remove', true)) && act(c.id, () => del(`/download-clients/${c.id}`, undefined, c.etag))} disabled={!!busy}>Remove</button>
+									<button class="small danger" onclick={async () => (await ask(tx.remove_name_confirm(c.name), tx.remove, true)) && act(c.id, () => del(`/download-clients/${c.id}`, undefined, c.etag))} disabled={!!busy}>{tx.remove}</button>
 								{/if}
 							</div></td>
 						</tr>
@@ -850,54 +854,53 @@
 									<div class="edit-inner">
 									<form class="row" id="client-{c.id}" onsubmit={(e) => saveClient(e, c)}>
 										{#if c.kind !== 'builtin' && c.kind !== 'direct'}
-											<label class="grow">URL <input bind:value={draft.url} required /></label>
-											{#if c.kind !== 'deluge'}<label>Username <input bind:value={draft.username} autocomplete="off" /></label>{/if}
-											<label>Password <input type="password" bind:value={draft.password} placeholder="unchanged" autocomplete="off" /></label>
+											<label class="grow">{tx.url} <input bind:value={draft.url} required /></label>
+											{#if c.kind !== 'deluge'}<label>{tx.username} <input bind:value={draft.username} autocomplete="off" /></label>{/if}
+											<label>{tx.password} <input type="password" bind:value={draft.password} placeholder={tx.unchanged} autocomplete="off" /></label>
 										{/if}
 										{#if c.kind !== 'builtin' && c.kind !== 'direct'}
 											<label class="grow">
-												Download folder
-												<input bind:value={draft.folder} placeholder="empty: {c.name}'s own folder" />
+												{tx.download_folder}
+												<input bind:value={draft.folder} placeholder={tx.empty_s_own_folder(c.name)} />
 											</label>
 										{/if}
-										<label class="inline-check" title="Off: each torrent stops as soon as it's downloaded and filed; the file stays.">
-											<input type="checkbox" bind:checked={draft.seed} /> Keep seeding after download
+										<label class="inline-check" title={tx.off_each_torrent_stops_as_soon}>
+											<input type="checkbox" bind:checked={draft.seed} /> {tx.keep_seeding_after_download}
 										</label>
-										{#if c.kind !== 'builtin'}<button class="primary" disabled={!!busy}>Save</button>{/if}
+										{#if c.kind !== 'builtin'}<button class="primary" disabled={!!busy}>{tx.save}</button>{/if}
 									</form>
 									{#if c.kind === 'builtin'}
 										<div class="mapping">
 											<div class="row">
 												<label class="grow">
-													Only download through
+													{tx.only_download_through}
 													<select bind:value={draft.iface} onchange={() => (autoPicked = '')}>
 														{#if vpnsNow.length}
-															<optgroup label="Your VPN: pick this">
-																{#each vpnsNow as n (n.name)}<option value={n.name}>{n.name}: VPN, connected ({n.address})</option>{/each}
+															<optgroup label={tx.your_vpn_pick_this}>
+																{#each vpnsNow as n (n.name)}<option value={n.name}>{tx.vpn_connected(n.name, n.address)}</option>{/each}
 															</optgroup>
 														{/if}
-														<option value="">Any network connection (no VPN guard)</option>
+														<option value="">{tx.any_network_connection_no_vpn_guard}</option>
 														{#if otherNow.length}
-															<optgroup label="Other connections: not a VPN">
+															<optgroup label={tx.other_connections_not_a_vpn}>
 																{#each otherNow as n (n.name)}
-																	<option value={n.name}>{n.name}: {n.private_network ? 'Tailscale or ZeroTier, not a VPN' : n.address}</option>
+																	<option value={n.name}>{n.name}: {n.private_network ? tx.tailscale_not_vpn : n.address}</option>
 																{/each}
 															</optgroup>
 														{/if}
 														{#if notConnected.length}
-															<optgroup label="Not connected right now">
-																{#each notConnected as n (n.name)}<option value={n.name}>{n.name}: not connected</option>{/each}
+															<optgroup label={tx.not_connected_right_now}>
+																{#each notConnected as n (n.name)}<option value={n.name}>{tx.not_connected(n.name)}</option>{/each}
 															</optgroup>
 														{/if}
 														{#if draft.iface && !interfaces.some((n) => n.name === draft.iface)}
-															<option value={draft.iface}>{draft.iface}: not found now</option>
+															<option value={draft.iface}>{tx.not_found_now(draft.iface)}</option>
 														{/if}
 													</select>
 												</label>
 												{#if draft.iface}
 													<label class="inline-check"
-														><input type="checkbox" bind:checked={draft.kill} /> Pause all torrents if it disconnects
-														(kill switch)</label
+														><input type="checkbox" bind:checked={draft.kill} /> {tx.pause_all_torrents_if_it_disconnects}</label
 													>
 												{/if}
 											</div>
@@ -905,108 +908,98 @@
 											{#if interfaces.length}
 												{#if vpnsNow.length === 1}
 													<p class="vpn-say ok-say">
-														✓ Your VPN is connected: <strong>{vpnsNow[0].name}</strong> ({vpnsNow[0].address}).
-														{#if draft.iface === vpnsNow[0].name}{autoPicked ? "It's picked for you: Save to use it." : 'That’s the one picked.'}{:else}<button class="link" onclick={() => ((draft.iface = vpnsNow[0].name), (autoPicked = ''))}>Use {vpnsNow[0].name}</button>{/if}
+														{tx.your_vpn_is_connected} <strong>{vpnsNow[0].name}</strong> ({vpnsNow[0].address}).
+														{#if draft.iface === vpnsNow[0].name}{autoPicked ? tx.picked_for_you : tx.thats_the_one}{:else}<button class="link" onclick={() => ((draft.iface = vpnsNow[0].name), (autoPicked = ''))}>{tx.use(vpnsNow[0].name)}</button>{/if}
 													</p>
 												{:else if vpnsNow.length > 1}
 													<p class="vpn-say warn-say">
-														More than one VPN is connected ({vpnsNow.map((n) => n.name).join(', ')}): pick the one your VPN app is
-														using. Not sure? Disconnect the VPN app, Edit again, and see which one goes.
+														{tx.more_than_one_vpn_is_connected(vpnsNow.map((n) => n.name).join(', '))}
 													</p>
 												{:else if interfaces.some((n) => n.vpn)}
 													<p class="vpn-say warn-say">
-														Your VPN isn't connected: connect it in your VPN app, then click Edit again. It shows at the top,
-														under "Your VPN".
+														{tx.your_vpn_isn_t_connected_connect}
 													</p>
 												{/if}
 											{/if}
 											<p class="muted small hint">
-												Pick your VPN's connection to keep torrent traffic on it. If your VPN reconnects under a new name
-												(on a Mac: utun4, then utun5), the guard follows it. With the kill switch, every torrent pauses
-												while the VPN is down and resumes when it's back. Saving this restarts the engine briefly.
+												{tx.pick_your_vpn_s_connection_to}
 											</p>
 											{#if interfaces.length && !interfaces.some((n) => n.vpn)}
 												<!-- no VPN among this computer's connections: say where it might be -->
 												<p class="muted small">
-													No VPN here? Fetchbox only sees the connections of the computer it runs on: connect your VPN app
-													and Edit again. In WSL, Windows' VPN is hidden unless WSL mirrors Windows' network
-													(<code>networkingMode=mirrored</code> under <code>[wsl2]</code> in <code>.wslconfig</code>, then
-													<code>wsl --shutdown</code>). A VPN on your router has no connection here to pick.
+													{tx.no_vpn_here_fetchbox_only_sees}<code>networkingMode=mirrored</code> {tx.under} <code>[wsl2]</code> {tx.in_3} <code>.wslconfig</code>{tx.then}
+													<code>wsl --shutdown</code>{tx.a_vpn_on_your_router_has}
 												</p>
 											{/if}
 										</div>
 										{#if engine}
 											<div class="mapping engine">
 												{#if draft.seed}
-													<h4>Seeding</h4>
+													<h4>{tx.seeding}</h4>
 													<div class="row">
-														<label class="narrow">Stop at ratio <input type="number" min="0" step="0.1" bind:value={engine.ratio} placeholder="none" /></label>
-														<label class="narrow">or after (minutes) <input type="number" min="0" step="1" bind:value={engine.minutes} placeholder="none" /></label>
-														<label>Then
+														<label class="narrow">{tx.stop_at_ratio} <input type="number" min="0" step="0.1" bind:value={engine.ratio} placeholder={tx.none} /></label>
+														<label class="narrow">{tx.or_after_minutes} <input type="number" min="0" step="1" bind:value={engine.minutes} placeholder={tx.none} /></label>
+														<label>{tx.then_2}
 															<select bind:value={engine.action}>
-																<option value="remove">Remove the torrent</option>
-																<option value="pause">Pause it</option>
+																<option value="remove">{tx.remove_the_torrent}</option>
+																<option value="pause">{tx.pause_it}</option>
 															</select>
 														</label>
 													</div>
-													<p class="muted small hint">Whichever comes first, once it's in the library. Empty: no limit.</p>
+													<p class="muted small hint">{tx.whichever_comes_first_once_it_s}</p>
 												{/if}
-												<h4>Connections</h4>
+												<h4>{tx.connections}</h4>
 												<div class="row">
 													{#if engine.standard}
-														<label class="narrow">Port <input type="number" min="1" max="65535" required bind:value={engine.port} /></label>
+														<label class="narrow">{tx.port} <input type="number" min="1" max="65535" required bind:value={engine.port} /></label>
 													{:else}
-														<label class="grow">Listen on <input bind:value={engine.listen} required /></label>
+														<label class="grow">{tx.listen_on} <input bind:value={engine.listen} required /></label>
 													{/if}
-													<label class="narrow">Download limit (KiB/s) <input type="number" min="0" bind:value={engine.down} placeholder="none" /></label>
-													<label class="narrow">Upload limit (KiB/s) <input type="number" min="0" bind:value={engine.up} placeholder="none" /></label>
-													<label class="narrow">Most connections <input type="number" min="10" max="5000" required bind:value={engine.conns} /></label>
-													<label>Encryption
+													<label class="narrow">{tx.download_limit_kib_s} <input type="number" min="0" bind:value={engine.down} placeholder={tx.none} /></label>
+													<label class="narrow">{tx.upload_limit_kib_s} <input type="number" min="0" bind:value={engine.up} placeholder={tx.none} /></label>
+													<label class="narrow">{tx.most_connections} <input type="number" min="10" max="5000" required bind:value={engine.conns} /></label>
+													<label>{tx.encryption}
 														<select bind:value={engine.enc}>
-															<option value="enabled">Prefer encrypted</option>
-															<option value="forced">Encrypted only</option>
-															<option value="disabled">Off</option>
+															<option value="enabled">{tx.prefer_encrypted}</option>
+															<option value="forced">{tx.encrypted_only}</option>
+															<option value="disabled">{tx.off}</option>
 														</select>
 													</label>
 												</div>
 												<div class="row checks">
-													<label class="inline-check"><input type="checkbox" bind:checked={engine.dht} /> DHT</label>
-													<label class="inline-check"><input type="checkbox" bind:checked={engine.lsd} /> Local peer discovery</label>
-													<label class="inline-check"><input type="checkbox" bind:checked={engine.upnp} /> UPnP / NAT-PMP port mapping</label>
+													<label class="inline-check"><input type="checkbox" bind:checked={engine.dht} /> {tx.dht}</label>
+													<label class="inline-check"><input type="checkbox" bind:checked={engine.lsd} /> {tx.local_peer_discovery}</label>
+													<label class="inline-check"><input type="checkbox" bind:checked={engine.upnp} /> {tx.upnp_nat_pmp_port_mapping}</label>
 												</div>
 												<p class="muted small hint">
-													Peers connect to the port; forward it on your router (or let UPnP do it) for more of them. Empty
-													limits: no limit. DHT and local peer discovery find peers without a tracker. Encrypted only
-													can leave fewer peers. Changing these restarts the engine briefly.
+													{tx.peers_connect_to_the_port_forward}
 												</p>
-												<h4>Search</h4>
+												<h4>{tx.search}</h4>
 												<div class="row">
-													<label class="narrow">Fewest seeders <input type="number" min="0" required bind:value={engine.minSeeders} disabled={config?.overridden.includes('search.min_seeders')} /></label>
+													<label class="narrow">{tx.fewest_seeders} <input type="number" min="0" required bind:value={engine.minSeeders} disabled={config?.overridden.includes('search.min_seeders')} /></label>
 												</div>
 												<p class="muted small hint">
-													A torrent with fewer seeders than this isn't grabbed, for every torrent client (also under
-													Download rules).
+													{tx.a_torrent_with_fewer_seeders_than}
 												</p>
 											</div>
 										{/if}
-										<div class="row engine-save"><button class="primary" form="client-{c.id}" disabled={!!busy}>Save</button></div>
+										<div class="row engine-save"><button class="primary" form="client-{c.id}" disabled={!!busy}>{tx.save}</button></div>
 									{/if}
 									{#if c.kind !== 'builtin' && c.kind !== 'direct'}
 									<div class="mapping">
 										<p class="muted small hint">
-											<strong>Path mapping</strong>, only if this client runs on another machine or in
-											Docker: the same folder as Fetchbox sees it and as the client sees it.
+											<strong>{tx.path_mapping}</strong>{tx.only_if_this_client_runs_on}
 										</p>
 										<div class="row">
-											<label class="grow">Fetchbox path <input bind:value={draft.local} placeholder="/srv/torrents" /></label>
-											<label class="grow">Client path <input bind:value={draft.remote} placeholder="/Users/me/Torrents" /></label>
+											<label class="grow">{tx.fetchbox_path} <input bind:value={draft.local} placeholder={tx.srv_torrents} /></label>
+											<label class="grow">{tx.client_path} <input bind:value={draft.remote} placeholder={tx.users_me_torrents} /></label>
 										</div>
 									</div>
 									{/if}
 									{#if c.kind === 'builtin'}
-										<p class="muted small hint">Downloads go into the library folder of what they're for (a hidden .incomplete folder there) and are filed there: one file, nowhere else. With <strong>Keep seeding</strong> on, torrents go on sharing from where they're filed; off, each stops as soon as it's filed, and the file stays.</p>
+										<p class="muted small hint">{tx.downloads_go_into_the_library_folder} <strong>{tx.keep_seeding}</strong> {tx.on_torrents_go_on_sharing_from}</p>
 									{:else}
-										<p class="muted small hint">The download folder applies to new downloads; ones in progress stay where they are. With <strong>Keep seeding</strong> off, each torrent is removed from {c.name} once it's in your library, with its download (the library has its own copy or link).</p>
+										<p class="muted small hint">{tx.the_download_folder_applies_to_new} <strong>{tx.keep_seeding}</strong> {tx.off_each_torrent_is_removed_from(c.name)}</p>
 									{/if}
 									</div>
 								</td>
@@ -1015,21 +1008,21 @@
 					{/each}
 					{#each directClients as c (c.id)}
 						<tr class="direct">
-							<td><div class="row"><span class="order"></span><strong>{c.name}</strong>
-								{#if c.enabled && c.running}<span class="badge">Used for direct files</span>{/if}</div>
-								<div class="muted small where">Saves into each library folder</div></td>
+							<td><div class="row"><span class="order"></span><strong>{srv(c.name)}</strong>
+								{#if c.enabled && c.running}<span class="badge">{tx.used_for_direct_files}</span>{/if}</div>
+								<div class="muted small where">{tx.saves_into_each_library_folder}</div></td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
-								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? 'Running' : 'Not running') : 'Disabled'}</span>
-								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{tests[c.id].message}</div>{/if}
+								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
+								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{srv(tests[c.id].message)}</div>{/if}
 							</td>
 							<td><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
-				{editing === c.id ? 'Cancel' : 'Edit'}
+				{editing === c.id ? tx.cancel : tx.edit}
 			</button>
-			<button class="small" onclick={() => test('download-clients', c.id)} disabled={!!busy}>Test</button>
+			<button class="small" onclick={() => test('download-clients', c.id)} disabled={!!busy}>{tx.test}</button>
 								<button class="small" onclick={() => act(c.id, () => patch(`/download-clients/${c.id}`, { enabled: !c.enabled }, c.etag))} disabled={!!busy}>
-									{c.enabled ? 'Disable' : 'Enable'}
+									{c.enabled ? tx.disable : tx.enable}
 								</button>
 							</div></td>
 						</tr>
@@ -1037,8 +1030,7 @@
 		<tr class="editrow">
 			<td colspan="4">
 				<p class="muted small hint">
-					Direct downloads go into the library folder of what they're for (a hidden .incomplete folder there) and
-					are moved into place when finished: one file, nowhere else.
+					{tx.direct_downloads_go_into_the_library}
 				</p>
 			</td>
 		</tr>
@@ -1048,71 +1040,68 @@
 			</table>
 		</div>
 		<p class="muted small hint">
-			Torrents go to the first torrent client in this list that is enabled and running, and
-			Usenet NZBs to the first SABnzbd or NZBGet; use ▲ ▼ to change the order. Direct downloads
-			(web-seeded files, e.g. Internet Archive films) always use the direct client.
+			{tx.torrents_go_to_the_first_torrent}
 		</p>
 		<form class="card stack add" onsubmit={addClient}>
-			<strong>Add a download client</strong>
-			<p class="muted small">Optional: the built-in engine works on its own.</p>
+			<strong>{tx.add_a_download_client}</strong>
+			<p class="muted small">{tx.optional_the_built_in_engine_works}</p>
 			<!-- labelled fields on a grid, like Add an indexer: kind and name, the address across, sign-in -->
 			<div class="add-grid">
 				<label class="field">
-					<span>Kind</span>
+					<span>{tx.kind}</span>
 					<select bind:value={newClient.kind}>
-						<optgroup label="Torrents">
-							<option value="qbittorrent">qBittorrent</option>
-							<option value="transmission">Transmission</option>
-							<option value="deluge">Deluge</option>
+						<optgroup label={tx.torrents}>
+							<option value="qbittorrent">{tx.qbittorrent}</option>
+							<option value="transmission">{tx.transmission}</option>
+							<option value="deluge">{tx.deluge}</option>
 						</optgroup>
-						<optgroup label="Usenet">
-							<option value="sabnzbd">SABnzbd</option>
-							<option value="nzbget">NZBGet</option>
+						<optgroup label={tx.usenet}>
+							<option value="sabnzbd">{tx.sabnzbd}</option>
+							<option value="nzbget">{tx.nzbget}</option>
 						</optgroup>
 					</select>
 				</label>
 				<label class="field">
-					<span>Name</span>
-					<input placeholder={`e.g. ${CLIENT_KINDS[newClient.kind]}`} bind:value={newClient.name} required />
+					<span>{tx.name}</span>
+					<input placeholder={tx.eg(CLIENT_KINDS[newClient.kind])} bind:value={newClient.name} required />
 				</label>
 				<label class="field across">
-					<span>Address</span>
-					<input placeholder={`e.g. http://localhost:${{ sabnzbd: 8080, nzbget: 6789, transmission: 9091, deluge: 8112 }[newClient.kind] ?? 8080}`} bind:value={newClient.url} required />
+					<span>{tx.address}</span>
+					<input placeholder={tx.eg_localhost({ sabnzbd: 8080, nzbget: 6789, transmission: 9091, deluge: 8112 }[newClient.kind] ?? 8080)} bind:value={newClient.url} required />
 				</label>
 				{#if newClient.kind === 'sabnzbd'}
 					<label class="field across">
-						<span>API key</span>
+						<span>{tx.api_key}</span>
 						<input type="password" bind:value={newClient.api_key} autocomplete="off" required />
 					</label>
 				{:else}
 					{#if newClient.kind !== 'deluge'}
 						<label class="field">
-							<span>Username</span>
+							<span>{tx.username}</span>
 							<input bind:value={newClient.username} autocomplete="off" />
 						</label>
 					{/if}
 					<label class="field" class:across={newClient.kind === 'deluge'}>
-						<span>Password</span>
+						<span>{tx.password}</span>
 						<input type="password" bind:value={newClient.password} autocomplete="off" />
 					</label>
 				{/if}
 			</div>
 			{#if newClient.kind === 'sabnzbd'}
-				<p class="muted small">SABnzbd's API key is under Config → General → Security. Fetchbox hands it each NZB and files the finished download, then removes it from SABnzbd.</p>
+				<p class="muted small">{tx.sabnzbd_s_api_key_is_under}</p>
 			{:else if newClient.kind === 'nzbget'}
-				<p class="muted small">NZBGet's ControlUsername and ControlPassword (Settings → Security; nzbget / tegbzn6789 unless you changed them). Fetchbox files each finished download, then removes it and its folder.</p>
+				<p class="muted small">{tx.nzbget_s_controlusername_and_controlpassword_set}</p>
 			{/if}
-			<div class="row add-end"><button class="primary" disabled={busy === 'add-client'}>Add</button></div>
+			<div class="row add-end"><button class="primary" disabled={busy === 'add-client'}>{tx.add_4}</button></div>
 		</form>
 	</section>
 	</div>
 
 	<div hidden={tab !== 'library'}>
 	<section id="library">
-		<h2>Library</h2>
+		<h2>{tx.library}</h2>
 		<p class="muted small">
-			Where finished downloads go and how they're named. Most people only pick a folder and a style.
-			Coming from Radarr, Sonarr or Lidarr? <a href="/library/migrate">Move your library over</a>.
+			{tx.where_finished_downloads_go_and_how} <a href="/library/migrate">{tx.move_your_library_over}</a>.
 		</p>
 		{#if namingOptions}
 			<div class="libs">
@@ -1132,77 +1121,76 @@
 
 	<div hidden={tab !== 'rules'}>
 	<section id="rules">
-		<h2>Download rules</h2>
-		<p class="muted small">What gets downloaded, in one place: quality and sizes, words in release names to prefer or avoid, and what a new title gets. A title's own choices still win.</p>
+		<h2>{tx.download_rules}</h2>
+		<p class="muted small">{tx.what_gets_downloaded_in_one_place}</p>
 		{#if tab === 'rules'}<DownloadRules />{/if}
 	</section>
 	</div>
 
 	<div hidden={tab !== 'connections'}>
 	<section id="media-servers">
-		<h2>Media servers</h2>
+		<h2>{tx.media_servers}</h2>
 		<MediaServersCard {destinations} />
 	</section>
 
 	<section id="watchlist">
-		<h2>Watchlists</h2>
+		<h2>{tx.watchlists}</h2>
 		<PlexWatchlistCard />
 	</section>
 
 	<section id="notifications">
-		<h2>Notifications</h2>
+		<h2>{tx.notifications}</h2>
 		<NotificationsCard />
 	</section>
 	</div>
 
 	<div hidden={tab !== 'users'}>
 	<section id="users">
-		<h2>Users</h2>
+		<h2>{tx.users}</h2>
 		{#if tab === 'users'}<UsersCard />{/if}
 	</section>
 	</div>
 
 	<div hidden={tab !== 'network'}>
 	<section id="network">
-		<h2>Network</h2>
+		<h2>{tx.network}</h2>
 		<NetworkCard />
 	</section>
 	</div>
 
 	<div hidden={tab !== 'plugins'}>
 	<section id="plugins">
-		<h2>Plugins</h2>
+		<h2>{tx.plugins}</h2>
 		<PluginsCard />
 	</section>
 	</div>
 
 	<div hidden={tab !== 'data'}>
 	<section id="backups">
-		<h2>Backups</h2>
+		<h2>{tx.backups}</h2>
 		{#key resets}<BackupsCard />{/key}
 	</section>
 
 	<section id="move-settings">
-		<h2>Move settings</h2>
+		<h2>{tx.move_settings}</h2>
 		<ConfigTransferCard />
 	</section>
 
 	<section id="logs">
-		<h2>Logs</h2>
+		<h2>{tx.logs}</h2>
 		<div class="card stack">
 			<p class="muted small">
-				What Fetchbox is doing and what went wrong, as it happens. The live page filters by level (errors, warnings…), by area
-				(downloads, search, plugins…) and by text; the download has every log file, with keys and passwords removed.
+				{tx.what_fetchbox_is_doing_and_what}
 			</p>
 			<div class="row">
-				<a class="button primary" href="/logs">Open live logs</a>
-				<a class="button" href="/api/v1/system/logs/download" download>Download logs</a>
+				<a class="button primary" href="/logs">{tx.open_live_logs}</a>
+				<a class="button" href="/api/v1/system/logs/download" download>{tx.download_logs}</a>
 			</div>
 		</div>
 	</section>
 
 	<section id="delete-all-data">
-		<h2 class="danger-title">Delete all data</h2>
+		<h2 class="danger-title">{tx.delete_all_data}</h2>
 		<ResetDataCard ondone={() => (resets++, load())} />
 	</section>
 	</div>

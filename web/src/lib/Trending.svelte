@@ -12,6 +12,10 @@
 </script>
 
 <script lang="ts">
+	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
+	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// Trending on the Add page, for one media type, as two lists:
 	// - Popular: what the world is watching or listening to (TMDB's trending, else Trakt's;
 	//   ListenBrainz's most-listened albums). Movies, shows and music.
@@ -154,14 +158,20 @@
 		if (i.downloading) parts.push(`${count(i.downloading)} downloading`);
 		if (i.sharing) parts.push(`${count(i.sharing)} sharing`);
 		if (i.grabs) parts.push(`${count(i.grabs)} grabs`);
-		return parts[0] ?? `${i.releases} new release${i.releases === 1 ? '' : 's'}`;
+		return parts[0] ?? tx.n_new_releases(i.releases);
 	}
 	// its page elsewhere, to read about it first: TMDB (which links on to IMDb), MusicBrainz
 	function away(summary?: S['TitleSummary'] | null, album?: S['TrendingAlbum'] | null): [string, string] | null {
-		if (summary) return [`https://www.themoviedb.org/${summary.kind === 'movie' ? 'movie' : 'tv'}/${summary.tmdb_id}`, 'TMDB'];
+		if (summary) return [localUrl(`https://www.themoviedb.org/${summary.kind === 'movie' ? 'movie' : 'tv'}/${summary.tmdb_id}`), 'TMDB'];
 		if (album?.mbid) return [`https://musicbrainz.org/release-group/${album.mbid}`, 'MusicBrainz'];
 		return null;
 	}
+	// what's shown: in the reader's language where known (a library title's, else TMDB's)
+	const shownName = (c: Card) => local(c.pick?.summary)?.name || (c.titleId ? titleName({ id: c.titleId, name: c.name }) : c.name);
+	const shownPoster = (c: Card) => local(c.pick?.summary)?.poster_url || (c.titleId ? titlePoster({ id: c.titleId, poster_url: c.poster }) : c.poster);
+	$effect(() => {
+		if (cards && i18n.lang !== 'en') void loadFound(cards.map((c) => c.pick?.summary));
+	});
 	const cards = $derived.by((): Card[] | null => {
 		if (showing === 'popular') {
 			if (!pop) return null;
@@ -219,31 +229,31 @@
 {#if showing}
 	<section class="trending" aria-labelledby="trending-{kind}">
 		<div class="head">
-			<h2 id="trending-{kind}">Trending</h2>
+			<h2 id="trending-{kind}">{tx.trending}</h2>
 			<div class="controls">
 				{#if hasPopular && readsDownloads}
-					<div class="seg" role="radiogroup" aria-label="Which list">
-						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>Popular</button>
-						<button class:on={showing === 'downloads'} role="radio" aria-checked={showing === 'downloads'} onclick={() => choose('downloads')}>Most downloaded</button>
+					<div class="seg" role="radiogroup" aria-label={tx.which_list}>
+						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>{tx.popular}</button>
+						<button class:on={showing === 'downloads'} role="radio" aria-checked={showing === 'downloads'} onclick={() => choose('downloads')}>{tx.most_downloaded}</button>
 					</div>
 				{/if}
 				{#if !(showing === 'popular' && kind === 'music')}
-					<div class="seg" role="radiogroup" aria-label="Over">
-						<button class:on={windowName === 'day'} role="radio" aria-checked={windowName === 'day'} onclick={() => (windowName = 'day')}>Today</button>
-						<button class:on={windowName === 'week'} role="radio" aria-checked={windowName === 'week'} onclick={() => (windowName = 'week')}>This week</button>
+					<div class="seg" role="radiogroup" aria-label={tx.over}>
+						<button class:on={windowName === 'day'} role="radio" aria-checked={windowName === 'day'} onclick={() => (windowName = 'day')}>{tx.today}</button>
+						<button class:on={windowName === 'week'} role="radio" aria-checked={windowName === 'week'} onclick={() => (windowName = 'week')}>{tx.this_week}</button>
 					</div>
 				{/if}
 			</div>
 		</div>
 		<p class="muted small note">
 			{#if showing === 'popular'}
-				{#if pop?.source === 'TMDB'}Trending on TMDB {windowName === 'day' ? 'today' : 'this week'}.
-				{:else if pop?.source === 'Trakt'}What Trakt's users are {windowName === 'day' ? 'watching right now' : 'watching most this week'}.
-				{:else if pop?.source === 'ListenBrainz'}The albums ListenBrainz's users listened to most this week.
-				{:else}What the world is watching or listening to.{/if}
+				{#if pop?.source === 'TMDB'}{tx.trending_on_tmdb(windowName === 'day' ? tx.window_today : tx.window_this_week)}
+				{:else if pop?.source === 'Trakt'}{tx.what_trakt_s_users_are(windowName === 'day' ? tx.trakt_watching_now : tx.trakt_watching_week)}
+				{:else if pop?.source === 'ListenBrainz'}{tx.the_albums_listenbrainz_s_users_listened}
+				{:else}{tx.what_the_world_is_watching_or}{/if}
 			{:else}
-				What other people are downloading most, from your indexers' newest releases{data?.updated_at ? ` · read ${ago(data.updated_at)}` : ''}.
-				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? 'Reading…' : 'Read now'}</button>{/if}
+				{tx.what_other_people_are_downloading_most(data?.updated_at ? tx.read_ago(ago(data.updated_at)) : '')}
+				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? tx.reading_ellipsis : tx.read_now}</button>{/if}
 			{/if}
 		</p>
 
@@ -255,9 +265,9 @@
 			</ol>
 		{:else if !cards.length}
 			<p class="empty muted small">
-				{#if showing === 'popular'}{pop?.note || 'Nothing to show right now.'}
-				{:else if data?.reading}Reading your indexers' newest releases: the first time takes a minute or two…
-				{:else}No {plural} in your indexers' newest releases {windowName === 'day' ? 'today' : 'this week'}. <a href="/settings/indexers">Indexers</a>{/if}
+				{#if showing === 'popular'}{pop?.note || tx.nothing_to_show_now}
+				{:else if data?.reading}{tx.reading_your_indexers_newest_releases_the}
+				{:else}{tx.no_in_your_indexers_newest_releases(plural, windowName === 'day' ? tx.window_today : tx.window_this_week)} <a href="/settings/indexers">{tx.indexers}</a>{/if}
 			</p>
 		{:else}
 			<!-- as Add's search results (the same card), with Trending's rank and figures -->
@@ -265,30 +275,30 @@
 				{#each shown as c, n (c.key)}
 					<li>
 						<ResultCard
-							poster={c.poster}
-							name={square && c.detail ? c.detail : c.name}
+							poster={shownPoster(c)}
+							name={square && c.detail ? c.detail : shownName(c)}
 							year={c.year}
 							rating={c.rating}
-							detail={square && c.detail ? c.name : c.detail}
+							detail={square && c.detail ? shownName(c) : c.detail}
 							status={c.titleId
-								? (statusOf(c.titleId) ?? { label: '✓ In library', tone: 'acquired' })
+								? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
 								: c.tmdb && inServer(c.tmdb)
-									? { label: `In ${serverApp}`, tone: 'inplex' }
+									? { label: tx.in_app(serverApp), tone: 'inplex' }
 									: null}
 							stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
-							overview={c.overview || (!c.pick && !c.titleId ? 'Not matched to a title: click to search for it.' : '')}
+							overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId ? tx.not_matched_click_to_search : '')}
 							link={c.link}
 							rank={n + 1}
 							{square}
 							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							label={c.titleId ? `${c.name}: ${(statusOf(c.titleId)?.label ?? 'in your library').replace('✓ ', '')}` : c.pick ? `${requesting ? 'Request' : 'Add'} ${square && c.detail ? `${c.detail} by ${c.name}` : c.name}` : `Search for ${c.name}`}
+							label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : tx.search_for(c.name)}
 						/>
 					</li>
 				{/each}
 			</ol>
 			{#if cards.length > SHOWN}
-				<button class="all" onclick={() => (more = !more)}>{more ? 'Show fewer' : `Show all ${Math.min(40, cards.length)}`}</button>
+				<button class="all" onclick={() => (more = !more)}>{more ? tx.show_fewer : tx.show_all_n(Math.min(40, cards.length))}</button>
 			{/if}
 		{/if}
 	</section>

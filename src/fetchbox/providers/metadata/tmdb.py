@@ -17,8 +17,10 @@ from pydantic import BaseModel, Field, SecretStr
 
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.providers.metadata import (
+    SOURCE_LANGUAGES,
     EpisodeDetail,
     ExternalSource,
+    LocalText,
     MediaKind,
     MetadataError,
     MetadataProvider,
@@ -26,6 +28,7 @@ from fetchbox.providers.metadata import (
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
+    episode_name,
     score,
 )
 
@@ -178,6 +181,8 @@ class TmdbProvider(MetadataProvider):
         self._http = httpx.AsyncClient(
             base_url=base_url, headers=headers, timeout=TIMEOUT, transport=transport
         )
+        self._genres: dict[tuple[str, str], dict[int, str]] = {}  # genre names by language
+        self._people: dict[tuple[int, str], str | None] = {}  # people's names by language
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -385,6 +390,83 @@ class TmdbProvider(MetadataProvider):
             if rows:
                 return self._summary(kind, rows[0])  # type: ignore[arg-type]
         return None
+
+    # ---- in another language --------------------------------------------------------------
+
+    async def local_text(
+        self, kind: MediaKind, tmdb_id: int, lang: str, *, episodes: bool = True
+    ) -> LocalText:
+        """The title's name, tagline, overview, genres, poster and (``episodes``) episode
+        names as TMDB's people translated them into ``lang`` (empty where nobody has)."""
+        tag = SOURCE_LANGUAGES[lang].tmdb
+        path = f"/movie/{tmdb_id}" if kind == "movie" else f"/tv/{tmdb_id}"
+        d = await self._get(path, append_to_response="translations,images",
+                            include_image_language=lang)  # fmt: skip
+        mine = [t for t in (d.get("translations") or {}).get("translations") or []
+                if t.get("iso_639_1") == lang]  # fmt: skip
+        mine.sort(key=lambda t: t.get("iso_3166_1") != tag[3:])  # its home country's first
+        data: dict[str, Any] = (mine[0].get("data") or {}) if mine else {}
+        genres = await self._genre_names("movie" if kind == "movie" else "tv", tag)
+        out = LocalText(
+            name=(data.get("title") or data.get("name") or "").strip() or None,
+            overview=(data.get("overview") or "").strip() or None,
+            tagline=(data.get("tagline") or "").strip() or None,
+            genres=[genres[g["id"]] for g in d.get("genres") or [] if g.get("id") in genres],
+        )
+        posters = [p for p in (d.get("images") or {}).get("posters") or []
+                   if p.get("iso_639_1") == lang and p.get("file_path")]  # fmt: skip
+        if posters:
+            best = max(
+                posters, key=lambda p: (p.get("vote_average") or 0, p.get("vote_count") or 0)
+            )
+            out.poster_url = f"{IMAGE_URL}{best['file_path']}"
+        if kind == "series" and episodes:
+            for s in d.get("seasons") or []:
+                n = s.get("season_number")
+                if not isinstance(n, int):
+                    continue
+                season = await self._get(f"/tv/{tmdb_id}/season/{n}", language=tag)
+                for e in season.get("episodes") or []:
+                    if isinstance(e.get("episode_number"), int) and (
+                        name := episode_name(e.get("name"))
+                    ):
+                        out.episodes[f"{n}:{e['episode_number']}"] = name
+        return out
+
+    @staticmethod
+    def written_in(lang: str, text: str | None) -> bool:
+        """``text`` is written in ``lang``'s script (never, for one in Latin letters)."""
+        return lang in SOURCE_LANGUAGES and SOURCE_LANGUAGES[lang].written_in(text)
+
+    async def person_name(self, person_id: int, lang: str) -> str | None:
+        """A person's name as written in ``lang`` (from the names TMDB knows them by, one
+        in that language's own letters first), or None; none for a language in Latin
+        letters (their names there can't be told from the English)."""
+        key = (person_id, lang)
+        if key not in self._people:
+            name = None
+            how = SOURCE_LANGUAGES.get(lang)
+            if how is not None and how.script is not None:
+                try:
+                    d = await self._get(f"/person/{person_id}", language=how.tmdb)
+                except MetadataError:
+                    d = {}
+                known = [n for n in d.get("also_known_as") or [] if isinstance(n, str)]
+                own = how.own_letters or how.script
+                name = next((n for n in known if own.search(n)), None) or next(
+                    (n for n in known if how.script.search(n)), None)  # fmt: skip
+            self._people[key] = name
+        return self._people[key]
+
+    async def _genre_names(self, kind: str, tag: str) -> dict[int, str]:
+        key = (kind, tag)
+        if key not in self._genres:
+            d = await self._get(f"/genre/{kind}/list", language=tag)
+            fixes = next((r.genre_fixes for r in SOURCE_LANGUAGES.values() if r.tmdb == tag), {})
+            self._genres[key] = {g["id"]: fixes.get(g["name"], g["name"])
+                                 for g in d.get("genres") or []
+                                 if isinstance(g.get("id"), int) and g.get("name")}  # fmt: skip
+        return self._genres[key]
 
 
 registry.register(TmdbProvider)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, post, type S } from './api.ts';
 
 	// Move settings between installs: export to a JSON file, import with a preview first.
@@ -11,20 +12,20 @@
 	let error = $state('');
 	let message = $state('');
 
-	const AREAS: Record<string, string> = {
-		quality_profile: 'Quality profiles',
-		custom_format: 'Custom formats',
-		naming_template: 'Naming',
-		indexer_definition: 'Indexer definitions',
-		indexer: 'Indexers',
-		download_client: 'Download clients',
-		storage_node: 'Storage',
-		destination: 'Library folders',
-		media_server: 'Media servers',
-		notification_target: 'Notifications',
-		schedule: 'Schedules',
-		system: 'System settings'
-	};
+	const AREAS: Record<string, string> = $derived({
+		quality_profile: tx.area_quality_profile,
+		custom_format: tx.area_custom_format,
+		naming_template: tx.area_naming_template,
+		indexer_definition: tx.area_indexer_definition,
+		indexer: tx.area_indexer,
+		download_client: tx.area_download_client,
+		storage_node: tx.area_storage_node,
+		destination: tx.area_destination,
+		media_server: tx.area_media_server,
+		notification_target: tx.area_notification_target,
+		schedule: tx.area_schedule,
+		system: tx.area_system
+	});
 
 	async function act(name: string, fn: () => Promise<unknown>) {
 		busy = name;
@@ -47,7 +48,7 @@
 			a.download = `fetchbox-settings-${new Date().toISOString().slice(0, 10)}.json`;
 			a.click();
 			URL.revokeObjectURL(a.href);
-			message = password ? 'Exported, with secrets encrypted by your password.' : 'Exported (without passwords and API keys).';
+			message = password ? tx.exported_encrypted : tx.exported_plain;
 			password = '';
 		});
 
@@ -60,7 +61,7 @@
 			doc = JSON.parse(await f.text());
 			fileName = f.name;
 		} catch {
-			error = `${f.name} isn't a settings export`;
+			error = tx.not_a_settings_export(f.name);
 			doc = null;
 		}
 	}
@@ -73,7 +74,7 @@
 			const r = await post<S['ConfigImportOut']>('/config/import', { document: doc, password: importPassword || null, apply: true });
 			plan = null;
 			doc = null;
-			message = r.restarting ? 'Imported: Fetchbox is restarting. Reload this page in a moment.' : 'Imported: restart Fetchbox to use everything.';
+			message = r.restarting ? tx.imported_restarting : tx.imported_restart;
 		});
 	const changes = (p: S['ConfigImportOut']) =>
 		Object.values(p.plan).reduce((n, x) => n + x.create.length + x.update.length, 0);
@@ -81,36 +82,35 @@
 
 <div class="card stack">
 	<p class="muted small">
-		Copy every setting (profiles, indexers, clients, folders, naming, connections) to another Fetchbox, not your library
-		itself. Passwords and API keys are only included with a password, and then encrypted.
+		{tx.copy_every_setting_profiles_indexers_clients}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	<div class="row">
-		<button onclick={exportNow} disabled={!!busy || (password.length > 0 && password.length < 8)}>Export settings</button>
-		<input class="grow" type="password" placeholder="Password to include secrets (optional)" bind:value={password} autocomplete="new-password" />
+		<button onclick={exportNow} disabled={!!busy || (password.length > 0 && password.length < 8)}>{tx.export_settings}</button>
+		<input class="grow" type="password" placeholder={tx.password_to_include_secrets_optional} bind:value={password} autocomplete="new-password" />
 	</div>
 	<div class="row">
-		<label class="small muted">Import: <input type="file" accept=".json,application/json" onchange={onFile} /></label>
+		<label class="small muted">{tx.import} <input type="file" accept=".json,application/json" onchange={onFile} /></label>
 		{#if doc}
-			<input type="password" placeholder="Its password, if it has secrets" bind:value={importPassword} autocomplete="off" />
-			<button onclick={preview} disabled={!!busy}>{busy === 'preview' ? 'Comparing…' : 'Show what changes'}</button>
+			<input type="password" placeholder={tx.its_password_if_it_has_secrets} bind:value={importPassword} autocomplete="off" />
+			<button onclick={preview} disabled={!!busy}>{busy === 'preview' ? tx.comparing : tx.show_what_changes}</button>
 		{/if}
 	</div>
 	{#if plan}
 		<div class="plan">
-			<strong>{fileName}: {changes(plan)} change{changes(plan) === 1 ? '' : 's'}</strong>
+			<strong>{tx.change(fileName, changes(plan), changes(plan) === 1 ? '' : 's')}</strong>
 			{#each Object.entries(plan.plan) as [area, p] (area)}
 				{#if p.create.length || p.update.length}
 					<div class="small">
 						<span class="area">{AREAS[area] ?? area}</span>
 						{#if p.create.length}<span class="badge ok">+ {p.create.join(', ')}</span>{/if}
-						{#if p.update.length}<span class="badge">changed: {p.update.join(', ')}</span>{/if}
+						{#if p.update.length}<span class="badge">{tx.changed(p.update.join(', '))}</span>{/if}
 					</div>
 				{/if}
 			{/each}
-			<p class="muted small">Nothing is deleted. Applying restarts Fetchbox; a backup first is a good idea.</p>
-			<div><button class="primary" onclick={apply} disabled={!!busy || changes(plan) === 0}>{busy === 'apply' ? 'Importing…' : 'Import these changes'}</button></div>
+			<p class="muted small">{tx.nothing_is_deleted_applying_restarts_fetchbox}</p>
+			<div><button class="primary" onclick={apply} disabled={!!busy || changes(plan) === 0}>{busy === 'apply' ? tx.importing_ellipsis : tx.import_these_changes}</button></div>
 		</div>
 	{/if}
 </div>

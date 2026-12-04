@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/serverText.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 
@@ -20,19 +22,25 @@
 			label: 'Plex',
 			port: '32400',
 			secret: 'token',
-			where: "Plex token: in Plex Web open any movie › ⋯ › Get Info › View XML; it's the X-Plex-Token at the end of the address."
+			get where() {
+				return tx.plex_token_where;
+			}
 		},
 		jellyfin: {
 			label: 'Jellyfin',
 			port: '8096',
 			secret: 'api_key',
-			where: 'API key: Dashboard › API Keys › +, name it Fetchbox.'
+			get where() {
+				return tx.jellyfin_key_where;
+			}
 		},
 		emby: {
 			label: 'Emby',
 			port: '8096',
 			secret: 'api_key',
-			where: 'API key: Settings › Advanced › API Keys › New API Key, name it Fetchbox.'
+			get where() {
+				return tx.emby_key_where;
+			}
 		}
 	};
 
@@ -106,7 +114,7 @@
 		});
 	};
 	const remove = async (s: Server) => {
-		if (!(await ask(`Stop telling ${s.name} about new files?`, 'Remove', true))) return;
+		if (!(await ask(tx.stop_telling_confirm(s.name), tx.remove, true))) return;
 		act(`rm-${s.id}`, async () => {
 			await del(`/media-servers/${s.id}`, undefined, s.etag);
 			await load();
@@ -126,13 +134,12 @@
 			await load();
 		});
 	const serverPage = (s: Server) => String(s.settings.url ?? '').replace(/\/+$/, '').replace(/^https?:\/\//, '');
-	const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : 'not yet');
+	const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(i18n.locale) : tx.not_yet);
 </script>
 
 <div class="stack">
 	<p class="muted small">
-		After every import, upgrade or rename, Fetchbox asks your media server to rescan just that folder, so new things show
-		up in a minute instead of at the next scheduled scan.
+		{tx.after_every_import_upgrade_or_rename}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
@@ -141,36 +148,36 @@
 			<div class="spread">
 				<div>
 					<strong>{s.name}</strong> <span class="badge">{KINDS[s.kind]?.label ?? s.kind}</span>
-					{#if !s.enabled}<span class="badge">Off</span>{/if}
-					<div class="muted small">{s.settings.url} · last rescan {when(s.last_refresh_at)}</div>
+					{#if !s.enabled}<span class="badge">{tx.off}</span>{/if}
+					<div class="muted small">{tx.last_rescan(s.settings.url, when(s.last_refresh_at))}</div>
 				</div>
 				<div class="row">
-					<button class="small" onclick={() => test(s)} disabled={!!busy}>{busy === `test-${s.id}` ? 'Testing…' : 'Test'}</button>
+					<button class="small" onclick={() => test(s)} disabled={!!busy}>{busy === `test-${s.id}` ? tx.testing_ellipsis : tx.test}</button>
 					<button class="small" onclick={() => (editing === s.id ? (editing = null) : startEdit(s))} disabled={!!busy}>
-						{editing === s.id ? 'Cancel' : 'Edit'}
+						{editing === s.id ? tx.cancel : tx.edit}
 					</button>
-					<button class="small" onclick={() => toggle(s)} disabled={!!busy}>{s.enabled ? 'Turn off' : 'Turn on'}</button>
-					<button class="small danger" onclick={() => remove(s)} disabled={!!busy}>Remove</button>
+					<button class="small" onclick={() => toggle(s)} disabled={!!busy}>{s.enabled ? tx.turn_off : tx.turn_on}</button>
+					<button class="small danger" onclick={() => remove(s)} disabled={!!busy}>{tx.remove}</button>
 				</div>
 			</div>
 			{#if s.kind === 'plex'}
 				<label class="inline small open-in"
-					>Open in Plex goes to
+					>{tx.open_in_plex_goes_to}
 					<select value={String(s.settings.open_in ?? 'plex.tv')} onchange={(e) => setOpenIn(s, e.currentTarget.value)} disabled={!!busy}>
-						<option value="plex.tv">app.plex.tv (works anywhere)</option>
-						<option value="server">this server's page, {serverPage(s)} (at home)</option>
+						<option value="plex.tv">{tx.app_plex_tv_works_anywhere}</option>
+						<option value="server">{tx.this_server_s_page_at_home(serverPage(s))}</option>
 					</select>
 				</label>
 				{#if s.settings.open_in === 'server'}
-					<p class="muted small">It has its own Plex sign-in: sign in there once with the account that owns the server.</p>
+					<p class="muted small">{tx.it_has_its_own_plex_sign}</p>
 				{:else}
-					<p class="muted small">Plex opens it as whoever is signed in to Plex in that browser: an account the library isn't shared with sees “Something went wrong”.</p>
+					<p class="muted small">{tx.plex_opens_it_as_whoever_is}</p>
 				{/if}
 			{/if}
-			{#if s.last_error}<p class="notice warn small">Last rescan: {s.last_error}</p>{/if}
+			{#if s.last_error}<p class="notice warn small">{tx.last_rescan_2(s.last_error)}</p>{/if}
 			{#if tests[s.id]}
 				{@const t = tests[s.id]}
-				<p class="notice {t.ok ? '' : 'error'} small">{t.message}</p>
+				<p class="notice {t.ok ? '' : 'error'} small">{srv(t.message)}</p>
 				{#if t.ok}
 					<table class="coverage small">
 						<tbody>
@@ -181,20 +188,20 @@
 									<td>
 										{#if c.library}
 											{#if c.visible === false}
-												<span class="badge warn">in “{c.library}”, but {KINDS[s.kind]?.label} can't see this folder</span>
+												<span class="badge warn">{tx.in_but_can_t_see_this(c.library, KINDS[s.kind]?.label)}</span>
 											{:else}
-												<span class="badge ok">✓ in “{c.library}”</span>
+												<span class="badge ok">{tx.in(c.library)}</span>
 											{/if}
-											{#if c.how === 'files'}<span class="muted small">matched by files {KINDS[s.kind]?.label} already has</span>
-											{:else if c.how === 'names'}<span class="muted small">matched by folder names</span>{/if}
+											{#if c.how === 'files'}<span class="muted small">{tx.matched_by_files_already_has(KINDS[s.kind]?.label)}</span>
+											{:else if c.how === 'names'}<span class="muted small">{tx.matched_by_folder_names}</span>{/if}
 											{#if byHand(s, c.local)}
-												<button class="small" onclick={() => setPath(s, c.local, '')} disabled={!!busy}>Forget the path I typed</button>
+												<button class="small" onclick={() => setPath(s, c.local, '')} disabled={!!busy}>{tx.forget_the_path_i_typed}</button>
 											{/if}
 										{:else}
-											<span class="badge warn">not found in {KINDS[s.kind]?.label}</span>
+											<span class="badge warn">{tx.not_found_in(KINDS[s.kind]?.label)}</span>
 											<form class="row pathfix" onsubmit={(e) => (e.preventDefault(), setPath(s, c.local, paths[c.local] ?? ''))}>
-												<input class="small" bind:value={paths[c.local]} placeholder="this folder's path in {KINDS[s.kind]?.label}" aria-label="{c.folder}: its path in {KINDS[s.kind]?.label}" />
-												<button class="small" disabled={!!busy || !paths[c.local]?.trim()}>Save</button>
+												<input class="small" bind:value={paths[c.local]} placeholder={tx.this_folder_s_path_in(KINDS[s.kind]?.label)} aria-label={tx.its_path_in(c.folder, KINDS[s.kind]?.label)} />
+												<button class="small" disabled={!!busy || !paths[c.local]?.trim()}>{tx.save}</button>
 											</form>
 										{/if}
 									</td>
@@ -204,9 +211,7 @@
 					</table>
 					{#if t.coverage.some((c) => !c.library)}
 						<p class="muted small">
-							A folder you don't keep in {KINDS[s.kind]?.label} can be ignored. Otherwise add it to a library in
-							{KINDS[s.kind]?.label}, or type where {KINDS[s.kind]?.label} sees it (the library's settings in
-							{KINDS[s.kind]?.label} show its folders).
+							{tx.a_folder_you_don_t_keep(KINDS[s.kind]?.label, KINDS[s.kind]?.label, KINDS[s.kind]?.label, KINDS[s.kind]?.label)}
 						</p>
 					{/if}
 				{/if}
@@ -218,14 +223,14 @@
 	{#if editing === 'new'}
 		<div class="card stack">{@render form()}</div>
 	{:else}
-		<div><button onclick={startAdd} disabled={!!busy}>Add a media server</button></div>
+		<div><button onclick={startAdd} disabled={!!busy}>{tx.add_a_media_server}</button></div>
 	{/if}
 </div>
 
 {#snippet form()}
 	<form class="stack" onsubmit={save}>
 		{#if editing === 'new'}
-			<div class="row seg" role="radiogroup" aria-label="Kind">
+			<div class="row seg" role="radiogroup" aria-label={tx.kind}>
 				{#each Object.entries(KINDS) as [k, v] (k)}
 					<button type="button" role="radio" aria-checked={draft.kind === k} class:on={draft.kind === k}
 						onclick={() => ((draft.kind = k), (draft.name = v.label))}>{v.label}</button>
@@ -233,17 +238,17 @@
 			</div>
 		{/if}
 		<div class="row">
-			<label class="grow">Name <input bind:value={draft.name} required /></label>
-			<label class="grow2">Address <input bind:value={draft.url} required placeholder="http://192.168.1.10:{KINDS[draft.kind].port}" /></label>
+			<label class="grow">{tx.name} <input bind:value={draft.name} required /></label>
+			<label class="grow2">{tx.address} <input bind:value={draft.url} required placeholder={tx.http_192_168_1_10(KINDS[draft.kind].port)} /></label>
 		</div>
 		<label>
-			{KINDS[draft.kind].secret === 'token' ? 'Plex token' : 'API key'}
+			{KINDS[draft.kind].secret === 'token' ? tx.plex_token : tx.api_key}
 			<input bind:value={draft.secret} required autocomplete="off" spellcheck="false" />
 		</label>
 		<p class="muted small hint">{KINDS[draft.kind].where}</p>
 		<div class="row">
-			<button class="primary" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save and test'}</button>
-			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>Cancel</button>{/if}
+			<button class="primary" disabled={!!busy}>{busy === 'save' ? tx.saving_ellipsis : tx.save_and_test}</button>
+			{#if editing === 'new'}<button type="button" onclick={() => (editing = null)}>{tx.cancel}</button>{/if}
 		</div>
 	</form>
 {/snippet}

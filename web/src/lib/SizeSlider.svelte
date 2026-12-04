@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// One quality's file sizes on a log scale: two handles (smallest, largest) and a smaller
 	// dot between them (ideal). Drag them; or select one and use ◀ ▶ (or the arrow keys)
 	// for single steps, or type a value. Far left: no smallest; far right: no largest (∞).
@@ -120,7 +121,7 @@
 	const ticks = $derived(
 		[0.01, 0.1, 1, 10, 100, 1000, 10000].filter((t) => t > lo * 1.05 && t < hi / 1.05).map((t) => [t, at(t, 'right')] as const)
 	);
-	const NAMES: Record<Handle, string> = { min: 'Smallest', preferred: 'Ideal', max: 'Largest' };
+	const NAMES: Record<Handle, string> = $derived({ min: tx.size_smallest, preferred: tx.size_ideal, max: tx.size_largest });
 	let typed = $state('');
 	$effect(() => {
 		const h = sel;
@@ -139,13 +140,13 @@
 <div class="slider" class:disabled>
 	<div class="summary small">
 		<span>{show(value.min, 'min')} – {show(value.max, 'max')}</span>
-		<span class="muted">· ideal {show(value.preferred, 'preferred')}</span>
+		<span class="muted">{tx.ideal_2(show(value.preferred, 'preferred'))}</span>
 	</div>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="track" bind:this={track} onpointerdown={tap} onpointermove={move} onpointerup={() => (dragging = null)} onpointercancel={() => (dragging = null)}>
 		<div class="rail"></div>
 		{#if typical}
-			<div class="typical" style:left="{at(typical[0], 'left') * 100}%" style:width="{(at(typical[1], 'right') - at(typical[0], 'left')) * 100}%" title="What releases usually are"></div>
+			<div class="typical" style:left="{at(typical[0], 'left') * 100}%" style:width="{(at(typical[1], 'right') - at(typical[0], 'left')) * 100}%" title={tx.what_releases_usually_are}></div>
 		{/if}
 		<div class="range" style:left="{pMin * 100}%" style:width="{(pMax - pMin) * 100}%"></div>
 		{#each ticks as [t, p] (t)}<span class="tick" style:left="{p * 100}%"><span>{t}</span></span>{/each}
@@ -156,7 +157,7 @@
 				class:sel={sel === h}
 				style:left="{(h === 'min' ? pMin : pMax) * 100}%"
 				role="slider"
-				aria-label="{label}: {NAMES[h].toLowerCase()} size"
+				aria-label={tx.size_2(label, NAMES[h].toLowerCase())}
 				aria-valuetext={show(h === 'min' ? value.min : value.max, h)}
 				aria-valuenow={(h === 'min' ? value.min : value.max) ?? hi}
 				aria-valuemin={lo}
@@ -174,7 +175,7 @@
 				class:sel={sel === 'preferred'}
 				style:left="{pIdeal * 100}%"
 				role="slider"
-				aria-label="{label}: ideal size"
+				aria-label={tx.ideal_size(label)}
 				aria-valuetext={show(value.preferred, 'preferred')}
 				aria-valuenow={value.preferred ?? 0}
 				aria-valuemin={lo}
@@ -188,15 +189,15 @@
 	</div>
 	{#if sel && !disabled}
 		<div class="fine">
-			<button type="button" class="small" aria-label="Smaller" onclick={() => nudge(sel!, -1)}>◀</button>
+			<button type="button" class="small" aria-label={tx.smaller} onclick={() => nudge(sel!, -1)}>◀</button>
 			<label class="value">
 				<span class="muted small">{NAMES[sel]}</span>
-				<input inputmode="decimal" bind:value={typed} onchange={typedIn} placeholder={sel === 'max' ? '∞' : sel === 'preferred' ? 'any' : '0'} aria-label="{label}: {NAMES[sel].toLowerCase()} size, {unit}" />
+				<input inputmode="decimal" bind:value={typed} onchange={typedIn} placeholder={sel === 'max' ? '∞' : sel === 'preferred' ? tx.size_any : '0'} aria-label={tx.size_3(label, NAMES[sel].toLowerCase(), unit)} />
 				<span class="muted small">{unit}</span>
 			</label>
-			<button type="button" class="small" aria-label="Bigger" onclick={() => nudge(sel!, 1)}>▶</button>
-			{#if sel === 'preferred'}<button type="button" class="small link" onclick={() => (set('preferred', null), (sel = null))}>No ideal</button>{/if}
-			{#if value.preferred === null && sel !== 'preferred'}<button type="button" class="small link" onclick={() => ((sel = 'preferred'), nudge('preferred', 1))}>Set an ideal</button>{/if}
+			<button type="button" class="small" aria-label={tx.bigger} onclick={() => nudge(sel!, 1)}>▶</button>
+			{#if sel === 'preferred'}<button type="button" class="small link" onclick={() => (set('preferred', null), (sel = null))}>{tx.no_ideal}</button>{/if}
+			{#if value.preferred === null && sel !== 'preferred'}<button type="button" class="small link" onclick={() => ((sel = 'preferred'), nudge('preferred', 1))}>{tx.set_an_ideal}</button>{/if}
 		</div>
 	{/if}
 </div>

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { titleName } from '#lib/i18n/titles.svelte.ts';
+	import { localKind } from '#lib/i18n/serverText.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
@@ -14,17 +17,17 @@
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
 	$effect(() => {
-		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (pluginKinds = k)).catch(() => {});
+		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (pluginKinds = k.map(localKind))).catch(() => {});
 	});
 	const tab = $derived(page.url.searchParams.get('kind') ?? '');
 	function choose(kind: string) {
 		goto(kind ? `?kind=${encodeURIComponent(kind)}` : '/', { replaceState: true });
 	}
 	const tabs = $derived.by(() => {
-		const all = [['movie', 'Movies'], ['series', 'TV'], ['music', 'Music'], ...pluginKinds.map((k) => [k.id, k.plural])];
+		const all = [['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music], ...pluginKinds.map((k) => [k.id, k.plural])];
 		const count = (k: string) => (titles ?? []).filter((t) => t.kind === k).length;
 		const present = all.filter(([k]) => count(k) > 0 || k === tab).map(([k, label]) => [k, label, count(k)] as const);
-		return present.length ? [['', 'All', titles?.length ?? 0] as const, ...present] : [];
+		return present.length ? [['', tx.all, titles?.length ?? 0] as const, ...present] : [];
 	});
 
 	// Sort and poster size: remembered on this device
@@ -93,12 +96,12 @@
 		const a = asked.get(t.id);
 		if (!a) return '';
 		const who = a.who.length > 2 ? `${a.who[0]} +${a.who.length - 1}` : a.who.join(', ');
-		if (a.forever) return `${who} · kept`;
+		if (a.forever) return tx.who_kept(who);
 		if (a.until !== null && !a.watched) {
 			const d = Math.round((a.until - Date.now()) / 86_400_000);
-			return `${who} · ${d <= 0 ? 'leaving today' : `${d} day${d === 1 ? '' : 's'} left`}`;
+			return d <= 0 ? tx.who_leaving_today(who) : tx.who_days_left(who, d);
 		}
-		return `${who} · until watched`;
+		return tx.who_until_watched(who);
 	}
 	$effect(() => {
 		load();
@@ -133,7 +136,7 @@
 		(titles ?? [])
 			.filter((t) => {
 				const s = stage(t);
-				if (filter && !`${t.name} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
+				if (filter && !`${t.name} ${titleName(t)} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
 				if (!inTab(t)) return false;
 				if (show === 'missing') return s === 'missing';
 				if (show === 'acquired') return s === 'acquired';
@@ -173,34 +176,34 @@
 			const t = byId.get(e.title_id);
 			if (!t || !inTab(t) || seen.has(t.id) || !e.monitored) continue;
 			seen.add(t.id);
-			const day = new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+			const day = new Date(e.date + 'T12:00:00').toLocaleDateString(i18n.locale, { weekday: 'short' });
 			const what = e.season != null && e.episode != null ? `S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}` : e.album ?? e.release ?? '';
 			out.push({ t, when: [day, what].filter(Boolean).join(' · ') });
 		}
 		return out;
 	});
-	const KIND: Record<string, string> = $derived({ movie: 'Movie', series: 'TV', music: 'Music', ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
+	const KIND: Record<string, string> = $derived({ movie: tx.kind_label_movie, series: tx.tab_tv, music: tx.tab_music, ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
 	const sub = (t: Title) => [KIND[t.kind] ?? t.kind, t.year].filter(Boolean).join(' · ');
 </script>
 
 <main>
 	<div class="spread">
-		<h1>Library</h1>
+		<h1>{tx.library}</h1>
 		<div class="row tools">
-			<input placeholder="Filter" bind:value={filter} aria-label="Filter titles" />
-			<select bind:value={show} aria-label="Show">
-				<option value="all">Any status</option>
-				<option value="acquired">In library</option>
-				<option value="active">Downloading</option>
-				<option value="missing">Missing</option>
-				<option value="upcoming">Not out yet</option>
-				<option value="unmonitored">Not monitored</option>
+			<input placeholder={tx.filter} bind:value={filter} aria-label={tx.filter_titles} />
+			<select bind:value={show} aria-label={tx.show}>
+				<option value="all">{tx.any_status}</option>
+				<option value="acquired">{tx.in_library}</option>
+				<option value="active">{tx.downloading}</option>
+				<option value="missing">{tx.missing}</option>
+				<option value="upcoming">{tx.not_out_yet_2}</option>
+				<option value="unmonitored">{tx.not_monitored}</option>
 				{#if asked.size}
-					<option value="requested">Requested</option>
-					<option value="leaving">Leaving soon</option>
+					<option value="requested">{tx.requested}</option>
+					<option value="leaving">{tx.leaving_soon}</option>
 				{/if}
 			</select>
-			<a class="button primary" href="/add">Add</a>
+			<a class="button primary" href="/add">{tx.add_4}</a>
 		</div>
 	</div>
 
@@ -215,14 +218,13 @@
 	{#if error}
 		<p class="notice error">{error}</p>
 	{:else if titles === null}
-		<p class="muted">Loading…</p>
+		<p class="muted">{tx.loading}</p>
 	{:else if titles.length === 0}
 		<div class="empty card">
-			<p>Nothing here yet.</p>
-			<p><a class="button primary" href="/add">Add your first title</a></p>
+			<p>{tx.nothing_here_yet}</p>
+			<p><a class="button primary" href="/add">{tx.add_your_first_title}</a></p>
 			<p class="muted small">
-				Already have movies, shows or music on disk? <a href="/settings/library">Import them</a> from your library folders,
-				or <a href="/library/migrate">move from Radarr, Sonarr or Lidarr</a>.
+				{tx.already_have_movies_shows_or_music} <a href="/settings/library">{tx.import_them}</a> {tx.from_your_library_folders_or} <a href="/library/migrate">{tx.move_from_radarr_sonarr_or_lidarr_2}</a>.
 			</p>
 		</div>
 	{:else}
@@ -230,7 +232,7 @@
 			{#if leavingSoon.length}
 				<!-- what friends and family asked for, about to be removed (Keep it on its page) -->
 				<section class="shelf">
-					<h2>Leaving soon</h2>
+					<h2>{tx.leaving_soon}</h2>
 					<div class="row-scroll">
 						{#each leavingSoon as t (t.id)}<div class="slot"><PosterCard title={t} caption={askedLine(t)} subtitle={sub(t)} /></div>{/each}
 					</div>
@@ -238,7 +240,7 @@
 			{/if}
 			{#if active.length}
 				<section class="shelf">
-					<h2>Downloading now</h2>
+					<h2>{tx.downloading_now}</h2>
 					<div class="row-scroll">
 						{#each active as t (t.id)}<div class="slot"><PosterCard title={t} progress={progress.get(t.id) ?? 0} caption="{Math.round((progress.get(t.id) ?? 0) * 100)}%" subtitle={sub(t)} /></div>{/each}
 					</div>
@@ -246,7 +248,7 @@
 			{/if}
 			{#if upcoming.length}
 				<section class="shelf">
-					<h2>Coming up this week</h2>
+					<h2>{tx.coming_up_this_week}</h2>
 					<div class="row-scroll">
 						{#each upcoming as u (u.t.id)}<div class="slot"><PosterCard title={u.t} caption={u.when} subtitle={sub(u.t)} /></div>{/each}
 					</div>
@@ -254,7 +256,7 @@
 			{/if}
 			{#if recent.length}
 				<section class="shelf">
-					<h2>Recently added</h2>
+					<h2>{tx.recently_added}</h2>
 					<div class="row-scroll">
 						{#each recent as t (t.id)}<div class="slot"><PosterCard title={t} progress={progress.get(t.id) ?? null} subtitle={sub(t)} /></div>{/each}
 					</div>
@@ -263,23 +265,23 @@
 		{/if}
 
 		<div class="spread grid-head">
-			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? 'All') : 'All titles'} <span class="muted small">{shown.length}</span></h2>
+			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? tx.all) : tx.all_titles} <span class="muted small">{shown.length}</span></h2>
 			<div class="row">
-				<select bind:value={sort} aria-label="Sort">
-					<option value="added">Recently added</option>
-					<option value="name">Name</option>
-					<option value="year">Year</option>
-					{#if asked.size}<option value="left">Time left (requests)</option>{/if}
+				<select bind:value={sort} aria-label={tx.sort}>
+					<option value="added">{tx.recently_added}</option>
+					<option value="name">{tx.name}</option>
+					<option value="year">{tx.year}</option>
+					{#if asked.size}<option value="left">{tx.time_left_requests}</option>{/if}
 				</select>
-				<div class="sizes" role="group" aria-label="Poster size">
-					{#each [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] as [v, l] (v)}
-						<button class:active={size === v} aria-pressed={size === v} title="{l} posters" onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
+				<div class="sizes" role="group" aria-label={tx.poster_size}>
+					{#each [['s', tx.size_small], ['m', tx.size_medium], ['l', tx.size_large]] as [v, l] (v)}
+						<button class:active={size === v} aria-pressed={size === v} title={tx.posters(l)} onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
 					{/each}
 				</div>
 			</div>
 		</div>
 		{#if shown.length === 0}
-			<p class="empty">No titles match.</p>
+			<p class="empty">{tx.no_titles_match}</p>
 		{:else}
 			<div class="grid size-{size}">
 				{#each shown as t (t.id)}<PosterCard title={t} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/each}

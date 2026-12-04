@@ -1,6 +1,8 @@
 // Typed access to the Fetchbox API. Types come from the OpenAPI document
 // (`npm run gen` regenerates src/lib/schema.d.ts).
 import type { components } from './schema.d.ts';
+import { tx } from './i18n/index.svelte.ts';
+import { srv } from './i18n/serverText.ts';
 
 export type S = components['schemas'];
 export type Title = S['TitleOut'];
@@ -79,7 +81,7 @@ export async function api<T>(
 			}
 			if (attempt >= waits.length)
 				// the browser's own "Failed to fetch" says nothing useful
-				throw new ApiError(0, "Can't reach Fetchbox: is it running? Try again in a moment.", null, []);
+				throw new ApiError(0, tx.cant_reach_fetchbox, null, []);
 			await pause(waits[attempt]);
 		}
 	}
@@ -95,7 +97,7 @@ export async function api<T>(
 				? fields.map((f) => f.message).join('; ')
 				: (p.detail ?? p.title ?? `HTTP ${r.status}`);
 		const E = r.status === 401 ? SignedOut : ApiError;
-		throw new E(r.status, message, slug, fields);
+		throw new E(r.status, srv(message), slug, fields.map((f) => ({ ...f, message: srv(f.message) })));
 	}
 	return data as T;
 }
@@ -113,7 +115,7 @@ export async function upload<T>(path: string, file: File): Promise<T> {
 	});
 	const data = (await r.text()) || 'null';
 	const parsed = JSON.parse(data);
-	if (!r.ok) throw new ApiError(r.status, parsed?.detail ?? parsed?.title ?? `HTTP ${r.status}`, null, []);
+	if (!r.ok) throw new ApiError(r.status, srv(parsed?.detail ?? parsed?.title ?? `HTTP ${r.status}`), null, []);
 	return parsed as T;
 }
 export const post = <T>(path: string, body?: unknown, query?: Query) =>
@@ -144,25 +146,38 @@ export function rate(n: number | null | undefined): string {
 
 export function duration(s: number | null | undefined): string {
 	if (s === null || s === undefined) return '—';
-	if (s < 60) return `${Math.round(s)} s`;
-	if (s < 3600) return `${Math.round(s / 60)} min`;
-	if (s < 86400) return `${(s / 3600).toFixed(1)} h`;
-	return `${(s / 86400).toFixed(1)} d`;
+	if (s < 60) return tx.dur_seconds(Math.round(s));
+	if (s < 3600) return tx.dur_minutes(Math.round(s / 60));
+	if (s < 86400) return tx.dur_hours((s / 3600).toFixed(1));
+	return tx.dur_days((s / 86400).toFixed(1));
 }
 
 export function ago(iso: string | null | undefined): string {
-	if (!iso) return 'never';
+	if (!iso) return tx.time_never;
 	const s = (Date.now() - new Date(iso).getTime()) / 1000;
-	if (s < 0) return `in ${duration(-s)}`;
-	if (s < 45) return 'just now';
-	return `${duration(s)} ago`;
+	if (s < 0) return tx.time_in(duration(-s));
+	if (s < 45) return tx.time_just_now;
+	return tx.time_ago(duration(s));
 }
 
+// (getters: each read is in the current language)
 export const STATE_LABELS: Record<string, string> = {
-	missing: 'Missing',
-	searching: 'Searching',
-	grabbed: 'Grabbed',
-	downloading: 'Downloading',
-	importing: 'Importing',
-	acquired: 'In library'
+	get missing() {
+		return tx.state_missing;
+	},
+	get searching() {
+		return tx.state_searching;
+	},
+	get grabbed() {
+		return tx.state_grabbed;
+	},
+	get downloading() {
+		return tx.state_downloading;
+	},
+	get importing() {
+		return tx.state_importing;
+	},
+	get acquired() {
+		return tx.state_acquired;
+	}
 };

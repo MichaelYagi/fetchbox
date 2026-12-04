@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// An invite link: the person chooses how they'll sign in from now on (a password, or
 	// their Plex, Jellyfin or Emby account) and is signed in.
 	import { goto } from '$app/navigation';
@@ -21,7 +22,7 @@
 	$effect(() => {
 		get<S['InviteInfo']>(`/invites/${token}`)
 			.then((i) => ((info = i), (username = i.username)))
-			.catch((e) => (gone = e instanceof ApiError ? e.message : 'Could not reach Fetchbox.'));
+			.catch((e) => (gone = e instanceof ApiError ? e.message : tx.could_not_reach));
 	});
 	const jellyName = $derived(info?.jellyfin ? 'Jellyfin' : info?.emby ? 'Emby' : '');
 
@@ -34,7 +35,7 @@
 		e.preventDefault();
 		error = '';
 		if (way === 'password' && password !== repeat) {
-			error = 'The passwords do not match.';
+			error = tx.passwords_dont_match;
 			return;
 		}
 		busy = true;
@@ -43,7 +44,7 @@
 			else await post(`/invites/${token}/media`, { username, password });
 			await done();
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
 		} finally {
 			busy = false;
 		}
@@ -56,7 +57,7 @@
 			const got = await withPlex((pin) => post<S['SignedIn']>(`/invites/${token}/plex`, { pin_id: pin }), () => !plexWaiting);
 			if (got) await done();
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Could not reach Fetchbox.';
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
 		} finally {
 			plexWaiting = false;
 		}
@@ -67,40 +68,40 @@
 	<form class="card stack" onsubmit={submit}>
 		<div class="row">
 			<img src="/favicon.svg" alt="" width="32" height="32" />
-			<h1>Fetchbox</h1>
+			<h1>{tx.fetchbox}</h1>
 		</div>
 		{#if gone}
 			<p class="notice error">{gone}</p>
-			<a href="/login">Sign in</a>
+			<a href="/login">{tx.sign_in}</a>
 		{:else if !info}
-			<p class="muted">Loading…</p>
+			<p class="muted">{tx.loading}</p>
 		{:else}
-			<p>Hi {info.name}!</p>
+			<p>{tx.hi(info.name)}</p>
 			{#if info.plex}
 				<button type="button" class="primary plex" onclick={plex} disabled={plexWaiting}>
-					{plexWaiting ? 'Waiting for Plex… (approve it in the new tab)' : 'Sign in with Plex'}
+					{plexWaiting ? tx.waiting_for_plex_tab : tx.sign_in_with_plex}
 				</button>
-				<div class="or small muted"><span>or</span></div>
+				<div class="or small muted"><span>{tx.or}</span></div>
 			{/if}
 			{#if jellyName}
-				<div class="seg" role="tablist" aria-label="How you'll sign in">
-					<button type="button" role="tab" aria-selected={way === 'password'} class:on={way === 'password'} onclick={() => (way = 'password')}>A password</button>
-					<button type="button" role="tab" aria-selected={way === 'server'} class:on={way === 'server'} onclick={() => (way = 'server')}>Your {jellyName} account</button>
+				<div class="seg" role="tablist" aria-label={tx.how_you_ll_sign_in}>
+					<button type="button" role="tab" aria-selected={way === 'password'} class:on={way === 'password'} onclick={() => (way = 'password')}>{tx.a_password}</button>
+					<button type="button" role="tab" aria-selected={way === 'server'} class:on={way === 'server'} onclick={() => (way = 'server')}>{tx.your_account(jellyName)}</button>
 				</div>
 			{/if}
 			<label>
-				{way === 'server' ? `${jellyName} username` : 'Username'}
+				{way === 'server' ? tx.server_username(jellyName) : tx.username}
 				<input bind:value={username} autocomplete="username" required />
 			</label>
 			<label>
-				{way === 'server' ? `${jellyName} password` : 'Choose a password'}
+				{way === 'server' ? tx.server_password(jellyName) : tx.choose_a_password}
 				<input type="password" bind:value={password} autocomplete={way === 'server' ? 'current-password' : 'new-password'} required />
 			</label>
 			{#if way === 'password'}
-				<label>Repeat password <input type="password" bind:value={repeat} autocomplete="new-password" required /></label>
+				<label>{tx.repeat_password} <input type="password" bind:value={repeat} autocomplete="new-password" required /></label>
 			{/if}
 			{#if error}<p class="notice error">{error}</p>{/if}
-			<button class:primary={!info.plex} disabled={busy}>{way === 'server' ? `Sign in with ${jellyName}` : 'Set password and sign in'}</button>
+			<button class:primary={!info.plex} disabled={busy}>{way === 'server' ? tx.sign_in_with(jellyName) : tx.set_password_and_sign_in}</button>
 		{/if}
 	</form>
 </main>

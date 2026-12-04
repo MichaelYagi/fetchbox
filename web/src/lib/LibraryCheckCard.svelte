@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ApiError, bytes, del, get, post, type S } from './api.ts';
 
@@ -40,7 +41,7 @@
 		try {
 			await post('/library/check/forget', { file_ids: [m.file_id] });
 			drop(m.file_id);
-			message = `${m.title ?? m.path}: it'll be searched for again.`;
+			message = tx.searched_again_one(m.title ?? m.path);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		} finally {
@@ -49,7 +50,7 @@
 	}
 	async function removeTitle(m: Missing) {
 		if (!m.title_id) return;
-		const ok = await ask(`Remove ${m.title} from the library? Its file is already gone; nothing is downloaded.`, 'Remove', true);
+		const ok = await ask(tx.remove_missing_confirm(m.title), tx.remove, true);
 		if (!ok) return;
 		acting = m.file_id;
 		error = message = '';
@@ -89,10 +90,10 @@
 	}
 
 	async function forget() {
-		if (!report || !(await ask(`Forget ${report.missing.length} missing file(s)? Fetchbox will search for them again.`, 'Forget'))) return;
+		if (!report || !(await ask(tx.forget_missing_confirm(report.missing.length), tx.forget))) return;
 		try {
 			const r = await post<{ forgotten: number }>('/library/check/forget', { file_ids: report.missing.map((m) => m.file_id) });
-			message = `${r.forgotten} forgotten; they'll be searched for again.`;
+			message = tx.forgotten_n(r.forgotten);
 			await run();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
@@ -103,36 +104,36 @@
 <div class="card stack check" id="check">
 	<div class="spread">
 		<div>
-			<h3>Check library</h3>
-			<div class="muted small">Finds files gone from disk, duplicates, and video files Fetchbox doesn't know about. Changes nothing.</div>
+			<h3>{tx.check_library}</h3>
+			<div class="muted small">{tx.finds_files_gone_from_disk_duplicates}</div>
 		</div>
-		<button onclick={run} disabled={busy}>{busy ? `Checking…${progress != null ? ` ${Math.round(progress * 100)}%` : ''}` : 'Check now'}</button>
+		<button onclick={run} disabled={busy}>{busy ? tx.checking_progress(progress != null ? ` ${Math.round(progress * 100)}%` : '') : tx.check_now}</button>
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	{#if report}
 		<p class="small">
-			{#if report.checked_at}<span class="muted">Last check {new Date(report.checked_at).toLocaleString()}:</span>{/if}
-			{report.files} file{report.files === 1 ? '' : 's'} checked{report.not_checked ? `, ${report.not_checked} in offline folders not checked` : ''}.
-			{#if !report.missing.length && !report.duplicates.length && !report.unknown_count}<strong>All good.</strong>{/if}
+			{#if report.checked_at}<span class="muted">{tx.last_check(new Date(report.checked_at).toLocaleString(i18n.locale))}</span>{/if}
+			{tx.file_checked(report.files, report.files === 1 ? '' : 's', report.not_checked ? tx.offline_not_checked(report.not_checked) : '')}
+			{#if !report.missing.length && !report.duplicates.length && !report.unknown_count}<strong>{tx.all_good}</strong>{/if}
 		</p>
 		{#if report.missing.length}
 			<div class="block">
-				<div class="spread"><strong>Missing from disk ({report.missing.length})</strong>
-					{#if report.missing.length > 1}<button class="small" onclick={forget} disabled={!!acting}>Search for all again</button>{/if}</div>
+				<div class="spread"><strong>{tx.missing_from_disk(report.missing.length)}</strong>
+					{#if report.missing.length > 1}<button class="small" onclick={forget} disabled={!!acting}>{tx.search_for_all_again}</button>{/if}</div>
 				{#each report.missing as m (m.file_id)}
 					<div class="small line row-item">
 						<span class="grow">{#if m.title_id}<a href="/title/{m.title_id}">{m.title}</a>: {/if}<span class="mono">{m.path}</span></span>
-						<button class="small" onclick={() => searchAgain(m)} disabled={!!acting}>Search again</button>
-						{#if m.title_id}<button class="small danger" onclick={() => removeTitle(m)} disabled={!!acting}>Remove from library</button>{/if}
+						<button class="small" onclick={() => searchAgain(m)} disabled={!!acting}>{tx.search_again}</button>
+						{#if m.title_id}<button class="small danger" onclick={() => removeTitle(m)} disabled={!!acting}>{tx.remove_from_library}</button>{/if}
 					</div>
 				{/each}
 			</div>
 		{/if}
 		{#if report.duplicates.length}
 			<div class="block">
-				<strong>Duplicates ({report.duplicates.length})</strong>
-				<div class="muted small">The same file more than once. Nothing is deleted; remove the copy you don't want yourself.</div>
+				<strong>{tx.duplicates(report.duplicates.length)}</strong>
+				<div class="muted small">{tx.the_same_file_more_than_once}</div>
 				{#each report.duplicates as g, i (i)}
 					<div class="group">
 						{#each g as f (f.file_id)}<div class="small line">{f.title ?? ''} · {bytes(f.size)} · <span class="mono">{f.path}</span></div>{/each}
@@ -142,10 +143,10 @@
 		{/if}
 		{#if report.unknown_count}
 			<div class="block">
-				<strong>Not in Fetchbox ({report.unknown_count})</strong>
-				<div class="muted small">Video files in your library folders that Fetchbox has no record of. Use “Import what's already here” on the folder to add them.</div>
+				<strong>{tx.not_in_fetchbox(report.unknown_count)}</strong>
+				<div class="muted small">{tx.video_files_in_your_library_folders}</div>
 				{#each report.unknown.slice(0, 30) as u, i (i)}<div class="small line mono">{u.path}</div>{/each}
-				{#if report.unknown_count > 30}<div class="muted small">…and {report.unknown_count - 30} more</div>{/if}
+				{#if report.unknown_count > 30}<div class="muted small">{tx.and_more(report.unknown_count - 30)}</div>{/if}
 			</div>
 		{/if}
 	{/if}

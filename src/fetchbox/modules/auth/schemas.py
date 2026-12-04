@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,12 +11,18 @@ class ScopeInfo(BaseModel):
     description: str
 
 
+# the languages Fetchbox's web UI can be read in (English is the default)
+
+
 class Me(BaseModel):
     type: str
     id: str
     name: str
     scopes: list[str]
     via: str
+    language: str = Field(
+        default="en", description="The language they read Fetchbox in: en (default) or ja"
+    )
     ip: str | None = Field(default=None, description="This client's address, as Fetchbox sees it")
     connected_from: str | None = Field(
         default=None,
@@ -75,3 +82,7 @@ class ApiKeyPatch(BaseModel):
         default=None, description="Set a new expiry; send null with clear_expiry to remove"
     )
     clear_expiry: bool = False
+
+
+class MePatch(BaseModel):
+    language: Literal["en", "ja"] = Field(description="The language to read Fetchbox in")

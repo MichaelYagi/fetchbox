@@ -26,6 +26,7 @@ from fetchbox.modules.auth.schemas import (
     ApiKeyPatch,
     LoginIn,
     Me,
+    MePatch,
     ScopeInfo,
     SessionOut,
     SetupIn,
@@ -55,9 +56,30 @@ async def list_scopes() -> list[ScopeInfo]:
 
 @router.get("/me", response_model=Me, dependencies=[Depends(authenticated())])
 async def me(p: CurrentPrincipal, request: Request) -> Me:
+    language = "en"
+    if p.type == "user":
+        language = (await _auth(request).user(p.id)).language or "en"
     return Me(type=p.type, id=p.id, name=p.name, scopes=sorted(p.scopes), via=p.via,
-              ip=client_ip(request),
+              ip=client_ip(request), language=language,
               connected_from=request.client.host if request.client else None)  # fmt: skip
+
+
+@router.patch(
+    "/me",
+    response_model=Me,
+    dependencies=[Depends(authenticated())],
+    responses=problem_responses(409, 422),
+)
+async def update_me(body: MePatch, p: CurrentPrincipal, request: Request) -> Me:
+    """Your own preferences: the language you read Fetchbox in. Signed-in people only (an
+    API key has no account to keep it in)."""
+    if p.type != "user":
+        raise ProblemError(409, "Conflict", "an API key has no account to keep a language in",
+                           slug="not-a-user")  # fmt: skip
+    await _auth(request).set_language(p.id, None if body.language == "en" else body.language)
+    if body.language != "en" and (titles := getattr(request.app.state, "localizer", None)):
+        await titles.kick()  # the library's titles in it, in the background
+    return await me(p, request)
 
 
 class AuthStatus(BaseModel):

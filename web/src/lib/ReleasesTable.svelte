@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { srv } from '#lib/i18n/serverText.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { bytes, type S } from './api.ts';
 
 	// Results of an interactive search (movie, episode or season), with a Grab button.
@@ -19,30 +21,29 @@
 		const [s0, e0] = eps[0];
 		const last = eps[eps.length - 1];
 		const range = eps.length === 1 ? `S${pad(s0)}E${pad(e0)}` : `S${pad(s0)}E${pad(e0)}–E${pad(last[1])}`;
-		return r.season_pack ? `${range} · season pack` : range;
+		return r.season_pack ? tx.season_pack_suffix(range) : range;
 	}
 </script>
 
 <p class="muted small">
-	{result.releases.length} result{result.releases.length === 1 ? '' : 's'} from {result.indexers_searched}
-	indexer{result.indexers_searched === 1 ? '' : 's'}; the best are first. Rejected ones say why.
+	{tx.result_from_indexer_the_best_are(result.releases.length, result.releases.length === 1 ? '' : 's', result.indexers_searched, result.indexers_searched === 1 ? '' : 's')}
 </p>
 {#each result.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
 {#if result.releases.length === 0}
 	<p class="empty card">
-		No releases found. {result.indexers_searched === 0 ? 'Add an indexer in Settings.' : ''}
+		{tx.no_releases_found(result.indexers_searched === 0 ? tx.add_an_indexer_in_settings : '')}
 	</p>
 {:else}
 	<div class="card table-wrap">
 		<table>
-			<thead><tr><th>Release</th><th>Quality</th><th>Size</th><th title="Seeders; for Usenet, how often it was downloaded">Seeds</th><th>Indexer</th><th></th></tr></thead>
+			<thead><tr><th>{tx.release}</th><th>{tx.quality}</th><th>{tx.size}</th><th title={tx.seeders_for_usenet_how_often_it}>{tx.seeds}</th><th>{tx.indexer}</th><th></th></tr></thead>
 			<tbody>
 				{#each result.releases as r (r.release_id)}
 					<tr class:rejected={!r.accepted}>
 						<td>
-							<div class="name">{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title="An NZB, for SABnzbd or NZBGet">Usenet</span> {/if}{r.candidate.title}</div>
+							<div class="name">{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title={tx.an_nzb_for_sabnzbd_or_nzbget}>{tx.usenet}</span> {/if}{r.candidate.title}</div>
 							{#if covers(r)}<div class="small muted">{covers(r)}</div>{/if}
-							{#each r.rejections as rej}<div class="small reason">{rej.message}</div>{/each}
+							{#each r.rejections as rej}<div class="small reason">{srv(rej.message)}</div>{/each}
 						</td>
 						<td>{r.quality}{r.format_score ? ` (${r.format_score > 0 ? '+' : ''}${r.format_score})` : ''}</td>
 						<td>{bytes(r.candidate.size)}</td>
@@ -53,7 +54,7 @@
 								class={r.accepted ? 'primary' : ''}
 								onclick={() => onGrab(r)}
 								disabled={busy}
-								title={r.accepted ? '' : 'Rejected: grab anyway'}>Grab</button
+								title={r.accepted ? '' : tx.rejected_grab_anyway}>{tx.grab}</button
 							>
 						</td>
 					</tr>

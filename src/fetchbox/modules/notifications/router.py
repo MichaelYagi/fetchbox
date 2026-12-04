@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, Field, computed_field
@@ -31,6 +31,7 @@ class TargetOut(BaseModel):
     enabled: bool
     settings: dict[str, Any] = Field(description="Secrets come back masked")
     events: list[str]
+    language: str = Field(default="en", description="The language its messages are written in")
     last_sent_at: datetime | None
     last_error: str | None
     version: int = Field(exclude=True)
@@ -47,6 +48,9 @@ class TargetIn(BaseModel):
     enabled: bool = True
     settings: dict[str, Any]
     events: list[str] | None = Field(default=None, description="Null: the default set")
+    language: Literal["en", "ja"] = Field(
+        default="en", description="The language its messages are written in"
+    )
 
 
 class TargetPatch(BaseModel):
@@ -54,6 +58,7 @@ class TargetPatch(BaseModel):
     enabled: bool | None = None
     settings: dict[str, Any] | None = None
     events: list[str] | None = None
+    language: Literal["en", "ja"] | None = None
 
 
 class EventKindOut(BaseModel):
@@ -65,7 +70,8 @@ class EventKindOut(BaseModel):
 def _out(svc: NotificationsService, row: NotificationTarget) -> TargetOut:
     return TargetOut(
         id=row.id, kind=row.kind, name=row.name, enabled=row.enabled, settings=svc.view(row),
-        events=row.events or [], last_sent_at=row.last_sent_at, last_error=row.last_error,
+        events=row.events or [], language=row.language or "en",
+        last_sent_at=row.last_sent_at, last_error=row.last_error,
         version=row.version,
     )  # fmt: skip
 

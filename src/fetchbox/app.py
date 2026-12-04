@@ -206,6 +206,11 @@ def create_app(
         media = MediaService(db, bus, discovery, profiles)
         media.register_jobs(jobs, state.scheduler)
         app.state.media = media
+        from fetchbox.modules.media.localized import Localizer
+
+        localizer = Localizer(db, discovery)  # titles in people's languages (not English)
+        localizer.register(jobs, state.scheduler, bus)
+        app.state.localizer = localizer
         music = MusicService(db, bus, jobs, media)
         music.register_jobs(state.scheduler)
         app.state.music = music
@@ -356,6 +361,7 @@ def create_app(
         await app.state.plugins.start()
         from fetchbox.plugin.titles import REFRESH_ALL, PluginTitles
 
+        app.state.plugin_host = plugin_host  # (its running plugins' words: /plugins/translations)
         app.state.plugin_titles = PluginTitles(plugin_host, storage)
         from fetchbox.plugin.pipeline import SEARCH_MISSING, PluginPipeline
 
@@ -480,6 +486,7 @@ def create_app(
             await activity_writer.stop()
             await auth.drain()
             await discovery.aclose()
+            await localizer.aclose()
             await sources.aclose()
             await state.db.dispose()
             log.info("stopped")

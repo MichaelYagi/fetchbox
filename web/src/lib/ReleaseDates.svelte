@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// When to expect a title, for Add's and Discover's dialogs: a movie's cinema, digital
 	// and disc dates (what's still to come stands out); a show's status, when it started,
 	// and its next season or episode.
@@ -7,11 +8,13 @@
 	let { detail }: { detail: S['MovieDetail'] | S['SeriesDetail'] } = $props();
 
 	const today = new Date().toISOString().slice(0, 10);
-	const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+	const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' });
 	const isMovie = (d: S['MovieDetail'] | S['SeriesDetail']): d is S['MovieDetail'] => d.kind === 'movie';
 
 	type Item = { label: string; date: string | null; soon: boolean };
-	const HOW: Record<string, string> = { 'In cinemas': 'in cinemas', Digital: 'digitally', Disc: 'on disc', Released: 'out' };
+	// labels are keys; shown in the current language
+	const HOW: Record<string, string> = $derived({ 'In cinemas': tx.how_in_cinemas, Digital: tx.how_digitally, Disc: tx.how_on_disc, Released: tx.how_out });
+	const LABEL: Record<string, string> = $derived({ 'In cinemas': tx.dates_in_cinemas, Digital: tx.dates_digital, Disc: tx.dates_disc, Released: tx.dates_released });
 	const movie = $derived.by(() => {
 		if (!isMovie(detail)) return null;
 		const d = detail;
@@ -43,7 +46,7 @@
 			.flatMap((s) => s.episodes ?? [])
 			.filter((e) => e.air_date && e.air_date > today)
 			.sort((a, b) => a.air_date!.localeCompare(b.air_date!))[0];
-		const status = d.ended ? 'Ended' : d.status === 'Returning Series' ? 'Returning series' : (d.status ?? null);
+		const status = d.ended ? tx.show_status_ended : d.status === 'Returning Series' ? tx.show_returning : (d.status ?? null);
 		return { first, upcoming, latest, episode, status };
 	});
 </script>
@@ -51,7 +54,7 @@
 {#if movie && (movie.items.length || movie.status)}
 	<div class="dates small">
 		{#if headline}
-			<strong class="expect">Not out yet: {HOW[headline.label] ?? 'out'} {day(headline.date!)}</strong>
+			<strong class="expect">{tx.not_out_yet(HOW[headline.label] ?? tx.how_out, day(headline.date!))}</strong>
 		{:else if movie.status}
 			<strong class="expect">{movie.status}</strong>
 		{/if}
@@ -59,7 +62,7 @@
 		{#if rest.length}
 			<span class="list">
 				{#each rest as i (i.label)}
-					<span class:soon={i.soon}>{i.label} {day(i.date!)}</span>
+					<span class:soon={i.soon}>{LABEL[i.label] ?? i.label} {day(i.date!)}</span>
 				{/each}
 			</span>
 		{/if}
@@ -67,14 +70,14 @@
 {:else if show && (show.status || show.first)}
 	<div class="dates small">
 		{#if show.upcoming}
-			<strong class="expect">Season {show.upcoming.number} starts {day(show.upcoming.air_date!)}</strong>
+			<strong class="expect">{tx.season_starts(show.upcoming.number, day(show.upcoming.air_date!))}</strong>
 		{:else if show.episode}
-			<strong class="expect">Next episode {day(show.episode.air_date!)}</strong>
+			<strong class="expect">{tx.next_episode(day(show.episode.air_date!))}</strong>
 		{/if}
 		<span class="list">
 			{#if show.status}<span>{show.status}</span>{/if}
-			{#if show.first}<span>Started {show.first.slice(0, 4)}</span>{/if}
-			{#if show.latest && show.latest !== show.upcoming}<span>Latest: season {show.latest.number} ({show.latest.air_date!.slice(0, 4)})</span>{/if}
+			{#if show.first}<span>{tx.started(show.first.slice(0, 4))}</span>{/if}
+			{#if show.latest && show.latest !== show.upcoming}<span>{tx.latest_season(show.latest.number, show.latest.air_date!.slice(0, 4))}</span>{/if}
 		</span>
 	</div>
 {/if}

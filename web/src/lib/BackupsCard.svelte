@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	import { ApiError, bytes, del, get, post, upload, type S } from './api.ts';
 
@@ -11,14 +12,14 @@
 	let error = $state('');
 	let message = $state('');
 
-	const REASONS: Record<string, string> = {
-		manual: 'Made by hand',
-		scheduled: 'Weekly',
-		'pre-migration': 'Before an update',
-		'before-restore': 'Before a restore',
-		'before-reset': 'Before deleting all data',
-		uploaded: 'Uploaded'
-	};
+	const REASONS: Record<string, string> = $derived({
+		manual: tx.backup_manual,
+		scheduled: tx.backup_scheduled,
+		'pre-migration': tx.backup_pre_migration,
+		'before-restore': tx.backup_before_restore,
+		'before-reset': tx.backup_before_reset,
+		uploaded: tx.backup_uploaded
+	});
 
 	async function load() {
 		try {
@@ -46,20 +47,20 @@
 	}
 
 	const make = () =>
-		act('make', () => post('/backups', withKey ? { password } : {}), 'Backup made.').then(() => {
+		act('make', () => post('/backups', withKey ? { password } : {}), tx.backup_made).then(() => {
 			password = '';
 			withKey = false;
 		});
-	const remove = async (b: Backup) => (await ask(`Delete the backup from ${when(b.created_at)}?`, 'Delete', true)) && act(`rm-${b.id}`, () => del(`/backups/${b.id}`));
+	const remove = async (b: Backup) => (await ask(tx.backup_delete_confirm(when(b.created_at)), tx.delete, true)) && act(`rm-${b.id}`, () => del(`/backups/${b.id}`));
 	async function restore(b: Backup) {
-		if (!(await ask(`Restore the backup from ${when(b.created_at)}?\n\nFetchbox restarts, and everything since then is replaced (your current data is kept as a "Before a restore" backup).`, 'Restore', true))) return;
-		const pw = b.includes_secrets_key ? await askText("The backup's password (it holds the secrets key):", { ok: 'Restore', password: true }) : null;
+		if (!(await ask(tx.backup_restore_confirm(when(b.created_at)), tx.restore, true))) return;
+		const pw = b.includes_secrets_key ? await askText(tx.backup_password_prompt, { ok: tx.restore, password: true }) : null;
 		if (b.includes_secrets_key && pw === null) return;
 		act(`restore-${b.id}`, async () => {
 			const r = await post<S['RestoreOut']>(`/backups/${b.id}/restore`, pw ? { password: pw } : {});
 			message = r.restarting
-				? 'Restoring: Fetchbox is restarting. Reload this page in a moment.'
-				: 'Staged: restart Fetchbox to finish restoring.';
+				? tx.restoring_restarting
+				: tx.staged_restart;
 		});
 	}
 	const onFile = (e: Event) => {
@@ -67,20 +68,19 @@
 		if (f) act('upload', () => upload('/backups/upload', f), `${f.name} added.`);
 		(e.currentTarget as HTMLInputElement).value = '';
 	};
-	const when = (iso: string) => new Date(iso).toLocaleString();
+	const when = (iso: string) => new Date(iso).toLocaleString(i18n.locale);
 </script>
 
 <div class="card stack">
 	<p class="muted small">
-		The database and settings, backed up weekly and before every update (downloads and your library files aren't included).
-		Backups are kept in the data folder's <code>backups</code>; download one to keep it elsewhere.
+		{tx.the_database_and_settings_backed_up} <code>backups</code>{tx.download_one_to_keep_it_elsewhere}
 	</p>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	<div class="row">
-		<button class="primary" onclick={make} disabled={!!busy || (withKey && password.length < 8)}>{busy === 'make' ? 'Backing up…' : 'Back up now'}</button>
-		<label class="inline"><input type="checkbox" bind:checked={withKey} /> Include the secrets key (to restore on another computer)</label>
-		{#if withKey}<input type="password" placeholder="Password for it (8+ characters)" bind:value={password} autocomplete="new-password" />{/if}
+		<button class="primary" onclick={make} disabled={!!busy || (withKey && password.length < 8)}>{busy === 'make' ? tx.backing_up : tx.back_up_now}</button>
+		<label class="inline"><input type="checkbox" bind:checked={withKey} /> {tx.include_the_secrets_key_to_restore}</label>
+		{#if withKey}<input type="password" placeholder={tx.password_for_it_8_characters} bind:value={password} autocomplete="new-password" />{/if}
 	</div>
 	{#if backups.length}
 		<div class="table-wrap">
@@ -89,13 +89,13 @@
 					{#each backups as b (b.id)}
 						<tr>
 							<td>{when(b.created_at)}</td>
-							<td class="muted small">{REASONS[b.reason] ?? b.reason}{b.includes_secrets_key ? ' · with key' : ''}</td>
+							<td class="muted small">{REASONS[b.reason] ?? b.reason}{b.includes_secrets_key ? tx.with_key : ''}</td>
 							<td class="muted small">{bytes(b.size)} · v{b.app_version}</td>
 							<td>
 								<div class="row end">
-									<a class="button small" href="/api/v1/backups/{b.id}" download>Download</a>
-									<button class="small" onclick={() => restore(b)} disabled={!!busy}>Restore</button>
-									<button class="small danger" onclick={() => remove(b)} disabled={!!busy}>Delete</button>
+									<a class="button small" href="/api/v1/backups/{b.id}" download>{tx.download}</a>
+									<button class="small" onclick={() => restore(b)} disabled={!!busy}>{tx.restore}</button>
+									<button class="small danger" onclick={() => remove(b)} disabled={!!busy}>{tx.delete}</button>
 								</div>
 							</td>
 						</tr>
@@ -104,9 +104,9 @@
 			</table>
 		</div>
 	{:else}
-		<p class="muted small">No backups yet.</p>
+		<p class="muted small">{tx.no_backups_yet}</p>
 	{/if}
-	<label class="small muted">Restore from a file: <input type="file" accept=".zip" onchange={onFile} disabled={!!busy} /></label>
+	<label class="small muted">{tx.restore_from_a_file} <input type="file" accept=".zip" onchange={onFile} disabled={!!busy} /></label>
 </div>
 
 <style>

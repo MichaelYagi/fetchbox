@@ -52,3 +52,9 @@ class Plugin:
     version: ClassVar[str | None] = None  # from the package's metadata when not set
     permissions: ClassVar[frozenset[Permission] | set[Permission]] = frozenset()
     contributes: ClassVar[list[type[Any]]] = []  # media kinds, add-ons and providers
+    # Its words in other languages, for people who read Fetchbox in one (API 1.4, Fetchbox
+    # 0.11.0): {"ja": {"Find missing subtitles": "ない字幕を探す", "{n} added": "{n} 件追加"}}.
+    # Each English text exactly as the plugin shows it (its settings' titles and help, its
+    # buttons, panels and messages); {name} stands for a value. Anything left out shows in
+    # English.
+    translations: ClassVar[dict[str, dict[str, str]]] = {}

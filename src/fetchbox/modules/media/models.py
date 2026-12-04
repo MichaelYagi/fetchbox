@@ -22,6 +22,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -76,6 +77,28 @@ class Title(IdMixin, VersionMixin, Base):
         CheckConstraint("length(kind) BETWEEN 2 AND 10 AND kind = lower(kind)", name="kind"),
         UniqueConstraint("kind", "tmdb_id", name="uq_title_kind_tmdb_id"),
         Index("ix_title_sort_name", "sort_name"),
+    )
+
+
+class TitleText(IdMixin, Base):
+    """A title's words in another language, for people reading Fetchbox in it: shown in
+    place of the title's own where present; never used for searching, matching or naming
+    (those keep the title's name). Fetched in the background (media.localized)."""
+
+    __tablename__ = "title_text"
+
+    title_id: Mapped[str] = mapped_column(ForeignKey("title.id", ondelete="CASCADE"))
+    language: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    overview: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tagline: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    genres: Mapped[list[str]] = mapped_column(JSON, default=list)
+    episodes: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)  # "s:e" -> name
+    poster_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("title_id", "language", name="uq_title_text_title_id_language"),
     )
 
 

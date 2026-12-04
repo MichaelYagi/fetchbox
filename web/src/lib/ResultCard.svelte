@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	// One title as a card: Add's search results and Trending alike. Its poster (with its
 	// rank, on Trending), its name, year and rating, its status, a line of figures, what it's
 	// about, and its page elsewhere (TMDB, MusicBrainz) in its footer. The whole card opens:
@@ -70,10 +71,10 @@
 			<div class="title">
 				<strong class="name">{name}</strong>
 				{#if year}<span class="year">{year}</span>{/if}
-				{#if rating}<span class="star" title="Viewers' rating">★ {rating.toFixed(1)}</span>{/if}
+				{#if rating}<span class="star" title={tx.viewers_rating}>★ {rating.toFixed(1)}</span>{/if}
 				{#if link}
 					<!-- to read about it first (not the card's own click) -->
-					<a class="away" href={link[0]} target="_blank" rel="noreferrer" title="{name} on {link[1]}" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{link[1]}</a>
+					<a class="away" href={link[0]} target="_blank" rel="noreferrer" title={tx.on(name, link[1])} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{link[1]}</a>
 				{/if}
 			</div>
 			{#if status}<span class="status small {status.tone}">{status.label}</span>{/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { titleName } from '#lib/i18n/titles.svelte.ts';
+	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, get, type S } from '#lib/api.ts';
@@ -31,7 +33,7 @@
 		for (const e of entries) m.set(e.date, [...(m.get(e.date) ?? []), e]);
 		return m;
 	});
-	const label = $derived(month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+	const label = $derived(month.toLocaleDateString(i18n.locale, { month: 'long', year: 'numeric' }));
 
 	$effect(() => {
 		const from = iso(days[0]);
@@ -53,10 +55,10 @@
 	}
 	const shift = (n: number) => go(new Date(month.getFullYear(), month.getMonth() + n, 1));
 	const pad = (n: number | null | undefined) => String(n ?? 0).padStart(2, '0');
-	const RELEASE: Record<string, string> = { cinema: 'in cinemas', digital: 'digital release', disc: 'on disc' };
+	const RELEASE: Record<string, string> = $derived({ cinema: tx.rel_in_cinemas, digital: tx.rel_digital, disc: tx.rel_on_disc });
 
 	function what(e: Entry): string {
-		if (e.kind === 'album') return `album: ${e.album ?? ''}`;
+		if (e.kind === 'album') return tx.album_colon(e.album ?? '');
 		if (e.kind === 'item') return [e.episode !== null ? `#${e.episode}` : '', e.episode_name ?? ''].filter(Boolean).join(' ');
 		return e.kind === 'episode' ? `S${pad(e.season)}E${pad(e.episode)}` : RELEASE[e.release ?? ''] ?? '';
 	}
@@ -70,41 +72,41 @@
 		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
 		return e.date <= today ? 'missing' : 'upcoming';
 	}
-	const TONES: [string, string][] = [
-		['ok', 'In library'],
-		['busy', 'Downloading'],
-		['missing', 'Missing'],
-		['upcoming', 'Not out yet'],
-		['off', 'Not monitored']
-	];
+	const TONES: [string, string][] = $derived([
+		['ok', tx.tone_in_library],
+		['busy', tx.tone_downloading],
+		['missing', tx.tone_missing],
+		['upcoming', tx.tone_not_out_yet],
+		['off', tx.tone_not_monitored]
+	]);
 </script>
 
 <main>
 	<div class="spread head">
-		<h1>Calendar</h1>
+		<h1>{tx.calendar}</h1>
 		<div class="row">
-			<button onclick={() => shift(-1)} aria-label="Previous month">‹</button>
+			<button onclick={() => shift(-1)} aria-label={tx.previous_month}>‹</button>
 			<strong class="month">{label}</strong>
-			<button onclick={() => shift(1)} aria-label="Next month">›</button>
-			<button onclick={() => go(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button>
+			<button onclick={() => shift(1)} aria-label={tx.next_month}>›</button>
+			<button onclick={() => go(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{tx.today}</button>
 		</div>
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 
-	<div class="grid" class:loading aria-label="Month">
-		{#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as d (d)}<div class="dow">{d}</div>{/each}
+	<div class="grid" class:loading aria-label={tx.month}>
+		{#each [tx.dow_mon, tx.dow_tue, tx.dow_wed, tx.dow_thu, tx.dow_fri, tx.dow_sat, tx.dow_sun] as d (d)}<div class="dow">{d}</div>{/each}
 		{#each days as d (iso(d))}
 			{@const key = iso(d)}
 			{@const list = byDay.get(key) ?? []}
 			<div class="day" class:other={d.getMonth() !== month.getMonth()} class:today={key === today} class:blank={list.length === 0}>
 				<div class="num">
-					<span class="wd">{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+					<span class="wd">{d.toLocaleDateString(i18n.locale, { weekday: 'short' })}</span>
 					{d.getDate()}
-					<span class="mo">{d.toLocaleDateString(undefined, { month: 'short' })}</span>
+					<span class="mo">{d.toLocaleDateString(i18n.locale, { month: 'short' })}</span>
 				</div>
 				{#each list as e, i (i)}
-					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{e.name} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''}">
-						<span class="name">{e.name}</span>
+					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''}">
+						<span class="name">{titleName({ id: e.title_id, name: e.name })}</span>
 						<span class="what">{what(e)}{#if e.episode_name}<span class="epname"> · {e.episode_name}</span>{/if}</span>
 					</a>
 				{/each}
@@ -112,7 +114,7 @@
 		{/each}
 	</div>
 	{#if !loading && entries.length === 0 && !error}
-		<p class="empty">Nothing airs or comes out this month in your library.</p>
+		<p class="empty">{tx.nothing_airs_or_comes_out_this}</p>
 	{/if}
 
 	<div class="legend row small muted">

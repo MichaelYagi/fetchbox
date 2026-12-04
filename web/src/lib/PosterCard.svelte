@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import type { Title } from './api.ts';
 
 	export type Stage = 'acquired' | 'missing' | 'downloading' | 'unmonitored' | 'upcoming';
@@ -27,9 +28,9 @@
 
 	/** A show's, artist's or plugin title's counts (a movie has none). */
 	export function counts(t: Title): { acquired: number; monitored: number; missing: number; total: number; noun: string } | null {
-		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: 'episodes' };
-		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: 'albums' };
-		if (t.items) return { ...t.items, total: t.items.items, noun: 'items' };
+		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: tx.noun_episodes };
+		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: tx.noun_albums };
+		if (t.items) return { ...t.items, total: t.items.items, noun: tx.noun_items };
 		return null;
 	}
 
@@ -40,16 +41,16 @@
 		const c = counts(t);
 		const label =
 			stage === 'acquired'
-				? '✓ In library'
+				? tx.chip_in_library
 				: stage === 'downloading'
-					? 'Downloading'
+					? tx.chip_downloading
 					: stage === 'unmonitored'
-						? 'Not monitored'
+						? tx.chip_not_monitored
 						: stage === 'upcoming'
-							? 'Not out yet'
+							? tx.chip_not_out_yet
 							: c && c.acquired > 0
-							? `Missing ${c.noun}`
-							: 'Missing';
+							? tx.chip_missing_some(c.noun)
+							: tx.chip_missing;
 		return { label, tone: stage };
 	}
 	// (the generated poster lives in Cover.svelte; re-exported for older imports)
@@ -57,6 +58,8 @@
 </script>
 
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import Cover from './Cover.svelte';
 
 	let {
@@ -70,7 +73,7 @@
 	const c = $derived(counts(title));
 	const away = $derived<[string, string] | null>(
 		(title.kind === 'movie' || title.kind === 'series') && title.tmdb_id
-			? [`https://www.themoviedb.org/${title.kind === 'movie' ? 'movie' : 'tv'}/${title.tmdb_id}`, 'TMDB']
+			? [localUrl(`https://www.themoviedb.org/${title.kind === 'movie' ? 'movie' : 'tv'}/${title.tmdb_id}`), 'TMDB']
 			: title.kind === 'music' && title.mbid
 				? [`https://musicbrainz.org/artist/${title.mbid}`, 'MusicBrainz']
 				: null
@@ -83,10 +86,10 @@
 <!-- the poster opens the title; its corner, the title on TMDB or MusicBrainz (to be sure
      it's the right one): a link beside the poster's, not inside it -->
 <div class="poster-box">
-<a class="card-poster" href="/title/{title.id}" title={title.name}>
+<a class="card-poster" href="/title/{title.id}" title={titleName(title)}>
 	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
 	<div class="art">
-		<Cover src={title.poster_url} name={title.name} fill radius="0" />
+		<Cover src={titlePoster(title)} name={titleName(title)} fill radius="0" />
 		<span class="chip {stage}" title={chipLabel} aria-label={chipLabel}>
 			{#if stage === 'downloading'}
 				<svg viewBox="0 0 20 20" aria-hidden="true">
@@ -96,21 +99,21 @@
 			{:else if stage === 'acquired'}✓{:else if stage === 'missing'}!{:else if stage === 'upcoming'}…{:else}–{/if}
 		</span>
 		{#if c && c.total > 0}
-			<span class="bar" title="{c.acquired} of {c.total} {c.noun} in your library" aria-label="{c.acquired} of {c.total} {c.noun} in your library">
+			<span class="bar" title={tx.of_in_your_library(c.acquired, c.total, c.noun)} aria-label={tx.of_in_your_library(c.acquired, c.total, c.noun)}>
 				<span style:width="{Math.min(100, (100 * c.acquired) / c.total)}%"></span>
 			</span>
 		{/if}
 		{#if caption}<span class="caption">{caption}</span>{/if}
 	</div>
 	<div class="meta">
-		<div class="name">{title.name}</div>
+		<div class="name">{titleName(title)}</div>
 		<div class="muted small sub">
-			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title="Viewers' rating">★ {title.rating.toFixed(1)}</span>{/if}</span>{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
+			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title={tx.viewers_rating}>★ {title.rating.toFixed(1)}</span>{/if}</span>{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
 		</div>
 	</div>
 </a>
 	{#if away}
-		<a class="away" href={away[0]} target="_blank" rel="noreferrer" title="{title.name} on {away[1]}" aria-label="{title.name} on {away[1]}">↗</a>
+		<a class="away" href={away[0]} target="_blank" rel="noreferrer" title={tx.on(title.name, away[1])} aria-label={tx.on(title.name, away[1])}>↗</a>
 	{/if}
 </div>
 

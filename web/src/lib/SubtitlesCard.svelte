@@ -1,11 +1,25 @@
 <script lang="ts">
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, patch, type S } from './api.ts';
 
 	// Settings > Library > Subtitles: keep the subtitle files a release comes with (in these
 	// languages) beside the video, and the languages, which the Subtitles plugin uses too.
 	type Subs = { keep: boolean; languages: string[] };
 	let subs = $state<Subs | null>(null);
-	let names = $state<Record<string, string>>({});
+	let english = $state<Record<string, string>>({});
+	// a language's name: the server's (English) in English, else the browser's own word for
+	// it in the language being read (OpenSubtitles' codes mapped to standard ones)
+	const STANDARD: Record<string, string> = { ea: 'es-419', 'zh-cn': 'zh-Hans', 'zh-tw': 'zh-Hant' };
+	const names = $derived.by(() => {
+		if (i18n.lang === 'en') return english;
+		let dn: Intl.DisplayNames | null = null;
+		try {
+			dn = new Intl.DisplayNames([i18n.lang], { type: 'language' });
+		} catch {
+			return english;
+		}
+		return Object.fromEntries(Object.keys(english).map((c) => [c, dn!.of(STANDARD[c] ?? c) ?? english[c]]));
+	});
 	let all = $state<S['SubtitleLanguage'][]>([]);
 	let adding = $state('');
 	let busy = $state(false);
@@ -20,11 +34,15 @@
 			.then(([c, langs]) => {
 				subs = c.config.subtitles ?? { keep: true, languages: ['en'] };
 				all = langs;
-				names = Object.fromEntries(langs.map((l) => [l.code, l.name]));
+				english = Object.fromEntries(langs.map((l) => [l.code, l.name]));
 			})
 			.catch((e) => (error = e instanceof ApiError ? e.message : String(e)));
 	});
-	const left = $derived(all.filter((l) => !subs?.languages.includes(l.code)));
+	const left = $derived.by(() => {
+		const rest = all.filter((l) => !subs?.languages.includes(l.code));
+		// English keeps the server's order; another language sorts by its own names
+		return i18n.lang === 'en' ? rest : [...rest].sort((a, b) => (names[a.code] ?? '').localeCompare(names[b.code] ?? '', i18n.lang));
+	});
 
 	async function save(next: Subs, done: string) {
 		busy = true;
@@ -43,18 +61,18 @@
 		if (!subs) return;
 		const l = [...subs.languages];
 		[l[i], l[i + by]] = [l[i + by], l[i]];
-		save({ ...subs, languages: l }, 'Saved.');
+		save({ ...subs, languages: l }, tx.saved_dot);
 	}
-	const remove = (code: string) => subs && save({ ...subs, languages: subs.languages.filter((x) => x !== code) }, 'Saved.');
+	const remove = (code: string) => subs && save({ ...subs, languages: subs.languages.filter((x) => x !== code) }, tx.saved_dot);
 	function add() {
 		if (!subs || !adding) return;
-		save({ ...subs, languages: [...subs.languages, adding] }, 'Saved.');
+		save({ ...subs, languages: [...subs.languages, adding] }, tx.saved_dot);
 		adding = '';
 	}
 </script>
 
 <div class="card stack">
-	<h3>Subtitles</h3>
+	<h3>{tx.subtitles}</h3>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if message}<p class="notice">{message}</p>{/if}
 	{#if subs}
@@ -63,42 +81,38 @@
 				type="checkbox"
 				checked={subs.keep}
 				disabled={busy}
-				onchange={(e) => subs && save({ ...subs, keep: e.currentTarget.checked }, 'Saved: it applies to downloads from now on.')}
+				onchange={(e) => subs && save({ ...subs, keep: e.currentTarget.checked }, tx.saved_from_now_on)}
 			/>
-			Keep the subtitles a download comes with
+			{tx.keep_the_subtitles_a_download_comes}
 		</label>
 		<p class="muted small">
-			On: subtitle files in your languages are kept beside the video, named for Plex (Movie.en.srt; forced ones
-			Movie.en.forced.srt, hearing impaired Movie.en.sdh.srt). Off: they're deleted with the rest of the download.
-			Subtitles inside the video file are never touched.
+			{tx.on_subtitle_files_in_your_languages}
 		</p>
 		<div class="field">
-			<div class="label">Languages</div>
+			<div class="label">{tx.languages}</div>
 			<ol class="langs">
 				{#each subs.languages as code, i (code)}
 					<li>
 						<span class="order">
-							<button class="tiny" aria-label="Move {names[code] ?? code} up" onclick={() => move(i, -1)} disabled={busy || i === 0}>▲</button>
-							<button class="tiny" aria-label="Move {names[code] ?? code} down" onclick={() => move(i, 1)} disabled={busy || i === subs.languages.length - 1}>▼</button>
+							<button class="tiny" aria-label={tx.move_up(names[code] ?? code)} onclick={() => move(i, -1)} disabled={busy || i === 0}>▲</button>
+							<button class="tiny" aria-label={tx.move_down(names[code] ?? code)} onclick={() => move(i, 1)} disabled={busy || i === subs.languages.length - 1}>▼</button>
 						</span>
-						<span class="grow">{names[code] ?? code}{#if i === 0}{' '}<span class="muted small">(main)</span>{/if}</span>
+						<span class="grow">{names[code] ?? code}{#if i === 0}{' '}<span class="muted small">{tx.main}</span>{/if}</span>
 						{#if subs.languages.length > 1}
-							<button class="small" onclick={() => remove(code)} disabled={busy}>Remove</button>
+							<button class="small" onclick={() => remove(code)} disabled={busy}>{tx.remove}</button>
 						{/if}
 					</li>
 				{/each}
 			</ol>
 			<div class="row">
-				<select bind:value={adding} aria-label="Add a language" disabled={busy}>
-					<option value="">Add a language…</option>
-					{#each left as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+				<select bind:value={adding} aria-label={tx.add_a_language} disabled={busy}>
+					<option value="">{tx.add_a_language_2}</option>
+					{#each left as l (l.code)}<option value={l.code}>{names[l.code] ?? l.name}</option>{/each}
 				</select>
-				<button class="small" onclick={add} disabled={busy || !adding}>Add</button>
+				<button class="small" onclick={add} disabled={busy || !adding}>{tx.add_4}</button>
 			</div>
 			<p class="muted small">
-				A subtitle file whose name doesn't say its language is kept, as your main language, only when it's the
-				download's only one. The Subtitles plugin uses these languages too, and doesn't download one a download came
-				with.
+				{tx.a_subtitle_file_whose_name_doesn}
 			</p>
 		</div>
 	{/if}

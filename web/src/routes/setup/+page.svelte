@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { localUrl } from '#lib/i18n/links.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import MediaServersCard from '#lib/MediaServersCard.svelte';
 	import { ApiError, get, patch, post, type S } from '#lib/api.ts';
@@ -7,7 +9,7 @@
 	// (Skip setup). Each step uses the same endpoints as Settings, so what's done here is
 	// what Settings shows. Run it again any time from Settings > General.
 	type Status = S['SetupStatus'];
-	const STEPS = ['Welcome', 'Library folders', 'Movies and TV', 'Indexer', 'Downloads', 'Media server', 'Done'] as const;
+	const STEPS = $derived([tx.step_welcome, tx.step_library_folders, tx.step_movies_tv, tx.step_indexer, tx.step_downloads, tx.step_media_server, tx.step_done]);
 	let step = $state(0);
 	let status = $state<Status | null>(null);
 	let destinations = $state<S['DestinationOut'][]>([]);
@@ -65,7 +67,7 @@
 
 	// 1. library folders
 	let paths = $state<Record<string, string>>({});
-	const KIND: Record<string, string> = { movie: 'Movies', series: 'TV shows', music: 'Music' };
+	const KIND: Record<string, string> = $derived({ movie: tx.movies, series: tx.tv_shows, music: tx.tab_music });
 	const ORDER = ['movie', 'series', 'music'];
 	const saveFolders = () =>
 		run(async () => {
@@ -82,7 +84,7 @@
 	const saveTmdb = () =>
 		run(async () => {
 			await patch('/system/config', { tmdb: { api_key: tmdbKey.trim() } });
-			note = 'TMDB key saved.';
+			note = tx.tmdb_key_saved;
 		});
 
 	// 3. indexer (Prowlarr)
@@ -95,8 +97,8 @@
 				settings: { url: prowlarr.url.trim(), api_key: prowlarr.api_key.trim() || null }
 			});
 			const t = await post<S['TestResult']>(`/indexers/${ix.id}/test`);
-			note = t.ok ? `Prowlarr added: ${t.message}` : '';
-			if (!t.ok) throw new Error(`Added, but the test failed: ${t.message}`);
+			note = t.ok ? tx.prowlarr_added(t.message) : '';
+			if (!t.ok) throw new Error(tx.added_test_failed(t.message));
 		});
 
 	// 4. downloads: the built-in engine, or a client of your own
@@ -135,16 +137,16 @@
 			const c = await post<S['ClientOut']>('/download-clients', { kind: client.kind, name, settings });
 			const t = await post<S['TestResult']>(`/download-clients/${c.id}/test`);
 			note = t.ok ? `${name} added: ${t.message}` : '';
-			if (!t.ok) throw new Error(`Added, but the test failed: ${t.message}`);
+			if (!t.ok) throw new Error(tx.added_test_failed(t.message));
 		});
 </script>
 
 <main class="setup">
 	<div class="spread">
-		<h1>Set up Fetchbox</h1>
-		{#if step < STEPS.length - 1}<button class="link" onclick={leave}>Skip setup</button>{/if}
+		<h1>{tx.set_up_fetchbox}</h1>
+		{#if step < STEPS.length - 1}<button class="link" onclick={leave}>{tx.skip_setup}</button>{/if}
 	</div>
-	<ol class="steps" aria-label="Steps">
+	<ol class="steps" aria-label={tx.steps}>
 		{#each STEPS as name, i (name)}
 			<li class:current={i === step} class:past={i < step}>
 				<button class="link" onclick={() => go(i)}>
@@ -159,126 +161,121 @@
 
 	<div class="card stack">
 		{#if step === 0}
-			<h2>Welcome</h2>
+			<h2>{tx.welcome}</h2>
 			<p>
-				Fetchbox finds the movies, shows and music you want, downloads them and files them in your library. A few things
-				help it do that: where your library is, where it looks things up, and where it searches for releases.
+				{tx.fetchbox_finds_the_movies_shows_and}
 			</p>
-			<p class="muted">Every step is optional: skip any of them, or all of them, and set them up later in Settings.</p>
+			<p class="muted">{tx.every_step_is_optional_skip_any}</p>
 			<div class="row">
-				<button class="primary" onclick={() => go(1)}>Start</button>
-				<button onclick={leave}>Skip setup</button>
+				<button class="primary" onclick={() => go(1)}>{tx.start}</button>
+				<button onclick={leave}>{tx.skip_setup}</button>
 			</div>
 		{:else if step === 1}
-			<h2>Library folders</h2>
-			<p class="muted">Where each kind goes. Point them at your NAS, for example. You can change them, and add more, in Settings > Library.</p>
+			<h2>{tx.library_folders}</h2>
+			<p class="muted">{tx.where_each_kind_goes_point_them}</p>
 			{#each [...(status?.folders ?? [])].sort((a, b) => ORDER.indexOf(a.media_kind) - ORDER.indexOf(b.media_kind)) as f (f.id)}
 				<label class="field">
 					<span>{KIND[f.media_kind] ?? f.name}</span>
-					<input bind:value={paths[f.id]} spellcheck="false" aria-label="{KIND[f.media_kind] ?? f.name} folder" />
+					<input bind:value={paths[f.id]} spellcheck="false" aria-label={tx.folder_2(KIND[f.media_kind] ?? f.name)} />
 				</label>
 			{/each}
 			<div class="row">
-				<button class="primary" onclick={saveFolders} disabled={busy}>Save and continue</button>
-				<button onclick={skip}>Skip</button>
+				<button class="primary" onclick={saveFolders} disabled={busy}>{tx.save_and_continue}</button>
+				<button onclick={skip}>{tx.skip}</button>
 			</div>
 		{:else if step === 2}
-			<h2>Movies and TV information</h2>
+			<h2>{tx.movies_and_tv_information}</h2>
 			<p class="muted">
-				<strong>Nothing to do here unless you want to.</strong> Without a key, shows come from TVmaze and movies from
-				Wikidata and Wikipedia; music from MusicBrainz. <strong>Optional:</strong> a free TMDB key gives the fuller experience
-				(a poster for every movie, scenes behind the title, release dates by kind): sign up at
-				<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">themoviedb.org/settings/api</a> and paste
-				the API key (v3) or the read access token. You can add it later in Settings.
+				<strong>{tx.nothing_to_do_here_unless_you}</strong> {tx.without_a_key_shows_come_from} <strong>{tx.optional_3}</strong> {tx.a_free_tmdb_key_gives_the}
+				<a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a> {tx.and_paste_the_api_key_v3}
 			</p>
-			{#if status?.tmdb}<p class="ok small">✓ A TMDB key is set.</p>{/if}
-			<label class="field"><span>TMDB API key (optional)</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
+			{#if status?.tmdb}<p class="ok small">{tx.a_tmdb_key_is_set}</p>{/if}
+			<label class="field"><span>{tx.tmdb_api_key_optional}</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
 			<div class="row">
-				<button class="primary" onclick={saveTmdb} disabled={busy || !tmdbKey.trim()}>Save</button>
-				<button onclick={() => go(step + 1)}>{status?.tmdb ? 'Continue' : 'Continue without a key'}</button>
+				<button class="primary" onclick={saveTmdb} disabled={busy || !tmdbKey.trim()}>{tx.save}</button>
+				<button onclick={() => go(step + 1)}>{status?.tmdb ? tx.continue_word : tx.continue_without_key}</button>
 			</div>
 		{:else if step === 3}
-			<h2>Indexer</h2>
+			<h2>{tx.indexer}</h2>
 			<p class="muted">
-				<strong>Recommended:</strong> Fetchbox searches indexers for releases. With <a href="https://prowlarr.com" target="_blank" rel="noreferrer">Prowlarr</a>
-				it uses every indexer Prowlarr has, torrent and Usenet, including ones added later. You can skip this and add it later
-				(Settings → Sources): without one, Fetchbox still works, but finds only public-domain films (Internet Archive).
+				<strong>{tx.recommended}</strong> {tx.fetchbox_searches_indexers_for_releases_with} <a href="https://prowlarr.com" target="_blank" rel="noreferrer">{tx.prowlarr}</a>
+				{tx.it_uses_every_indexer_prowlarr_has}
 			</p>
-			{#if status?.indexers}<p class="ok small">✓ {status.indexers} indexer{status.indexers === 1 ? '' : 's'} set up.</p>{/if}
-			<label class="field"><span>Prowlarr address</span><input bind:value={prowlarr.url} placeholder="http://192.168.1.10:9696" spellcheck="false" /></label>
+			{#if status?.indexers}<p class="ok small">{tx.indexer_set_up(status.indexers, status.indexers === 1 ? '' : 's')}</p>{/if}
+			<label class="field"><span>{tx.prowlarr_address}</span><input bind:value={prowlarr.url} placeholder={tx.http_192_168_1_10_9696} spellcheck="false" /></label>
 			<label class="field"
-				><span>Prowlarr API key <span class="muted small">(Prowlarr: Settings > General > Security)</span></span><input
+				><span>{tx.prowlarr_api_key} <span class="muted small">{tx.prowlarr_settings_general_security}</span></span><input
 					bind:value={prowlarr.api_key}
 					autocomplete="off"
 					spellcheck="false"
 				/></label
 			>
 			<div class="row">
-				<button class="primary" onclick={addIndexer} disabled={busy || !prowlarr.url.trim()}>{busy ? 'Testing…' : 'Add and test'}</button>
-				<button onclick={() => go(step + 1)}>{status?.indexers ? 'Continue' : 'Skip'}</button>
+				<button class="primary" onclick={addIndexer} disabled={busy || !prowlarr.url.trim()}>{busy ? tx.testing_ellipsis : tx.add_and_test}</button>
+				<button onclick={() => go(step + 1)}>{status?.indexers ? tx.continue_word : tx.skip}</button>
 			</div>
 		{:else if step === 4}
-			<h2>Downloads</h2>
-			<p class="muted">Fetchbox has its own torrent engine: nothing to set up. Downloads go straight into the library folder and are filed in place.</p>
-			<label class="check"><input type="checkbox" bind:checked={own} /> Add a client of my own: qBittorrent, Transmission or Deluge, or SABnzbd or NZBGet for Usenet</label>
+			<h2>{tx.downloads}</h2>
+			<p class="muted">{tx.fetchbox_has_its_own_torrent_engine}</p>
+			<label class="check"><input type="checkbox" bind:checked={own} /> {tx.add_a_client_of_my_own}</label>
 			{#if own}
-				{#if status?.download_clients}<p class="ok small">✓ {status.download_clients} client{status.download_clients === 1 ? '' : 's'} set up.</p>{/if}
+				{#if status?.download_clients}<p class="ok small">{tx.client_set_up(status.download_clients, status.download_clients === 1 ? '' : 's')}</p>{/if}
 				<label class="field"
-					><span>Client</span>
+					><span>{tx.client}</span>
 					<select bind:value={client.kind}>
-						<optgroup label="Torrents">
-							<option value="qbittorrent">qBittorrent</option><option value="transmission">Transmission</option><option value="deluge">Deluge</option>
+						<optgroup label={tx.torrents}>
+							<option value="qbittorrent">{tx.qbittorrent}</option><option value="transmission">{tx.transmission}</option><option value="deluge">{tx.deluge}</option>
 						</optgroup>
-						<optgroup label="Usenet">
-							<option value="sabnzbd">SABnzbd</option><option value="nzbget">NZBGet</option>
+						<optgroup label={tx.usenet}>
+							<option value="sabnzbd">{tx.sabnzbd}</option><option value="nzbget">{tx.nzbget}</option>
 						</optgroup>
 					</select></label
 				>
-				<label class="field"><span>Address</span><input bind:value={client.url} placeholder={`http://192.168.1.10:${client.kind === 'nzbget' ? 6789 : 8080}`} spellcheck="false" /></label>
+				<label class="field"><span>{tx.address}</span><input bind:value={client.url} placeholder={`http://192.168.1.10:${client.kind === 'nzbget' ? 6789 : 8080}`} spellcheck="false" /></label>
 				{#if client.kind === 'sabnzbd'}
-					<label class="field"><span>API key</span><input type="password" bind:value={client.api_key} autocomplete="off" placeholder="Config → General → Security" /></label>
+					<label class="field"><span>{tx.api_key}</span><input type="password" bind:value={client.api_key} autocomplete="off" placeholder={tx.config_general_security} /></label>
 				{:else}
-					{#if client.kind !== 'deluge'}<label class="field"><span>Username</span><input bind:value={client.username} autocomplete="off" /></label>{/if}
-					<label class="field"><span>Password</span><input type="password" bind:value={client.password} autocomplete="off" /></label>
+					{#if client.kind !== 'deluge'}<label class="field"><span>{tx.username}</span><input bind:value={client.username} autocomplete="off" /></label>{/if}
+					<label class="field"><span>{tx.password}</span><input type="password" bind:value={client.password} autocomplete="off" /></label>
 				{/if}
 				{#if client.kind === 'sabnzbd' || client.kind === 'nzbget'}
-					<p class="muted small">Usenet releases go to it; torrents still use the built-in engine. Your news server account is set up in {CLIENT_NAMES[client.kind]} itself.</p>
+					<p class="muted small">{tx.usenet_releases_go_to_it_torrents(CLIENT_NAMES[client.kind])}</p>
 				{/if}
 				<div class="row">
-					<button class="primary" onclick={addClient} disabled={busy || !client.url.trim()}>{busy ? 'Testing…' : 'Add and test'}</button>
-					<button onclick={() => go(step + 1)}>Continue</button>
+					<button class="primary" onclick={addClient} disabled={busy || !client.url.trim()}>{busy ? tx.testing_ellipsis : tx.add_and_test}</button>
+					<button onclick={() => go(step + 1)}>{tx.continue}</button>
 				</div>
 			{:else}
 				<label class="field"
-					><span>Only download through my VPN (optional)</span>
+					><span>{tx.only_download_through_my_vpn_optional}</span>
 					<select bind:value={vpn}>
-						<option value="">No: any connection</option>
-						{#each interfaces as n (n.name)}<option value={n.name}>{n.name}{n.vpn ? ' (VPN)' : ''} — {n.address ?? 'down'}</option>{/each}
+						<option value="">{tx.no_any_connection}</option>
+						{#each interfaces as n (n.name)}<option value={n.name}>{n.name}{n.vpn ? tx.vpn_suffix : ''} — {n.address ?? tx.iface_down}</option>{/each}
 					</select></label
 				>
-				{#if vpn}<p class="muted small">Torrents use only {vpn}. If it disconnects, every torrent pauses until it's back (the kill switch).</p>{/if}
-				<div class="row"><button class="primary" onclick={useBuiltin} disabled={busy}>Use the built-in engine</button></div>
+				{#if vpn}<p class="muted small">{tx.torrents_use_only_if_it_disconnects(vpn)}</p>{/if}
+				<div class="row"><button class="primary" onclick={useBuiltin} disabled={busy}>{tx.use_the_built_in_engine}</button></div>
 			{/if}
 		{:else if step === 5}
-			<h2>Media server</h2>
-			<p class="muted">Plex, Jellyfin or Emby: Fetchbox asks it to rescan just the folder it changed, after each download.</p>
+			<h2>{tx.media_server}</h2>
+			<p class="muted">{tx.plex_jellyfin_or_emby_fetchbox_asks}</p>
 			<MediaServersCard {destinations} />
 			<div class="row">
-				<button class="primary" onclick={() => (load(), go(step + 1))}>Continue</button>
-				<button onclick={skip}>Skip</button>
+				<button class="primary" onclick={() => (load(), go(step + 1))}>{tx.continue}</button>
+				<button onclick={skip}>{tx.skip}</button>
 			</div>
 		{:else}
-			<h2>Done</h2>
+			<h2>{tx.done}</h2>
 			<ul class="summary">
-				<li>✓ Movies and TV information {status?.tmdb ? '(TMDB)' : '(TVmaze and Wikidata; a TMDB key is optional)'}</li>
-				<li>{status?.indexers ? '✓' : '·'} Indexer {status?.indexers ? '' : '(skipped: only public-domain films can be found)'}</li>
-				<li>✓ Downloads: {status?.download_clients ? 'your client' : 'the built-in engine'}</li>
-				<li>{status?.media_servers ? '✓' : '·'} Media server {status?.media_servers ? '' : '(skipped)'}</li>
+				<li>{tx.movies_and_tv_information_2(status?.tmdb ? tx.tmdb_parens : tx.tvmaze_wikidata_parens)}</li>
+				<li>{tx.indexer_2(status?.indexers ? '✓' : '·', status?.indexers ? '' : tx.skipped_public_domain)}</li>
+				<li>{tx.downloads_2(status?.download_clients ? 'your client' : 'the built-in engine')}</li>
+				<li>{tx.media_server_2(status?.media_servers ? '✓' : '·', status?.media_servers ? '' : '(skipped)')}</li>
 			</ul>
-			<p class="muted small">All of it is in Settings, to change or finish later; Settings > General can run this setup again.</p>
+			<p class="muted small">{tx.all_of_it_is_in_settings}</p>
 			<div class="row">
-				<button class="primary" onclick={async () => (await finish(), goto('/add'))}>Add your first title</button>
-				<button onclick={leave}>Go to the library</button>
+				<button class="primary" onclick={async () => (await finish(), goto('/add'))}>{tx.add_your_first_title}</button>
+				<button onclick={leave}>{tx.go_to_the_library}</button>
 			</div>
 		{/if}
 	</div>

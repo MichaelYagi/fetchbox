@@ -42,6 +42,8 @@ class AppUser(IdMixin, Base):
     # to an ntfy topic (https://ntfy.sh/their-topic, or your own ntfy server)
     notify_email: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     ntfy_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # the language they read Fetchbox in ("ja"); None: English
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class UserLogin(IdMixin, Base):

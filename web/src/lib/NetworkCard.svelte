@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, patch, type S } from '#lib/api.ts';
 
 	// Reverse proxy (nginx, Caddy, Traefik; Authelia / Authentik) and webhook limits.
@@ -41,7 +42,7 @@
 				}
 			});
 			await load();
-			saved = 'Saved.';
+			saved = tx.saved_dot;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
 		} finally {
@@ -56,56 +57,51 @@
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if me}
 		<p class="small">
-			Fetchbox sees this browser at <strong class="mono">{me.ip}</strong>{#if behindProxy}, through the proxy at
+			{tx.fetchbox_sees_this_browser_at} <strong class="mono">{me.ip}</strong>{#if behindProxy}{tx.through_the_proxy_at}
 				<span class="mono">{me.connected_from}</span>{/if}.
 		</p>
 	{/if}
 
-	<h3>Public address</h3>
+	<h3>{tx.public_address}</h3>
 	<p class="muted small">
-		The address people use to reach Fetchbox from outside your home: your own domain behind a reverse proxy, or a
-		Tailscale name. Invite links use it. Empty: links use the address this page is open on, which may only work at home.
+		{tx.the_address_people_use_to_reach}
 	</p>
-	<label>Public address
-		<input bind:value={publicUrl} spellcheck="false" autocomplete="off" placeholder="https://fetchbox.example.com" />
+	<label>{tx.public_address}
+		<input bind:value={publicUrl} spellcheck="false" autocomplete="off" placeholder={tx.https_fetchbox_example_com} />
 	</label>
 
-	<h3>Reverse proxy</h3>
+	<h3>{tx.reverse_proxy}</h3>
 	<p class="muted small">
-		Only if Fetchbox sits behind nginx, Caddy, Traefik or similar. List the proxy's address (or its network, like
-		<span class="mono">172.18.0.0/16</span> for Docker) so Fetchbox shows and limits by the real visitor's address.
-		{#if me?.connected_from && !behindProxy}The address connecting right now is
+		{tx.only_if_fetchbox_sits_behind_nginx}
+		<span class="mono">172.18.0.0/16</span> {tx.for_docker_so_fetchbox_shows_and}
+		{#if me?.connected_from && !behindProxy}{tx.the_address_connecting_right_now_is}
 			<span class="mono">{me.connected_from}</span>.{/if}
 	</p>
-	<label>Trusted proxies <span class="muted small">(one per line)</span>
+	<label>{tx.trusted_proxies} <span class="muted small">{tx.one_per_line}</span>
 		<textarea rows="2" bind:value={proxies} spellcheck="false" placeholder="127.0.0.1"></textarea>
 	</label>
 	<label class="check"
-		><input type="checkbox" bind:checked={headerOn} /> Sign in whoever the proxy says (Authelia, Authentik, …)</label
+		><input type="checkbox" bind:checked={headerOn} /> {tx.sign_in_whoever_the_proxy_says}</label
 	>
 	{#if headerOn}
-		<label class="small">Header
+		<label class="small">{tx.header}
 			<input bind:value={header} spellcheck="false" autocomplete="off" />
 		</label>
 		<p class="notice warn small">
-			Anyone who can reach Fetchbox through a trusted proxy and send this header is signed in, so the proxy must
-			check the login on every request and remove this header when it comes from the visitor. Don't list
-			proxies that don't.
+			{tx.anyone_who_can_reach_fetchbox_through}
 		</p>
 	{/if}
 
-	<h3>Webhooks</h3>
+	<h3>{tx.webhooks}</h3>
 	<label class="check"
-		><input type="checkbox" bind:checked={blockPrivate} /> Only send webhooks and Discord messages to public internet
-		addresses</label
+		><input type="checkbox" bind:checked={blockPrivate} /> {tx.only_send_webhooks_and_discord_messages}</label
 	>
 	<p class="muted small">
-		For a Fetchbox reachable from the internet: a webhook then can't be pointed at your router or other machines on
-		your network. Leave it off to send to Home Assistant or similar at home.
+		{tx.for_a_fetchbox_reachable_from_the}
 	</p>
 
 	<div class="row">
-		<button class="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+		<button class="primary" disabled={busy}>{busy ? tx.saving_ellipsis : tx.save}</button>
 		{#if saved}<span class="small">{saved}</span>{/if}
 	</div>
 </form>
