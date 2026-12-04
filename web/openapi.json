@@ -18534,7 +18534,7 @@
       "name": "language",
       "required": true,
       "schema": {
-       "pattern": "^[a-z]{2}$",
+       "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
        "title": "Language",
        "type": "string"
       }
@@ -18609,21 +18609,21 @@
       }
      },
      {
-      "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+      "description": "For someone reading Fetchbox in another language (ja, pt-BR): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
       "in": "query",
       "name": "language",
       "required": false,
       "schema": {
        "anyOf": [
         {
-         "pattern": "^[a-z]{2}$",
+         "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
-       "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+       "description": "For someone reading Fetchbox in another language (ja, pt-BR): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
        "title": "Language"
       }
      }
@@ -18839,21 +18839,21 @@
       }
      },
      {
-      "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+      "description": "For someone reading Fetchbox in another language (ja, pt-BR): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
       "in": "query",
       "name": "language",
       "required": false,
       "schema": {
        "anyOf": [
         {
-         "pattern": "^[a-z]{2}$",
+         "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
-       "description": "For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
+       "description": "For someone reading Fetchbox in another language (ja, pt-BR): what TMDB has in it in place of the English (a TMDB key needed; English where none)",
        "title": "Language"
       }
      }

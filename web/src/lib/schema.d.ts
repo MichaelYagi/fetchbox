@@ -12486,7 +12486,7 @@ export interface operations {
     movie_api_v1_discovery_movies__tmdb_id__get: {
         parameters: {
             query?: {
-                /** @description For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none) */
+                /** @description For someone reading Fetchbox in another language (ja, pt-BR): what TMDB has in it in place of the English (a TMDB key needed; English where none) */
                 language?: string | null;
             };
             header?: never;
@@ -12613,7 +12613,7 @@ export interface operations {
     series_api_v1_discovery_series__tmdb_id__get: {
         parameters: {
             query?: {
-                /** @description For someone reading Fetchbox in another language (ja): what TMDB has in it in place of the English (a TMDB key needed; English where none) */
+                /** @description For someone reading Fetchbox in another language (ja, pt-BR): what TMDB has in it in place of the English (a TMDB key needed; English where none) */
                 language?: string | null;
             };
             header?: never;

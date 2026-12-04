@@ -9,7 +9,7 @@ export function localUrl<T extends string | null | undefined>(url: T): T {
 		const u = new URL(url);
 		if (u.hostname === 'www.themoviedb.org') u.searchParams.set('language', i18n.tmdb);
 		else if (/(^|\.)youtube\.com$/.test(u.hostname) || u.hostname === 'youtu.be') u.searchParams.set('hl', lang);
-		else if (u.hostname === 'www.wikidata.org') u.searchParams.set('uselang', lang);
+		else if (u.hostname === 'www.wikidata.org') u.searchParams.set('uselang', lang.toLowerCase());
 		else return url;
 		return u.toString() as T;
 	} catch {
