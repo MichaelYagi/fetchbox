@@ -1,12 +1,15 @@
 [project]
 name = "fetchbox"
-version = "0.13.0"
+version = "0.13.1"
 description = "Self-hosted media manager for movies and TV with a built-in torrent engine"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.14"  # libtorrent has no cp314 wheels yet
 dependencies = [
     "fastapi>=0.115",
+    # FastAPI (0.165) calls OpenTelemetry's get_logger the way 1.46 no longer takes: every
+    # request fails. Kept below 1.46 until FastAPI follows.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
