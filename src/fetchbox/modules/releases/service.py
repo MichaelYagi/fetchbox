@@ -45,7 +45,7 @@ from fetchbox.modules.releases.grabs import GrabsService, Reason, blocklist_keys
 from fetchbox.modules.releases.models import Grab, GrabItem
 from fetchbox.modules.releases.refusals import Refused, record, round_up, summarize
 from fetchbox.modules.releases.rules import compile_rules
-from fetchbox.modules.releases.search import SearchOutcome, dedupe, search
+from fetchbox.modules.releases.search import SearchOutcome, SourceFailure, dedupe, gather, search
 from fetchbox.modules.releases.targets import movie_target, series_target
 from fetchbox.modules.sources.service import SourcesService
 from fetchbox.modules.system.config import ConfigService
@@ -126,6 +126,37 @@ class ReleaseCache:
         return hit
 
 
+@dataclass(frozen=True)
+class Offered:
+    """A release offered to download as it is (no title): from a search of the indexers by
+    text, or from Trending."""
+
+    release_id: str
+    candidate: Candidate
+    kind: str  # the list it was found for: movie, series, music, a plugin's kind
+    expires: float
+
+
+class OfferedReleases:
+    def __init__(self, size: int = CACHE_SIZE) -> None:
+        self.size = size
+        self._data: OrderedDict[str, Offered] = OrderedDict()
+
+    def put(self, candidate: Candidate, kind: str) -> str:
+        rid = new_id()
+        self._data[rid] = Offered(rid, candidate, kind, time.monotonic() + CACHE_TTL)
+        while len(self._data) > self.size:
+            self._data.popitem(last=False)
+        return rid
+
+    def get(self, release_id: str) -> Offered | None:
+        hit = self._data.get(release_id)
+        if hit is None or hit.expires < time.monotonic():
+            self._data.pop(release_id, None)
+            return None
+        return hit
+
+
 class ReleasesService:
     def __init__(
         self,
@@ -145,6 +176,7 @@ class ReleasesService:
         self.config = config
         self.sources = sources
         self.cache = ReleaseCache()
+        self.offered = OfferedReleases()
         # What the download clients take (set by the app): a Usenet release with no Usenet
         # client is rejected, saying so, instead of grabbed and stuck
         self.protocols: Callable[[], Awaitable[frozenset[str]]] | None = None
@@ -412,6 +444,16 @@ class ReleasesService:
         items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
         n, outcome, plan = await self.run(items, mode="interactive", actor=actor, season_query=True)
         return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, season)
+
+    async def find_text(
+        self, text: str, kind: str, categories: tuple[int, ...] = ()
+    ) -> tuple[int, list[Candidate], list[SourceFailure]]:
+        """Search every enabled indexer for any text, in a kind's categories: what they
+        have, as it is (nothing decided: there's no title to judge it by)."""
+        sources = await self.sources.release_sources()
+        q = SearchQuery(kind=kind, terms=(text,), categories=categories)
+        found, failures = await gather(sources, q)
+        return len(sources), dedupe(found), failures
 
     def cached(self, release_id: str) -> CachedRelease | None:
         return self.cache.get(release_id)

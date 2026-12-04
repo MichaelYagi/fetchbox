@@ -60,7 +60,9 @@
 					? tx.stop_seeding_files_deleted(d.name, d.save_path ?? tx.the_download_folder, d.imported_to, d.imported_as === 'hardlink')
 					: tx.stop_seeding_not_imported(d.name);
 		if (!(await ask(msg, active ? tx.stop_and_remove : tx.stop_seeding, true))) return;
-		act(d.id, () => del(`/downloads/${d.id}`, { delete_data: true, blocklist: active }));
+		// an Other download (no title): its finished files are the only copy, so they stay
+		const keep = !active && !d.in_library;
+		act(d.id, () => del(`/downloads/${d.id}`, { delete_data: !keep, blocklist: active && d.in_library }));
 	}
 
 	async function again(d: Download) {
@@ -198,6 +200,7 @@
 								disabled={!!busy}
 							/>
 							<strong>{d.name}</strong>
+							{#if !d.in_library}<span class="badge">{tx.not_in_your_library}</span>{/if}
 						</label>
 						<div class="row">
 							<span class="badge {tone(d)}">{label(d)}</span>
@@ -243,6 +246,7 @@
 						<tr>
 							<td class="name">
 								{d.name}
+								{#if !d.in_library}<span class="badge">{tx.not_in_your_library}</span>{/if}
 								{#if d.save_path && d.imported_as !== 'in_place'}<div class="small muted">{tx.downloaded_to} <Path path={d.save_path} /></div>{/if}
 								{#if d.imported_to}
 									<div class="small muted">
@@ -265,7 +269,7 @@
 									{#if seeding(d)}
 										<button class="small" onclick={() => remove(d)} disabled={!!busy}>{tx.stop_seeding}</button>
 									{/if}
-									{#if d.completed_at || d.status === 'failed'}
+									{#if d.in_library && (d.completed_at || d.status === 'failed')}
 										<button class="small" onclick={() => again(d)} disabled={!!busy}>{tx.download_again}</button>
 									{/if}
 								</div>

@@ -437,7 +437,8 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         reject("no_client", _no_client(candidate.protocol))
 
     # 3. title, year, media type, episodes
-    keys = {title_key(n) for n in target.names}
+    # (a name with no Latin letters has an empty key: it can't tell, so it never agrees)
+    keys = {title_key(n) for n in target.names} - {""}
     if not keys & {title_key(n) for n in (parsed.title, *parsed.alt_titles)}:
         reject("wrong_title", f"title {parsed.title!r} does not match {target.names[0]!r}")
     if (

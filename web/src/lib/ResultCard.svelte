@@ -25,6 +25,7 @@
 		onopen = () => {},
 		busy = false,
 		chosen = false,
+		action = null,
 		label
 	}: {
 		poster?: string | null;
@@ -45,6 +46,7 @@
 		busy?: boolean;
 		chosen?: boolean;
 		label: string; // what a screen reader says it does
+		action?: { label: string; run: () => void } | null; // a small second thing to do ("Not this?")
 	} = $props();
 
 	function open() {
@@ -75,6 +77,9 @@
 				{#if link}
 					<!-- to read about it first (not the card's own click) -->
 					<a class="away" href={link[0]} target="_blank" rel="noreferrer" title={tx.on(name, link[1])} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{link[1]}</a>
+				{/if}
+				{#if action}
+					<button type="button" class="away fix" onclick={(e) => { e.stopPropagation(); action.run(); }} onkeydown={(e) => e.stopPropagation()}>{action.label}</button>
 				{/if}
 			</div>
 			{#if status}<span class="status small {status.tone}">{status.label}</span>{/if}
@@ -207,6 +212,15 @@
 	.away:focus-visible {
 		text-decoration: underline;
 	}
+	button.away {
+		background: none;
+		border: 0;
+		padding: 0;
+		font-family: inherit;
+		font-size: 0.85rem;
+		color: var(--accent);
+		cursor: pointer;
+	}
 	/* status, in the Library chip's colours */
 	.status {
 		flex: none;
@@ -229,6 +243,12 @@
 	.status.inplex {
 		color: var(--accent);
 		border-color: currentColor;
+	}
+	/* not identified, download only: a longer label, which wraps on a narrow phone */
+	.status.other {
+		white-space: normal;
+		flex: 0 1 auto;
+		min-width: 0;
 	}
 	/* phones: a smaller poster, the text a little tighter; the status under the name when
 	   both don't fit */

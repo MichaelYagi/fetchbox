@@ -67,3 +67,12 @@
 {"name": "Movie.2020.KORSUB.720p.HDRip.x264-GRP", "title": "Movie", "type": "movie", "hardsub": true, "subs": ["ko"]}
 {"name": "Movie.2020.1080p.WEB-DL.Hardsub.x264-GRP", "title": "Movie", "type": "movie", "hardsub": true}
 {"name": "Movie.2020.SUBBED.1080p.WEB-DL.x264-GRP", "title": "Movie", "type": "movie", "hardsub": false, "languages": []}
+// A name in two languages that's a movie: the Latin part is also a name; a year in brackets isn't an episode
+{"name": "Брат 2 / Brat 2 (2000) BDRip 1080p", "title": "2 Brat 2", "type": "movie", "year": 2000, "absolute": [], "alt_titles": ["brat 2"]}
+{"name": "Терминатор / The Terminator [1984, BDRip 1080p]", "title": "The Terminator", "type": "movie", "year": 1984, "absolute": [], "alt_titles": ["The Terminator"]}
+{"name": "Москва слезам не верит / Moscow Does Not Believe in Tears [1979] 1080p", "title": "Moscow Does Not Believe in Tears", "type": "movie", "year": 1979, "absolute": []}
+{"name": "Фильм / The Film [12+] [2021, WEB-DL 1080p]", "title": "The Film", "type": "movie", "year": 2021, "absolute": []}
+// Names only in Latin letters are as they were: " / " isn't split, a bracketed number isn't an episode
+{"name": "Victor / Victoria (1982) 1080p BluRay x264-GRP", "title": "Victor Victoria", "type": "movie", "alt_titles": []}
+{"name": "Some Movie [2] 1080p BluRay x264-GRP", "title": "Some Movie [2]", "type": "movie", "absolute": []}
+{"name": "Король Талсы / Tulsa King  / S4E1-7 of 10 (2026) WEB-DL [H.265/2160p] [4K, SDR, 10-bit]  HDRezka, Lostfilm (обновляемая)", "title": "Король Талсы / Tulsa King", "type": "series", "seasons": [4], "alt_titles": ["Tulsa King"]}

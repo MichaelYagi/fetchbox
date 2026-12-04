@@ -15,9 +15,11 @@ from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.releases.decision import Decision
 from fetchbox.modules.releases.grabs import GrabsService
 from fetchbox.modules.releases.models import Grab
+from fetchbox.modules.releases.offered import offered
 from fetchbox.modules.releases.rules import preview
 from fetchbox.modules.releases.service import ReleasesService
 from fetchbox.modules.system.config import RulesConfig
+from fetchbox.modules.trending.router import FoundItem, merge_same, trending_item
 
 router = APIRouter(prefix="/releases", tags=["releases"])
 _read = [Depends(require("releases:read"))]
@@ -90,6 +92,54 @@ async def interactive_search(
             IndexerFailureOut(indexer_id=f.source_id, indexer_name=f.source_name, error=f.error)
             for f in res.outcome.failures
         ],
+    )
+
+
+# ---- what the indexers have, by any text (to download as it is) ---------------------------
+
+
+class FailureOut(BaseModel):
+    indexer: str
+    error: str
+
+
+class FoundOut(BaseModel):
+    indexers_searched: int
+    failures: list[FailureOut]
+    folder: str | None = Field(description="Where Other downloads go (None: the client's own)")
+    items: list[FoundItem] = Field(
+        description="As Trending's items, busiest first, each with its releases (best first): "
+        "one with a title (summary, artist, hit) is added as usual; one without, unidentified, "
+        "is downloaded as it is"
+    )
+
+
+@router.get("/find", response_model=FoundOut, dependencies=_read)
+async def find_releases(
+    request: Request,
+    q: str = Query(min_length=2, max_length=200, description="Any text"),
+    kind: str = Query("movie", max_length=40, description="movie, series, music, a plugin kind"),
+) -> FoundOut:
+    """Search every enabled indexer for any text: what they have, as titles. A title
+    Fetchbox recognises is added as usual; one it doesn't can be downloaded as it is."""
+    trending = request.app.state.trending
+    cats = next((c for k, _, c in trending.kinds() if k == kind), ())
+    svc = _svc(request)
+    n, found, failures = await svc.find_text(q.strip(), kind, tuple(cats))
+    owned: dict[str, dict[str, str]] = {}
+    items = []
+    for g, members, m, gk in await trending.identify(kind, found):
+        if gk not in owned:
+            owned[gk] = await trending.owned(gk)
+        item = trending_item(g, m or {}, owned[gk], unidentified=not m, kind=gk)
+        items.append(
+            FoundItem(**item.model_dump(), offered=[offered(svc, c, kind) for c in members])
+        )
+    return FoundOut(
+        indexers_searched=n,
+        failures=[FailureOut(indexer=f.source_name, error=f.error) for f in failures],
+        folder=await request.app.state.downloads.other_folder(),
+        items=merge_same(items),
     )
 
 

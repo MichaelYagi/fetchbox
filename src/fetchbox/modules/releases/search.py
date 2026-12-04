@@ -72,6 +72,17 @@ async def search(
     *,
     source_timeout: float = 30.0,
 ) -> SearchOutcome:
+    candidates, failures = await gather(sources, query, source_timeout=source_timeout)
+    decisions = decide_all(dedupe(candidates), target, ctx)
+    return SearchOutcome(decisions, select(decisions, target), failures)
+
+
+async def gather(
+    sources: Sequence[ReleaseSource], query: SearchQuery, *, source_timeout: float = 30.0
+) -> tuple[list[Candidate], list[SourceFailure]]:
+    """Every source's results for the query (each marked with its source), and the sources
+    that failed."""
+
     async def one(src: ReleaseSource) -> list[Candidate] | SourceFailure:
         try:
             found = await asyncio.wait_for(src.search(query), source_timeout)
@@ -89,6 +100,4 @@ async def search(
 
     results = await asyncio.gather(*(one(s) for s in sources))
     candidates = [c for r in results if isinstance(r, list) for c in r]
-    failures = [r for r in results if isinstance(r, SourceFailure)]
-    decisions = decide_all(dedupe(candidates), target, ctx)
-    return SearchOutcome(decisions, select(decisions, target), failures)
+    return candidates, [r for r in results if isinstance(r, SourceFailure)]

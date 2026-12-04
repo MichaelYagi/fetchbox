@@ -91,7 +91,8 @@ EVENTS: dict[str, Callable[[dict[str, Any]], tuple[str, str]]] = {
     "file.upgraded": lambda d: (f"Улучшено: {d.get('name', '')}", d.get("path") or ""),
     "download.failed": lambda d: (
         f"Загрузка не удалась: {d.get('name', '')}",
-        (d.get("error") or "") + "\nFetchbox поищет другой релиз.",
+        (d.get("error") or "")
+        + ("" if d.get("in_library") is False else "\nFetchbox поищет другой релиз."),
     ),
     "import.failed": lambda d: (f"Не удалось импортировать {d.get('name', '')}", d.get("error") or ""),
     "storage.offline": lambda d: (

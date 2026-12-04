@@ -12,6 +12,8 @@ It only reads feeds: nothing is ever added or downloaded from here."""
 from __future__ import annotations
 
 import asyncio
+import re
+import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -19,16 +21,18 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import structlog
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.jobs import JobContext, JobRunner
 from fetchbox.modules.releases.decision import title_key
 from fetchbox.modules.releases.music import match_album, norm
+from fetchbox.modules.releases.parser import latin, names_in, normalize_title
 from fetchbox.modules.trending.models import TrendingMatch, TrendingRelease
 from fetchbox.modules.trending.names import Read, read_music, read_video
+from fetchbox.modules.trending.score import best as best_fit
 from fetchbox.providers.indexers import IndexerError, ReleaseCandidate
-from fetchbox.providers.metadata import TitleSummary
+from fetchbox.providers.metadata import TitleSummary, summary_of
 
 if TYPE_CHECKING:
     from fetchbox.modules.discovery.service import DiscoveryService
@@ -42,10 +46,16 @@ TRENDING_JOB = "trending.sync"
 EVERY = timedelta(hours=1)
 KEEP = timedelta(days=8)  # releases kept: a week's ranking, and a day's margin
 FEED_TIMEOUT = 60.0
-MATCH_TOP = 40  # titles matched per type each run (the ones shown)
+MATCH_TOP = 100  # titles matched per type each run (the 40 shown, and more to fill in:
+# TV's anime is its own list, the rest another)
 MATCH_MUSIC = 25  # MusicBrainz allows one request a second
 RETRY_UNMATCHED = timedelta(days=1)
+ANIME_CATEGORY = 5070  # Newznab's TV/Anime
+FIND_UNLINKED = 2  # releases read before their links were kept: looked for by name, at most
+LIVE_MATCHES = 8  # an indexer search's busiest titles not matched yet: matched as it's shown
 ALT_CHECKS = 3  # search hits whose other names (TMDB's alternative titles) are checked
+LABELS = 3  # a group's names tried: its own and its releases' commonest others
+QUERIES = 8  # searches at most, per title
 WINDOWS = {"day": timedelta(days=1), "week": timedelta(days=7)}
 
 
@@ -81,24 +91,40 @@ class Group:
     _busiest: int = -1
     # the ids indexers gave its releases ("tmdb:603", "imdb:tt0133093"), most given first
     ids: Counter[str] = field(default_factory=Counter)
+    # every name its releases use ("Romaji" in one, "中文 / Romaji" in another), most first
+    labels: Counter[str] = field(default_factory=Counter)
+    anime: int = 0  # its releases in the indexers' anime category
 
     @property
     def score(self) -> int:
         return self.leechers + self.seeders + self.grabs
 
 
-MATCHER = 2  # 2: indexers' ids, TMDB's other names, one-word names need their year
+MATCHER = 9  # 2: indexers' ids, TMDB's other names, one-word names need their year;
+# 3: names in two scripts, bracketed episodes, a film's subtitle; 4: every name the
+# releases use, names in their own script, a show's season year; 5: another name in brackets;
+# 6: a daily show by its host's name; 7: TMDB's times sign read as x;
+# 8: the fit of names (score.py) instead of rules for each way of naming; 9: what's
+# out over what isn't yet
+
+
+def _chosen(m: TrendingMatch) -> bool:
+    """Chosen by hand ("Not this? Choose the title"): kept, never matched again."""
+    return bool((m.found or {}).get("chosen"))
 
 
 def _before_ids(m: TrendingMatch) -> bool:
-    """Unmatched by the matcher before ids and other names (0.10.41): tried again, once."""
-    return not m.matched and (m.found or {}).get("matcher") != MATCHER
+    """Unmatched by an earlier matcher: tried again, once (the matcher's improved)."""
+    return not m.matched and not _chosen(m) and (m.found or {}).get("matcher") != MATCHER
 
 
 def _before_ratings(m: TrendingMatch) -> bool:
-    """A movie or show matched before ratings were kept (0.10.36): matched again, once."""
+    """A movie or show matched before ratings (0.10.36), or whether it's animation (for the
+    anime list), were kept: matched again, once."""
     summary = (m.found or {}).get("summary")
-    return isinstance(summary, dict) and "rating" not in summary
+    if not isinstance(summary, dict) or _chosen(m):
+        return False
+    return "rating" not in summary or (m.kind == "series" and summary.get("animation") is None)
 
 
 def _when(r: TrendingRelease) -> datetime:
@@ -191,6 +217,7 @@ class TrendingService:
         async with self.db.sessionmaker() as s:
             await s.execute(delete(TrendingRelease).where(TrendingRelease.first_seen < now - KEEP))
             await s.commit()
+        await self._reread()
         matched = 0
         for kind, _name, _cats in kinds:
             matched += await self._match(kind)
@@ -224,6 +251,10 @@ class TrendingService:
                         published_at=c.published_at, first_seen=now,
                     )  # fmt: skip
                     s.add(row)
+                # what it takes to download it by hand (its indexer's link or magnet)
+                row.release = c.model_copy(update={"source_id": source_id}).model_dump(
+                    mode="json", exclude={"indexer_flags"}
+                )
                 row.imdb_id = row.imdb_id or c.imdb_id
                 row.tmdb_id = row.tmdb_id or c.tmdb_id
                 row.tvdb_id = row.tvdb_id or c.tvdb_id
@@ -231,6 +262,35 @@ class TrendingService:
                 row.seeders = max(row.seeders or 0, c.seeders or 0)
                 row.grabs = max(row.grabs or 0, c.grabs or 0)
                 row.last_seen = now
+            await s.commit()
+
+    async def _reread(self) -> None:
+        """Movies' and shows' releases read again as names are read now: one read before as
+        a film ("Name [08]") is the show's episode, under the show's name."""
+        async with self.db.sessionmaker() as s:
+            rows = list(
+                (
+                    await s.execute(
+                        select(TrendingRelease).where(TrendingRelease.kind.in_(("movie", "series")))
+                    )
+                ).scalars()
+            )
+            have = {(r.kind, r.source_id, r.name) for r in rows}
+            for row in rows:
+                r = read_video(row.kind, row.name)
+                if r is not None:
+                    if (row.key, row.label, row.year) != (r.key[:300], r.label, r.year):
+                        row.key, row.label, row.year = r.key[:300], r.label, r.year
+                        row.detail, row.quality = r.detail, r.quality
+                    continue
+                other = "series" if row.kind == "movie" else "movie"
+                r = read_video(other, row.name)
+                if r is None or (other, row.source_id, row.name) in have:
+                    await s.delete(row)  # not one of either any more (or there already)
+                    continue
+                have.add((other, row.source_id, row.name))
+                row.kind, row.key, row.label, row.year = other, r.key[:300], r.label, r.year
+                row.detail, row.quality = r.detail, r.quality
             await s.commit()
 
     # ---- ranking ------------------------------------------------------------------------------
@@ -264,6 +324,8 @@ class TrendingService:
             for tag, v in (("tmdb", r.tmdb_id), ("imdb", r.imdb_id), ("tvdb", r.tvdb_id)):
                 if v:
                     g.ids[f"{tag}:{v}"] += 1
+            g.labels[r.label] += r.leechers + r.seeders + r.grabs + 1
+            g.anime += ANIME_CATEGORY in ((r.release or {}).get("categories") or ())
             if (busy := r.leechers + r.seeders + r.grabs) > g._busiest:
                 g._busiest, g.sample = busy, r.name
             when = _when(r)
@@ -272,8 +334,17 @@ class TrendingService:
 
     # ---- matching -----------------------------------------------------------------------------
 
+    async def _shown(self, kind: str) -> list[Group]:
+        """What the lists show: the week's top and the day's (Today can show a title that
+        isn't among the week's busiest)."""
+        n = MATCH_MUSIC if kind == "music" else MATCH_TOP
+        out = {g.key: g for g in (await self.groups(kind, "week"))[:n]}
+        for g in (await self.groups(kind, "day"))[:n]:
+            out.setdefault(g.key, g)
+        return list(out.values())
+
     async def _match(self, kind: str) -> int:
-        top = (await self.groups(kind, "week"))[: MATCH_MUSIC if kind == "music" else MATCH_TOP]
+        top = await self._shown(kind)
         if not top:
             return 0
         now = utcnow()
@@ -292,32 +363,47 @@ class TrendingService:
         todo = [
             g for g in top
             if g.key not in done
-            or (not done[g.key].matched and done[g.key].tried_at < now - RETRY_UNMATCHED)
+            or (not done[g.key].matched and not _chosen(done[g.key])
+                and done[g.key].tried_at < now - RETRY_UNMATCHED)
             or _before_ratings(done[g.key])
             or _before_ids(done[g.key])
         ]  # fmt: skip
         matched = 0
         for g in todo:
-            try:
-                found = await self._find(kind, g)
-            except Exception as exc:  # a lookup that fails: tried again next run
-                log.info("trending.match_failed", kind=kind, title=g.label, error=str(exc))
-                continue
-            async with self.db.sessionmaker() as s:
-                row = (
-                    await s.execute(
-                        select(TrendingMatch).where(
-                            TrendingMatch.kind == kind, TrendingMatch.key == g.key
-                        )
-                    )
-                ).scalar_one_or_none() or TrendingMatch(kind=kind, key=g.key)
-                # (an unmatched one notes it was tried by this matcher: see _before_ids)
-                row.matched, row.tried_at = found is not None, utcnow()
-                row.found = found if found is not None else {"matcher": MATCHER}
-                s.add(row)
-                await s.commit()
-            matched += found is not None
+            found = await self._try(kind, g)
+            if found is not False:
+                matched += found is not None
         return matched
+
+    async def _try(self, kind: str, g: Group) -> dict[str, Any] | Literal[False] | None:
+        """Match one group and remember it: what it is, None (nothing found, tried again
+        later), or False (the lookup failed: tried again next run)."""
+        found = await self._lookup(kind, g)
+        if found is not False:
+            await self._remember(kind, g, found)
+        return found
+
+    async def _lookup(self, kind: str, g: Group) -> dict[str, Any] | Literal[False] | None:
+        try:
+            return await self._find(kind, g)
+        except Exception as exc:  # a lookup that fails: tried again next run
+            log.info("trending.match_failed", kind=kind, title=g.label, error=str(exc))
+            return False
+
+    async def _remember(self, kind: str, g: Group, found: dict[str, Any] | None) -> None:
+        async with self.db.sessionmaker() as s:
+            row = (
+                await s.execute(
+                    select(TrendingMatch).where(
+                        TrendingMatch.kind == kind, TrendingMatch.key == g.key
+                    )
+                )
+            ).scalar_one_or_none() or TrendingMatch(kind=kind, key=g.key)
+            # (an unmatched one notes it was tried by this matcher: see _before_ids)
+            row.matched, row.tried_at = found is not None, utcnow()
+            row.found = found if found is not None else {"matcher": MATCHER}
+            s.add(row)
+            await s.commit()
 
     async def _find(self, kind: str, g: Group) -> dict[str, Any] | None:
         if kind in ("movie", "series"):
@@ -361,9 +447,7 @@ class TrendingService:
                 if tag == "tmdb":
                     d = await (self.discovery.movie(int(value)) if video == "movie"
                                else self.discovery.series(int(value)))  # fmt: skip
-                    hit: TitleSummary | None = TitleSummary.model_validate(
-                        d.model_dump(include=set(TitleSummary.model_fields))
-                    )
+                    hit: TitleSummary | None = summary_of(d)
                 else:
                     hit = await self.discovery.provider().find_by_external_id(tag, value)  # type: ignore[arg-type]
             except Exception as exc:  # not found, not answered: the next id, then names
@@ -374,36 +458,249 @@ class TrendingService:
         return None
 
     async def _by_name(self, video: Literal["movie", "series"], g: Group) -> TitleSummary | None:
-        """By its name: the title, its original title or one of TMDB's other names for it
-        (Kokurojo is The Samurai and the Prisoner); a one-word name needs its year and a
-        single title of that name (else unmatched, never a guess)."""
-        key = title_key(g.label)
-        one_word = " " not in g.label.strip()
-        hits = await self.discovery.search(g.label, video, g.year if video == "movie" else None)
+        """By its name. First exactly: the title, its original title or one of TMDB's other
+        names for it (Kokurojo is The Samurai and the Prisoner); a one-word name needs its
+        year and a single title of that name. Then, of what was found, the title its name
+        fits best by a clear margin (score.py: "JoJo's Bizarre Adventure (JoJo no Kimyou na
+        Bouken)" is JoJo's Bizarre Adventure). Else unmatched: never a guess.
+
+        Every name its releases use is tried (one names it in romaji, another in Chinese),
+        and each part of a name in two scripts ("殭屍搜尋中 / Zombie Sagashitemasu"); a name
+        in another script is compared whole, in its own script. A show's year in a release
+        is its season's (it began then, or before)."""
+        labels = list(dict.fromkeys([g.label, *(lb for lb, _ in g.labels.most_common(LABELS))]))
+        names: list[str] = []
+        for lb in labels:
+            parts = names_in(lb)
+            names += parts if len(parts) > 1 else _script_runs(lb) or [lb]
+        names = list(dict.fromkeys(n.strip(" /|") for n in names if n.strip(" /|")))
+        keys = {title_key(n) for n in names if latin(n)}
+        if not latin(g.label) and len(names_in(g.label)) == 1 and not _script_runs(g.label):
+            keys.add(title_key(g.label))  # (as before: a name in one script, read as it was)
+        keys.discard("")
+        natives = {k for n in names if not latin(n) and len(k := _native(n)) >= 2}
+        latin_names = [n for n in names if latin(n)] or [g.label]
+        one_word = all(" " not in n.strip() for n in latin_names)
+        queries = list(
+            dict.fromkeys([*labels, *names, *(v for n in latin_names for v in _variants(n))])
+        )
+        queries = queries[:QUERIES]
 
         def year_ok(h: TitleSummary) -> bool:
             if not (g.year and h.year):
                 return not (one_word and video == "movie")  # a one-word movie: its year
+            if video == "series":  # the season's year: the show began then, or before
+                return h.year <= g.year + 1
             return abs(h.year - g.year) <= 1
 
-        def same(h: TitleSummary) -> bool:
-            return key in {title_key(h.name), title_key(h.original_name or "")}
+        def same_name(names_of: list[str]) -> bool:
+            return bool(
+                keys & {title_key(n) for n in names_of} or natives & {_native(n) for n in names_of}
+            )
 
-        named = [h for h in hits if same(h) and year_ok(h)]
-        if named:
-            return named[0] if not one_word or len(named) == 1 else None
-        # TMDB's other names for the closest few (a release in another language)
-        for h in hits[:ALT_CHECKS]:
-            if not year_ok(h):
+        pool: dict[int, tuple[TitleSummary, list[str]]] = {}  # what was found, with its names
+        asked: set[int] = set()  # whose other names were asked for
+        for q in queries:
+            hits = await self.discovery.search(q, video, g.year if video == "movie" else None)
+            named = [h for h in hits if same_name([h.name, h.original_name or ""]) and year_ok(h)]
+            if named:
+                if g.year and video == "series":  # of two of the name: the closer start
+                    named.sort(key=lambda h: abs((h.year or g.year or 0) - (g.year or 0)))
+                return named[0] if not one_word or len(named) == 1 else None
+            for h in hits:
+                if h.tmdb_id not in pool and year_ok(h):
+                    pool[h.tmdb_id] = (h, [h.name, h.original_name or ""])
+            # TMDB's other names for the closest few (a release in another language)
+            for h in hits[:ALT_CHECKS]:
+                if h.tmdb_id not in pool or h.tmdb_id in asked:
+                    continue
+                asked.add(h.tmdb_id)
+                try:
+                    d = await (self.discovery.movie(h.tmdb_id) if video == "movie"
+                               else self.discovery.series(h.tmdb_id))  # fmt: skip
+                except Exception:
+                    continue
+                alts = list(d.alt_titles or [])
+                pool[h.tmdb_id] = (h, [h.name, h.original_name or "", *alts])
+                if same_name(alts):
+                    return h
+        # what's out (has a year) over what isn't yet: releases mean it has come out
+        found = list(pool.values())
+        if any(h.year for h, _ in found):
+            found = [(h, n) for h, n in found if h.year]
+        if fitting := best_fit(latin_names, found):
+            return fitting
+        if video == "series" and any(_DATE.fullmatch(d) for d in g.details):
+            return await self._daily(g, latin_names)
+        return None
+
+    async def _daily(self, g: Group, names: list[str]) -> TitleSummary | None:
+        """A daily show's release by its host's name ("Jimmy Fallon 2026 12 03"): the one
+        talk or news show whose name has it, word for word, that's still airing (else
+        unsure: nothing)."""
+        words = [f" {normalize_title(n)} " for n in names if len(normalize_title(n).split()) >= 2]
+        if not words:
+            return None
+        fits = []
+        for h in (await self.discovery.search(names[0], "series", None))[: ALT_CHECKS + 2]:
+            if not any(w in f" {normalize_title(h.name)} " for w in words):
                 continue
             try:
-                d = await (self.discovery.movie(h.tmdb_id) if video == "movie"
-                           else self.discovery.series(h.tmdb_id))  # fmt: skip
+                d = await self.discovery.series(h.tmdb_id)
             except Exception:
                 continue
-            if key in {title_key(a) for a in d.alt_titles or []}:
-                return h
-        return None
+            airing = str(getattr(d, "status", "") or "") not in ("Ended", "Canceled")
+            if airing and set(getattr(d, "genres", None) or []) & {"Talk", "News"}:
+                fits.append(h)
+        return fits[0] if len(fits) == 1 else None
+
+    async def releases_of(
+        self,
+        kind: str,
+        key: str,
+        window: str = "week",
+        find: Callable[[str], Awaitable[list[ReleaseCandidate]]] | None = None,
+    ) -> list[ReleaseCandidate]:
+        """A title's releases Trending saw (to download one by hand), busiest first. One read
+        before its link was kept is looked for by its exact name (``find``: the indexers)."""
+        since = utcnow() - WINDOWS.get(window, WINDOWS["week"])
+        async with self.db.sessionmaker() as s:
+            rows = list(
+                (
+                    await s.execute(
+                        select(TrendingRelease).where(
+                            TrendingRelease.kind == kind,
+                            TrendingRelease.key == key,
+                            TrendingRelease.last_seen >= since,
+                        )
+                    )
+                ).scalars()
+            )
+        out: list[ReleaseCandidate] = []
+        unlinked = sorted(
+            (r for r in rows if r.release is None), key=lambda r: -(r.leechers + r.seeders)
+        )
+        if unlinked and find is not None:
+            names = {r.name for r in unlinked}
+            seen: set[str] = set()
+            for r in unlinked[:FIND_UNLINKED]:
+                if r.label in seen:
+                    continue
+                seen.add(r.label)
+                try:
+                    out += [c for c in await find(r.name) if c.title in names]
+                except Exception as exc:  # the indexers didn't answer: what's linked still shows
+                    log.info("trending.find_release_failed", name=r.name, error=str(exc))
+            out = list({(c.source_id, c.title): c for c in out}.values())
+        for r in rows:
+            if r.release is None:
+                continue
+            try:
+                c = ReleaseCandidate.model_validate(r.release)
+            except Exception:
+                continue
+            out.append(c.model_copy(update={
+                "leechers": max(c.leechers or 0, r.leechers) or c.leechers,
+                "seeders": max(c.seeders or 0, r.seeders) or c.seeders,
+            }))  # fmt: skip
+        return sorted(out, key=busy, reverse=True)
+
+    async def identify(
+        self, kind: str, candidates: list[ReleaseCandidate], *, live: int = LIVE_MATCHES
+    ) -> list[tuple[Group, list[ReleaseCandidate], dict[str, Any] | None, str]]:
+        """Releases (an indexer search's) as titles: grouped by the title they're of, the
+        busiest first, each with what it was matched to and its kind (a show's episode found
+        searching movies is the show's), the busiest few not tried yet matched now and
+        remembered. A name that can't be read is its own group."""
+        groups: dict[str, Group] = {}
+        kinds: dict[str, str] = {}
+        members: dict[str, list[ReleaseCandidate]] = {}
+        for c in candidates:
+            gk, r = kind, self._read(kind, c.title)
+            if r is None and kind in ("movie", "series"):
+                gk = "series" if kind == "movie" else "movie"
+                r = self._read(gk, c.title)
+            key = r.key if r is not None else f"name:{c.title.strip().lower()}"
+            g = groups.setdefault(key, Group(key, r.label if r else c.title, r.year if r else None))
+            kinds.setdefault(key, gk if r is not None else kind)
+            g.leechers += c.leechers or 0
+            g.seeders += c.seeders or 0
+            g.grabs += c.grabs or 0
+            g.releases += 1
+            if r is not None and r.quality:
+                g.qualities[r.quality] += 1
+            if r is not None and r.detail:
+                g.details[r.detail] += busy(c) + 1
+            g.year = g.year or (r.year if r else None)
+            for tag, v in (("tmdb", c.tmdb_id), ("imdb", c.imdb_id), ("tvdb", c.tvdb_id)):
+                if v:
+                    g.ids[f"{tag}:{v}"] += 1
+            if busy(c) > g._busiest:
+                g._busiest, g.sample = busy(c), c.title
+            g.labels[r.label if r else c.title] += busy(c) + 1
+            g.anime += ANIME_CATEGORY in c.categories
+            members.setdefault(key, []).append(c)
+        ranked = sorted(groups.values(), key=lambda g: -g.score)
+        found: dict[str, dict[str, Any]] = {}
+        todo: list[Group] = []
+        for k in dict.fromkeys(kinds.values()):
+            mine = [g.key for g in ranked if kinds[g.key] == k and not g.key.startswith("name:")]
+            found.update(await self.matches(k, mine))
+            tried = await self.tried(k, mine)
+            todo += [g for g in ranked if g.key in mine and g.key not in tried]
+        todo = todo[:live]
+        hits = await asyncio.gather(*(self._lookup(kinds[g.key], g) for g in todo))  # (at once)
+        for g, hit in zip(todo, hits, strict=True):
+            if hit is not False:
+                await self._remember(kinds[g.key], g, hit)
+            if hit:
+                found[g.key] = hit
+        return [
+            (g, sorted(members[g.key], key=busy, reverse=True), found.get(g.key), kinds[g.key])
+            for g in ranked
+        ]
+
+    async def choose(self, kind: str, key: str, summary: TitleSummary | None) -> None:
+        """What a title is, chosen by hand: the one picked, or none (not identified). Kept
+        for that name: reading again, and matching again, leave it."""
+        found: dict[str, Any] = (
+            {"summary": summary.model_dump(mode="json"), "chosen": True}
+            if summary is not None
+            else {"matcher": MATCHER, "chosen": True}
+        )
+        async with self.db.sessionmaker() as s:
+            row = (
+                await s.execute(
+                    select(TrendingMatch).where(
+                        TrendingMatch.kind == kind, TrendingMatch.key == key
+                    )
+                )
+            ).scalar_one_or_none() or TrendingMatch(kind=kind, key=key)
+            row.matched, row.tried_at, row.found = summary is not None, utcnow(), found
+            s.add(row)
+            await s.commit()
+
+    async def tried(self, kind: str, keys: list[str]) -> set[str]:
+        """Which of these have been matched (found or not): a title not tried yet isn't
+        shown, rather than shown as not identified."""
+        if not keys:
+            return set()
+        async with self.db.sessionmaker() as s:
+            return set(
+                (
+                    await s.execute(
+                        select(TrendingMatch.key).where(
+                            TrendingMatch.kind == kind,
+                            TrendingMatch.key.in_(keys),
+                            or_(
+                                TrendingMatch.matched.is_(True),
+                                TrendingMatch.found["matcher"].as_integer() == MATCHER,
+                                TrendingMatch.found["chosen"].as_boolean().is_(True),
+                            ),
+                        )
+                    )
+                ).scalars()
+            )
 
     async def matches(self, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
         if not keys:
@@ -444,6 +741,53 @@ class TrendingService:
             if ref:
                 out[str(ref)] = t.id
         return out
+
+
+def _native(name: str) -> str:
+    """A name in its own script, to compare whole: letters and digits only, any case."""
+    return "".join(c for c in unicodedata.normalize("NFKC", name).casefold() if c.isalnum())
+
+
+def _script_runs(name: str) -> list[str]:
+    """A name in two scripts with no " / " between ("被放逐的…第二人生。 Chiifuyo"): each run of
+    words in one script. A run in Latin letters needs a word of letters (a number is part of
+    the name it follows: "Брат 2" is one)."""
+    if latin(name):
+        return []
+    runs: list[tuple[bool, list[str]]] = []
+    for word in name.split():
+        script = latin(word) if any(c.isalpha() for c in word) else None
+        if script is None or (runs and runs[-1][0] == script):
+            if runs:
+                runs[-1][1].append(word)
+            else:
+                runs.append((False, [word]))
+            continue
+        runs.append((script, [word]))
+    return [" ".join(w) for _, w in runs] if len(runs) > 1 else []
+
+
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")  # a daily show's episode (its air date)
+
+
+def _variants(name: str) -> list[str]:
+    """Other ways to search for a name TMDB doesn't find whole: before a bracket or a dash
+    ("JoJo's Bizarre Adventure (…)"), after a dash ("… Movie 29 - Fallen Angel of the
+    Highway"), and without a season's number at its end ("… Sekai o Suberu II")."""
+    out = []
+    head = re.split(r"\s+(?:\(|-\s|:\s)", name, maxsplit=1)[0]
+    if head != name:
+        out.append(head)
+    if " - " in name:
+        out.append(name.rsplit(" - ", 1)[1])
+    if (bare := re.sub(r"\s+(?:\d{1,2}|I{2,3}|IV|VI{0,3}|IX)$", "", name)) != name:
+        out.append(bare)
+    return [v.strip() for v in out if len(v.split()) >= 2]
+
+
+def busy(c: ReleaseCandidate) -> int:
+    """How many people are on a release: downloading, sharing, or (Usenet) have fetched it."""
+    return (c.leechers or 0) + (c.seeders or 0) + (c.grabs or 0)
 
 
 def best(counter: Counter[str], n: int = 3) -> list[str]:

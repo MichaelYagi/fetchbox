@@ -61,3 +61,11 @@
 {"name": "【喵萌奶茶屋】Show - 05 [1080p]", "title": "Show", "type": "series", "absolute": [5], "group": "喵萌奶茶屋"}
 {"name": "[Group] Show - 05 [1080p] [HC]", "title": "Show", "type": "series", "hardsub": true}
 {"name": "[Group] Show - 05 [1080p] [Uncensored]", "title": "Show", "type": "series", "edition": "Uncensored"}
+// Names in two languages (" / ", " | ") with the episode in brackets: the part in Latin letters is also a name
+{"name": "[LoliHouse] 殭屍搜尋中 / Zombie Sagashitemasu [08][WebRip 1080p HEVC-10bit AAC][简繁内封字幕]", "title": "Zombie Sagashitemasu", "type": "series", "absolute": [8], "resolution": 1080, "group": "LoliHouse", "alt_titles": ["zombie sagashitemasu"]}
+{"name": "殭屍搜尋中 / Zombie Sagashitemasu [08][1080p]", "title": "Zombie Sagashitemasu", "type": "series", "absolute": [8], "resolution": 1080, "alt_titles": ["zombie sagashitemasu"]}
+{"name": "FX战士久留美 / FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]", "title": "FX战士久留美 / FX Senshi Kurumi-chan", "type": "series", "absolute": [9], "alt_titles": ["fx senshi kurumi chan"]}
+{"name": "FX战士久留美 / FX Senshi Kurumi-chan [09v2][1080p]", "title": "FX战士久留美 / FX Senshi Kurumi-chan", "type": "series", "absolute": [9], "version": 2}
+{"name": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Jukishi | Изгнанный реинкарнированный тяжёлый рыцарь не имеет себе равных в знаниях игры [TV-1] [01-12 из 12] [2026, WEB-DL 1080p]", "title": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi", "type": "series", "absolute": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "year": 2026, "resolution": 1080, "alt_titles": ["tsuihou sareta tensei juu kishi wa game chishiki de musou suru", "jukishi"]}
+{"name": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Изгнанный тяжёлый рыцарь [TV-1] [08 из 12] [2026, WEB-DL 1080p]", "title": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru", "type": "series", "absolute": [8], "year": 2026}
+{"name": "[Group] Show [08][1080p]", "title": "Show", "type": "series", "absolute": [8], "group": "Group"}

@@ -26,12 +26,15 @@
 	// the title on TMDB or MusicBrainz. Nothing is added from here by itself.
 	import { ago, ApiError, get, post, type S } from './api.ts';
 	import ResultCard from './ResultCard.svelte';
+	import type { OtherPick } from './OtherDownload.svelte';
+	import ChooseTitle, { type ChoosePick } from './ChooseTitle.svelte';
 
 	export type Pick = {
 		summary?: S['TitleSummary'] | null;
 		artist?: S['TrendingArtist'] | null;
 		album?: S['TrendingAlbum'] | null; // music: the album (or single) itself is what's added
 		hit?: S['TrendingHit'] | null;
+		episode?: string | null; // the busiest episode ("S03E10"): Add can download just it
 	};
 	type Card = {
 		key: string;
@@ -48,12 +51,15 @@
 		link: [string, string] | null;
 		rating?: number | null;
 		tmdb?: number | null;
+		unidentified?: boolean; // tried, no title found: downloaded as it is
+		choose?: ChoosePick | null; // "Not this? Choose the title" (Most downloaded's movies and shows)
 	};
 	let {
 		kind,
 		plural = 'titles',
 		onpick,
 		onsearch,
+		ondownload,
 		serverApp = '',
 		inServer = () => false,
 		statusOf = () => null,
@@ -63,6 +69,8 @@
 		plural?: string;
 		onpick: (item: Pick) => void;
 		onsearch: (text: string) => void;
+		// one Fetchbox couldn't identify: download one of its releases as it is
+		ondownload?: (p: OtherPick) => void;
 		serverApp?: string; // Plex, Jellyfin, Emby: what has them
 		inServer?: (tmdbId: number) => boolean; // a movie or show it has: "In Plex"
 		// one already added: what it is now (In library, Missing, Downloading, Not monitored)
@@ -74,13 +82,14 @@
 
 	const SHOWN = 12;
 	const LIST_KEY = 'fetchbox-trending-list';
-	let list = $state<'popular' | 'downloads'>(savedList());
+	let list = $state<'popular' | 'downloads' | 'anime'>(savedList());
 	let windowName = $state<'day' | 'week'>('week');
 	let pop = $state<S['PopularOut'] | null>(null);
 	let data = $state<S['TrendingOut'] | null>(null);
 	let error = $state('');
 	let more = $state(false);
 	let reading = $state(false);
+	let choosing = $state<ChoosePick | null>(null);
 	let readsDownloads = $state<boolean | null>(null);
 	$effect(() => {
 		const k = kind;
@@ -89,19 +98,23 @@
 		});
 	});
 	const hasPopular = $derived(['movie', 'series', 'music'].includes(kind));
+	// TV's anime: its own list (Most downloaded, then, without it)
+	const hasAnime = $derived(kind === 'series' && !!readsDownloads);
 	// the list shown: the one chosen, when this type has it
 	const showing = $derived<'popular' | 'downloads' | null>(
 		hasPopular && (list === 'popular' || !readsDownloads) ? 'popular' : readsDownloads ? 'downloads' : null
 	);
+	const animeOnly = $derived(showing === 'downloads' && hasAnime && list === 'anime');
 
-	function savedList(): 'popular' | 'downloads' {
+	function savedList(): 'popular' | 'downloads' | 'anime' {
 		try {
-			return localStorage.getItem(LIST_KEY) === 'downloads' ? 'downloads' : 'popular';
+			const l = localStorage.getItem(LIST_KEY);
+			return l === 'downloads' || l === 'anime' ? l : 'popular';
 		} catch {
 			return 'popular';
 		}
 	}
-	function choose(l: 'popular' | 'downloads') {
+	function choose(l: 'popular' | 'downloads' | 'anime') {
 		list = l;
 		try {
 			localStorage.setItem(LIST_KEY, l);
@@ -118,8 +131,14 @@
 				const got = await get<S['PopularOut']>('/trending/popular', { kind: k, window: windowName });
 				if (k === kind && which === showing) pop = got;
 			} else if (which === 'downloads') {
-				const got = await get<S['TrendingOut']>('/trending', { kind: k, window: windowName, limit: 40 });
-				if (k === kind && which === showing) data = got;
+				const only = animeOnly;
+				const got = await get<S['TrendingOut']>('/trending', {
+					kind: k,
+					window: windowName,
+					limit: 40,
+					...(hasAnime ? { anime: only ? 'only' : 'exclude' } : {})
+				});
+				if (k === kind && which === showing && only === animeOnly) data = got;
 			}
 			error = '';
 		} catch (e) {
@@ -127,7 +146,7 @@
 		}
 	}
 	$effect(() => {
-		void kind, windowName, showing;
+		void kind, windowName, showing, animeOnly;
 		pop = null;
 		data = null;
 		more = false;
@@ -203,11 +222,19 @@
 			tags: i.qualities,
 			poster: i.poster_url,
 			titleId: i.album?.mbid ? null : i.title_id,
-			pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, album: i.album, hit: i.hit } : null,
+			pick:
+				i.summary || i.artist || i.hit
+					? { summary: i.summary, artist: i.artist, album: i.album, hit: i.hit, episode: /^S\d+E\d+$/.test(i.detail ?? '') ? i.detail : null }
+					: null,
 			search: i.search,
 			link: away(i.summary, i.album),
 			rating: i.summary?.rating,
-				tmdb: i.summary?.tmdb_id
+			tmdb: i.summary?.tmdb_id,
+			unidentified: i.unidentified,
+			choose:
+				!requesting && (i.kind === 'movie' || i.kind === 'series') && (i.summary || i.unidentified)
+					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!i.summary }
+					: null
 		}));
 	});
 	const shown = $derived((cards ?? []).slice(0, more ? 40 : SHOWN));
@@ -216,7 +243,11 @@
 	const short = (tags: string[]) => [...new Set(tags.map((t) => t.split('-').pop() ?? t))].slice(0, 2).join(' · ');
 	function open(c: Card) {
 		if (c.pick) onpick(c.pick);
-		else onsearch(c.search);
+		else if (c.unidentified && ondownload) {
+			const k = kind;
+			const w = windowName;
+			ondownload({ name: c.name, load: () => get<S['OfferedList']>('/trending/releases', { kind: k, key: c.key, window: w }) });
+		} else onsearch(c.search);
 	}
 	const key = (e: KeyboardEvent, c: Card) => {
 		if (e.key === 'Enter' || e.key === ' ') {
@@ -234,7 +265,8 @@
 				{#if hasPopular && readsDownloads}
 					<div class="seg" role="radiogroup" aria-label={tx.which_list}>
 						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>{tx.popular}</button>
-						<button class:on={showing === 'downloads'} role="radio" aria-checked={showing === 'downloads'} onclick={() => choose('downloads')}>{tx.most_downloaded}</button>
+						<button class:on={showing === 'downloads' && !animeOnly} role="radio" aria-checked={showing === 'downloads' && !animeOnly} onclick={() => choose('downloads')}>{tx.most_downloaded}</button>
+						{#if hasAnime}<button class:on={animeOnly} role="radio" aria-checked={animeOnly} onclick={() => choose('anime')}>{tx.anime}</button>{/if}
 					</div>
 				{/if}
 				{#if !(showing === 'popular' && kind === 'music')}
@@ -284,15 +316,18 @@
 								? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
 								: c.tmdb && inServer(c.tmdb)
 									? { label: tx.in_app(serverApp), tone: 'inplex' }
-									: null}
+									: c.unidentified
+										? { label: tx.not_identified_download_only, tone: 'other' }
+										: null}
 							stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
-							overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId ? tx.not_matched_click_to_search : '')}
+							overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId && !c.unidentified ? tx.not_matched_click_to_search : '')}
 							link={c.link}
 							rank={n + 1}
 							{square}
 							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : tx.search_for(c.name)}
+							action={c.choose ? { label: c.unidentified ? tx.choose_the_title : tx.not_this, run: () => (choosing = c.choose ?? null) } : null}
+							label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
 						/>
 					</li>
 				{/each}
@@ -302,6 +337,7 @@
 			{/if}
 		{/if}
 	</section>
+	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={load} />
 {/if}
 
 <style>

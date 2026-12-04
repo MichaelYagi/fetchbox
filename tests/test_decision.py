@@ -263,6 +263,20 @@ def test_daily_and_absolute_matching() -> None:
     assert d.episodes == [(21, 79)] and d.accepted, d.rejections
 
 
+def test_names_in_two_scripts_and_bracketed_episodes() -> None:
+    # TMDB's names for it, and a fansub name: "Chinese / romaji [08]" is episode 8 of it
+    zombie = Target("series", ("#I'm Looking for a Zombie", "#ゾンビさがしてます",
+                               "#Zombie Sagashitemasu"),
+                    episodes=(WantedEpisode(1, 8, absolute=8),))  # fmt: skip
+    name = "[LoliHouse] 殭屍搜尋中 / Zombie Sagashitemasu [08][WebRip 1080p HEVC-10bit AAC]"
+    d = decide(c(name, size=None), zombie, ctx())
+    assert d.episodes == [(1, 8)] and d.accepted, d.rejections
+    assert codes(name.replace("[08]", "[09]"), zombie, size=None) == ["wrong_episode"]
+    # a name in letters the comparison can't read is no name: never "the same" as another
+    other = Target("series", ("名探偵コナン",), episodes=(WantedEpisode(1, 8, absolute=8),))
+    assert "wrong_title" in codes("[Group] 殭屍搜尋中 [08][1080p]", other, size=None)
+
+
 def test_season_pack_rule() -> None:
     pack = "Severance.S01.1080p.WEB-DL-GRP"
     d = decide(c(pack, size=None), show(S1_ALL), ctx())

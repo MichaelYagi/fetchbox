@@ -46,7 +46,12 @@ What it does:
 - **Trending on the Add page:** what's **popular** (TMDB's or Trakt's trending movies and
   shows, ListenBrainz's most-listened albums) and what's **most downloaded** on your own
   indexers right now (movies, TV, music and plugin types like comics), today or this
-  week. A tap opens the usual Add dialog; anything you have already says so.
+  week, with anime as its own list for TV. A tap opens the usual Add dialog (an episode's
+  card can add just that episode); anything you have already says so, and *Not this?*
+  sets a card to the right title.
+- **Search the indexers by any text:** when Add finds nothing, search your indexers
+  instead. A release Fetchbox can't tie to a title can still be downloaded as it is, to an
+  Other folder, outside your library.
 - **Your Plex watchlist:** press *+ Watchlist* in any Plex app (TV, phone, plex.tv) and
   it's added and downloaded. Fetchbox uses the token your Plex server was added with, or
   Plex's own sign-in for anyone else in the household; optionally it asks you first.

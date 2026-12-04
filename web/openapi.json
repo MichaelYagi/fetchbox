@@ -2774,6 +2774,12 @@
       "description": "Where the imported file is in the library",
       "title": "Imported To"
      },
+     "in_library": {
+      "default": true,
+      "description": "False: downloaded as it is with no title (Other downloads): never imported, its files stay where it downloaded",
+      "title": "In Library",
+      "type": "boolean"
+     },
      "info_hash": {
       "title": "Info Hash",
       "type": "string"
@@ -3169,6 +3175,26 @@
     "title": "EpisodeOut",
     "type": "object"
    },
+   "EpisodeRef": {
+    "properties": {
+     "episode": {
+      "minimum": 0.0,
+      "title": "Episode",
+      "type": "integer"
+     },
+     "season": {
+      "minimum": 0.0,
+      "title": "Season",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "episode"
+    ],
+    "title": "EpisodeRef",
+    "type": "object"
+   },
    "EvaluateIn": {
     "properties": {
      "kind": {
@@ -3340,6 +3366,24 @@
      "password"
     ],
     "title": "ExportIn",
+    "type": "object"
+   },
+   "FailureOut": {
+    "properties": {
+     "error": {
+      "title": "Error",
+      "type": "string"
+     },
+     "indexer": {
+      "title": "Indexer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "indexer",
+     "error"
+    ],
+    "title": "FailureOut",
     "type": "object"
    },
    "FieldError": {
@@ -3978,6 +4022,234 @@
      }
     },
     "title": "FormatPatch",
+    "type": "object"
+   },
+   "FoundItem": {
+    "properties": {
+     "album": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingAlbum"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "anime": {
+      "default": false,
+      "description": "Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)",
+      "title": "Anime",
+      "type": "boolean"
+     },
+     "artist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingArtist"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the artist to add"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The busiest episode, or the album",
+      "title": "Detail"
+     },
+     "downloading": {
+      "description": "People seen downloading its releases (leechers)",
+      "title": "Downloading",
+      "type": "integer"
+     },
+     "grabs": {
+      "description": "Usenet: times its releases were fetched",
+      "title": "Grabs",
+      "type": "integer"
+     },
+     "hit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingHit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin's kind: its search result"
+     },
+     "key": {
+      "description": "The title's key (stable between reads)",
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "default": "",
+      "description": "Which list it's of (POST /trending/match takes it)",
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "newest_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newest At"
+     },
+     "offered": {
+      "description": "Its releases, best (busiest) first",
+      "items": {
+       "$ref": "#/components/schemas/OfferedOut"
+      },
+      "title": "Offered",
+      "type": "array"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "qualities": {
+      "description": "Its commonest qualities, most first",
+      "items": {
+       "type": "string"
+      },
+      "title": "Qualities",
+      "type": "array"
+     },
+     "releases": {
+      "title": "Releases",
+      "type": "integer"
+     },
+     "search": {
+      "description": "Not matched: what to search for on Add",
+      "title": "Search",
+      "type": "string"
+     },
+     "sharing": {
+      "description": "People seen sharing them (seeders)",
+      "title": "Sharing",
+      "type": "integer"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleSummary"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies and TV: Add's search result"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title",
+      "title": "Title Id"
+     },
+     "unidentified": {
+      "default": false,
+      "description": "Tried, and no title found: download one of its releases as it is (GET /trending/releases), not added to the library",
+      "title": "Unidentified",
+      "type": "boolean"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "downloading",
+     "sharing",
+     "grabs",
+     "releases",
+     "qualities",
+     "search",
+     "offered"
+    ],
+    "title": "FoundItem",
+    "type": "object"
+   },
+   "FoundOut": {
+    "properties": {
+     "failures": {
+      "items": {
+       "$ref": "#/components/schemas/FailureOut"
+      },
+      "title": "Failures",
+      "type": "array"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where Other downloads go (None: the client's own)",
+      "title": "Folder"
+     },
+     "indexers_searched": {
+      "title": "Indexers Searched",
+      "type": "integer"
+     },
+     "items": {
+      "description": "As Trending's items, busiest first, each with its releases (best first): one with a title (summary, artist, hit) is added as usual; one without, unidentified, is downloaded as it is",
+      "items": {
+       "$ref": "#/components/schemas/FoundItem"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "indexers_searched",
+     "failures",
+     "folder",
+     "items"
+    ],
+    "title": "FoundOut",
     "type": "object"
    },
    "FromServerIn": {
@@ -6817,6 +7089,17 @@
       "title": "Alt Titles",
       "type": "array"
      },
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
      "backdrop_urls": {
       "default": [],
       "items": {
@@ -7385,6 +7668,200 @@
      "items"
     ],
     "title": "Notices",
+    "type": "object"
+   },
+   "OfferedList": {
+    "properties": {
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where Other downloads go (None: the client's own)",
+      "title": "Folder"
+     },
+     "releases": {
+      "description": "Busiest first: the first is the best",
+      "items": {
+       "$ref": "#/components/schemas/OfferedOut"
+      },
+      "title": "Releases",
+      "type": "array"
+     }
+    },
+    "required": [
+     "folder",
+     "releases"
+    ],
+    "title": "OfferedList",
+    "type": "object"
+   },
+   "OfferedOut": {
+    "description": "A release to download as it is (no title).",
+    "properties": {
+     "downloading": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Leechers",
+      "title": "Downloading"
+     },
+     "grabs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Usenet: times fetched",
+      "title": "Grabs"
+     },
+     "indexer": {
+      "title": "Indexer",
+      "type": "string"
+     },
+     "info_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The indexer's page for it",
+      "title": "Info Url"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "protocol": {
+      "enum": [
+       "torrent",
+       "usenet"
+      ],
+      "title": "Protocol",
+      "type": "string"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "As its name says (movies and TV)",
+      "title": "Quality"
+     },
+     "release_id": {
+      "description": "POST /downloads/other with it (1 hour)",
+      "title": "Release Id",
+      "type": "string"
+     },
+     "sharing": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Seeders",
+      "title": "Sharing"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     }
+    },
+    "required": [
+     "release_id",
+     "name",
+     "indexer",
+     "size",
+     "downloading",
+     "sharing",
+     "grabs",
+     "quality",
+     "protocol",
+     "published_at",
+     "info_url"
+    ],
+    "title": "OfferedOut",
+    "type": "object"
+   },
+   "OtherIn": {
+    "properties": {
+     "release_id": {
+      "description": "From GET /releases/find or GET /trending/releases",
+      "title": "Release Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "release_id"
+    ],
+    "title": "OtherIn",
+    "type": "object"
+   },
+   "OtherOut": {
+    "properties": {
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where it goes (None: the download client's own)",
+      "title": "Folder"
+     },
+     "grab_id": {
+      "title": "Grab Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "grab_id",
+     "folder"
+    ],
+    "title": "OtherOut",
     "type": "object"
    },
    "OwnFolderOut": {
@@ -11126,6 +11603,17 @@
       "title": "Alt Titles",
       "type": "array"
      },
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
      "backdrop_urls": {
       "default": [],
       "items": {
@@ -12557,6 +13045,17 @@
       "description": "Movies: start searching once it is announced, in cinemas, or released (digital or physical); empty: the Download rules' default",
       "title": "Minimum Availability"
      },
+     "monitor_episode": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EpisodeRef"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Series: just this episode is monitored (the show's mode is then none: nothing added later); e.g. from a Most downloaded card that names one"
+     },
      "monitor_mode": {
       "anyOf": [
        {
@@ -13187,6 +13686,17 @@
    },
    "TitleSummary": {
     "properties": {
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
      "kind": {
       "enum": [
        "movie",
@@ -13626,6 +14136,44 @@
     "title": "TrendingArtist",
     "type": "object"
    },
+   "TrendingChoiceIn": {
+    "properties": {
+     "key": {
+      "description": "The card's key",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The title it is; null: none (not identified)",
+      "title": "Tmdb Id"
+     }
+    },
+    "required": [
+     "kind",
+     "key",
+     "tmdb_id"
+    ],
+    "title": "TrendingChoiceIn",
+    "type": "object"
+   },
    "TrendingHit": {
     "description": "A plugin kind's title, as its search gives it (Add for that kind takes it).",
     "properties": {
@@ -13698,6 +14246,12 @@
        }
       ]
      },
+     "anime": {
+      "default": false,
+      "description": "Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)",
+      "title": "Anime",
+      "type": "boolean"
+     },
      "artist": {
       "anyOf": [
        {
@@ -13745,6 +14299,12 @@
      "key": {
       "description": "The title's key (stable between reads)",
       "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "default": "",
+      "description": "Which list it's of (POST /trending/match takes it)",
+      "title": "Kind",
       "type": "string"
      },
      "name": {
@@ -13818,6 +14378,12 @@
       ],
       "description": "Already in the library: its title",
       "title": "Title Id"
+     },
+     "unidentified": {
+      "default": false,
+      "description": "Tried, and no title found: download one of its releases as it is (GET /trending/releases), not added to the library",
+      "title": "Unidentified",
+      "type": "boolean"
      },
      "year": {
       "anyOf": [
@@ -15360,7 +15926,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.12.0"
+  "version": "0.13.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -19686,6 +20252,70 @@
      }
     ],
     "summary": "Put Limits",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/downloads/other": {
+   "post": {
+    "description": "Download a release as it is, with no title (Other downloads): it goes to the\ndownload client's Other folder and isn't imported, renamed or added to the library.",
+    "operationId": "download_other_api_v1_downloads_other_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OtherIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtherOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Download Other",
     "tags": [
      "downloads"
     ]
@@ -27813,6 +28443,77 @@
     ]
    }
   },
+  "/api/v1/releases/find": {
+   "get": {
+    "description": "Search every enabled indexer for any text: what they have, as titles. A title\nFetchbox recognises is added as usual; one it doesn't can be downloaded as it is.",
+    "operationId": "find_releases_api_v1_releases_find_get",
+    "parameters": [
+     {
+      "description": "Any text",
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "description": "Any text",
+       "maxLength": 200,
+       "minLength": 2,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "description": "movie, series, music, a plugin kind",
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "description": "movie, series, music, a plugin kind",
+       "maxLength": 40,
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FoundOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Find Releases",
+    "tags": [
+     "releases"
+    ]
+   }
+  },
   "/api/v1/requests": {
    "get": {
     "description": "Every request (admins), newest first.",
@@ -31934,6 +32635,28 @@
        "title": "Limit",
        "type": "integer"
       }
+     },
+     {
+      "description": "Shows: only anime (its own list), or without it",
+      "in": "query",
+      "name": "anime",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "only",
+          "exclude"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Shows: only anime (its own list), or without it",
+       "title": "Anime"
+      }
      }
     ],
     "responses": {
@@ -32007,6 +32730,52 @@
      }
     ],
     "summary": "Trending Kinds",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/match": {
+   "post": {
+    "description": "\"Not this? Choose the title\": what a Most downloaded card (or an indexer search's)\nis, chosen by hand. Kept for that name; matching again doesn't change it.",
+    "operationId": "choose_title_api_v1_trending_match_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrendingChoiceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Choose Title",
     "tags": [
      "trending"
     ]
@@ -32110,6 +32879,87 @@
      }
     ],
     "summary": "Read Now",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/releases": {
+   "get": {
+    "description": "A title's releases from Most downloaded, to download one as it is (one Fetchbox\ncouldn't identify): busiest first.",
+    "operationId": "trending_releases_api_v1_trending_releases_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "maxLength": 40,
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "window",
+      "required": false,
+      "schema": {
+       "default": "week",
+       "enum": [
+        "day",
+        "week"
+       ],
+       "title": "Window",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfferedList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Trending Releases",
     "tags": [
      "trending"
     ]

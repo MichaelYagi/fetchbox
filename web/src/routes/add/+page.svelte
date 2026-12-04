@@ -12,6 +12,8 @@
 	import { loadTitles } from '#lib/libraryIndex.ts';
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
+	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
+	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
@@ -124,7 +126,7 @@
 		token: number; // which click (a lookup answering late is for an earlier one)
 	};
 	let pending = $state<
-		| { kind: 'movie' | 'series'; r: S['TitleSummary'] }
+		| { kind: 'movie' | 'series'; r: S['TitleSummary']; episode?: string | null } // (from a card naming one: "S03E10")
 		| { kind: 'music'; a: S['ArtistHit']; release?: Release }
 		| null
 	>(null);
@@ -283,7 +285,7 @@
 		error = null;
 		// each time: the Download rules' defaults for its type, unless you change them here
 		const r = rules?.[p.kind];
-		monitorMode = r?.series_mode ?? 'all';
+		monitorMode = p.kind === 'series' && p.episode ? 'episode' : (r?.series_mode ?? 'all');
 		artistMode = 'future';
 		availability = r?.minimum_availability ?? 'released';
 		albumKinds = r?.album_kinds ? [...r.album_kinds] : ['album'];
@@ -367,6 +369,7 @@
 		const mine = ++seq;
 		busy = true;
 		error = null;
+		forgetFound();
 		try {
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
@@ -392,6 +395,52 @@
 		}
 	}
 
+	// What the indexers have for the text (when the search finds nothing, or not the one):
+	// as titles; one Fetchbox recognises is added as usual, one it doesn't is downloaded as
+	// it is (the Other downloads dialog).
+	let fromIndexers = $state<S['FoundOut'] | null>(null);
+	let finding = $state(false);
+	let findError = $state('');
+	let otherPick = $state<OtherPick | null>(null);
+	let choosing = $state<ChoosePick | null>(null);
+	async function findIndexers(query: string) {
+		const k = kind;
+		const mine = ++findSeq;
+		finding = true;
+		findError = '';
+		fromIndexers = null;
+		try {
+			const r = await get<S['FoundOut']>('/releases/find', { q: query, kind: k });
+			if (mine === findSeq && kind === k) {
+				fromIndexers = r;
+				if (k !== 'music') void loadFound(r.items.map((i) => i.summary));
+			}
+		} catch (err) {
+			if (mine === findSeq) findError = err instanceof ApiError ? err.message : String(err);
+		} finally {
+			if (mine === findSeq) finding = false;
+		}
+	}
+	let findSeq = 0;
+	function forgetFound() {
+		findSeq++;
+		fromIndexers = null;
+		finding = false;
+		findError = '';
+	}
+	// a Trending card or an indexer result with a title: Add's usual dialog
+	function pickTitle(i: { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; album?: S['TrendingAlbum'] | null; episode?: string | null }) {
+		// an album (or single): that, not all of the artist's music
+		if (i.artist && i.album?.mbid)
+			askRelease({ what: 'album', name: i.album.name, artist: i.artist.name, cover: `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, find: { mbid: i.album.mbid } });
+		else if (i.artist) ask({ kind: 'music', a: i.artist });
+		else if (i.summary) ask({ kind: i.summary.kind === 'series' ? 'series' : 'movie', r: i.summary, episode: i.summary.kind === 'series' ? i.episode : null }); // (a show found searching movies: a show)
+	}
+	const people = (i: S['FoundItem']) =>
+		[i.downloading ? tx.n_downloading(i.downloading) : i.sharing ? tx.n_sharing(i.sharing) : '', [...new Set(i.qualities.map((t) => t.split('-').pop()))].slice(0, 2).join(' · ')]
+			.filter(Boolean)
+			.join(' · ');
+
 	// the box emptied: back to Trending (a search still on its way is dropped)
 	$effect(() => {
 		if (q.trim()) return;
@@ -403,6 +452,7 @@
 		searched = '';
 		busy = false;
 		error = null;
+		forgetFound();
 	});
 
 	$effect(() => {
@@ -470,6 +520,8 @@
 	}
 
 	async function add(r: S['TitleSummary']) {
+		const kind = r.kind === 'series' ? 'series' : 'movie'; // the title's own (a show found searching movies)
+		const ep = pending?.kind !== 'music' && monitorMode === 'episode' ? /^S(\d+)E(\d+)$/.exec(pending?.episode ?? '') : null;
 		adding = r.tmdb_id;
 		error = null;
 		try {
@@ -482,7 +534,11 @@
 				hold: !searchNow && (inServer(kind, r.tmdb_id) || !!onDisk),
 				...folderChoice(kind),
 				...ownChoice(),
-				...(kind === 'series' ? { monitor_mode: monitorMode } : { minimum_availability: availability })
+				...(kind === 'series'
+					? ep
+						? { monitor_episode: { season: Number(ep[1]), episode: Number(ep[2]) } }
+						: { monitor_mode: monitorMode }
+					: { minimum_availability: availability })
 			});
 			// in Plex already: count the file in its folder now (if it's in one of Fetchbox's
 			// library folders), rather than at the next library check
@@ -512,6 +568,7 @@
 					searched = '';
 					seq++; // a search still on its way is for the other kind
 					busy = false;
+					forgetFound();
 				}}>{label}</button
 			>
 		{/each}
@@ -646,6 +703,9 @@
 	{#if artists !== null}
 		{#if !artists.length && !songs.length && !records.length}
 			<p class="empty">{tx.nothing_found_for(searched)}</p>
+			{#if !fromIndexers && !finding}
+				<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
+			{/if}
 		{:else}
 			{#if musicProblem}<p class="muted small">{tx.search_again_to_try_again(musicProblem)}</p>{/if}
 			<!-- the group that answers the search best first: "Blur" the band, "Song 2" the song -->
@@ -667,23 +727,21 @@
 			statusOf={(id) => status(id)}
 			serverApp={server.app}
 			inServer={(id) => inServer(kind, id)}
-			onpick={(i) => {
-				// an album (or single): that, not all of the artist's music
-				if (i.artist && i.album?.mbid)
-					askRelease({ what: 'album', name: i.album.name, artist: i.artist.name, cover: `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, find: { mbid: i.album.mbid } });
-				else if (i.artist) ask({ kind: 'music', a: i.artist });
-				else if (i.summary) ask({ kind: kind as 'movie' | 'series', r: i.summary });
-			}}
+			onpick={pickTitle}
 			onsearch={(text) => {
 				q = text;
 				run(text, kind);
 			}}
+			ondownload={(p) => (otherPick = p)}
 		/>
 	{/if}
 
 	{#if results !== null}
 		{#if results.length === 0}
 			<p class="empty">{tx.no_found_for(info.plural, searched)}</p>
+			{#if !fromIndexers && !finding}
+				<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
+			{/if}
 		{:else}
 			<div class="results">
 				{#each results as r (r.tmdb_id)}
@@ -706,8 +764,60 @@
 					/>
 				{/each}
 			</div>
+			{#if !fromIndexers && !finding}
+				<p class="find small muted">{tx.not_what_youre_looking_for} <button type="button" class="link small" onclick={() => findIndexers(searched)}>{tx.search_the_indexers}</button></p>
+			{/if}
 		{/if}
 	{/if}
+	{#if artists !== null && !fromIndexers && !finding}
+		<p class="find small muted">{tx.not_what_youre_looking_for} <button type="button" class="link small" onclick={() => findIndexers(searched)}>{tx.search_the_indexers}</button></p>
+	{/if}
+	{#if finding || fromIndexers || findError}
+		<section class="found" aria-labelledby="found-title">
+			<h2 class="group" id="found-title">{tx.from_your_indexers}</h2>
+			{#if finding}
+				<p class="muted small">{tx.searching_the_indexers}</p>
+			{:else if findError}
+				<p class="notice error small">{findError}</p>
+			{:else if fromIndexers}
+				{#if fromIndexers.failures.length}
+					<p class="muted small">{tx.indexers_didnt_answer(fromIndexers.failures.map((f) => f.indexer).join(', '))}</p>
+				{/if}
+				{#if !fromIndexers.items.length}
+					<p class="empty">{tx.nothing_on_your_indexers_for(searched)}</p>
+				{:else}
+					<div class="results">
+						{#each fromIndexers.items as i (i.key)}
+							{@const titled = !!(i.summary || i.artist)}
+							{@const mine = i.title_id}
+							{@const name = (i.summary && local(i.summary)?.name) || i.name}
+							<ResultCard
+								poster={(i.summary && local(i.summary)?.poster_url) || i.poster_url}
+								{name}
+								year={i.year}
+								rating={i.summary?.rating}
+								detail={i.album ? i.album.name : i.detail}
+								status={mine ? status(mine) : titled ? null : { label: tx.not_identified_download_only, tone: 'other' }}
+								stat={people(i)}
+								overview={(i.summary && local(i.summary)?.overview) || i.summary?.overview || ''}
+								href={mine ? `/title/${mine}` : null}
+								onopen={() =>
+									titled
+										? pickIf(adding === null && !!profile, () => pickTitle({ ...i, episode: /^S\d+E\d+$/.test(i.detail ?? '') ? i.detail : null }))
+										: (otherPick = { name: i.name, load: async () => ({ folder: fromIndexers?.folder ?? null, releases: i.offered }) })}
+								action={i.kind === 'movie' || i.kind === 'series'
+									? { label: titled ? tx.not_this : tx.choose_the_title, run: () => (choosing = { kind: i.kind as 'movie' | 'series', key: i.key, name: titled ? i.search : i.name, search: i.search, matched: titled }) }
+									: null}
+								label={mine ? tx.card_open_title(name, status(mine).label.replace('✓ ', '')) : titled ? tx.card_add(name) : tx.card_download(i.name)}
+							/>
+						{/each}
+					</div>
+				{/if}
+			{/if}
+		</section>
+	{/if}
+	<OtherDownload pick={otherPick} onclose={() => (otherPick = null)} />
+	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
 	<dialog bind:this={dialog} onclose={closed} oncancel={cancelKey} aria-labelledby="add-title">
 		{#if pending}
 			{@const isMusic = pending.kind === 'music'}
@@ -790,8 +900,12 @@
 				<details class="change">
 				<summary>
 					{profiles.find((x) => x.id === profile)?.name ?? ''}
-					{#if pending.kind === 'series'}· {MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
-					<span class="muted small">{tx.from_2} <a href="/settings/rules">{tx.download_rules}</a>{tx.change_for_this_title}</span>
+					{#if pending.kind === 'series'}· {monitorMode === 'episode' && pending.episode ? tx.just_episode(pending.episode) : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
+					{#if pending.kind === 'series' && monitorMode === 'episode'}
+						<span class="muted small">{tx.from_the_card}</span>
+					{:else}
+						<span class="muted small">{tx.from_2} <a href="/settings/rules">{tx.download_rules}</a>{tx.change_for_this_title}</span>
+					{/if}
 				</summary>
 				<label class="field">
 					{tx.quality}
@@ -804,6 +918,8 @@
 					<label class="field">
 						{tx.download}
 						<select bind:value={monitorMode}>
+							<!-- from a Most downloaded card that names an episode: just it (offered there only) -->
+							{#if pending.episode}<option value="episode">{tx.just_episode(pending.episode)}</option>{/if}
 							{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 						</select>
 					</label>
@@ -883,7 +999,9 @@
 					</label>
 				{/if}
 				<p class="muted small hint">
-					{#if pending.kind === 'series' && monitorMode === 'future'}
+					{#if pending.kind === 'series' && monitorMode === 'episode'}
+						{tx.only_this_episode_is_downloaded}
+					{:else if pending.kind === 'series' && monitorMode === 'future'}
 						{tx.episodes_that_have_already_aired_aren}
 					{:else if rel}
 						{tx.you_can_change_this_later_on(rel.pick?.artist ?? rel.artist)}
