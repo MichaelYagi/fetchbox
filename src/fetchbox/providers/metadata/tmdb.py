@@ -437,6 +437,15 @@ class TmdbProvider(MetadataProvider):
                         out.episodes[f"{n}:{e['episode_number']}"] = name
         return out
 
+    @staticmethod
+    def written_in(lang: str, text: str | None) -> bool:
+        """``text`` is written in ``lang``'s script (Japanese: kana or kanji)."""
+        return (
+            bool(text)
+            and lang == "ja"
+            and bool(_KANA.search(text or "") or _KANJI.search(text or ""))
+        )
+
     async def person_name(self, person_id: int, lang: str) -> str | None:
         """A person's name as written in ``lang`` (Japanese: from the names TMDB knows them
         by, the one in kana or kanji), or None."""

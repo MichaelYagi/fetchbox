@@ -152,6 +152,7 @@ async def test_search_trending_and_the_title_page_in_japanese(
         {"id": 7, "name": "Nobody Known", "character": "Guard"},
     ]}  # fmt: skip
     tmdb.ja_characters = {"Paul Atreides": "ポール・アトレイデス"}
+    tmdb.ja_people = {"Nobody Known": "ノーバディ・ノウン"}  # in the Japanese cast list
     tmdb.aka = {1190668: ["Timothee Chalamet", "ティモシー・シャラメ", "提摩西·夏勒梅"]}
     server.app.state.discovery.transport = tmdb.transport
     await client.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
@@ -169,7 +170,7 @@ async def test_search_trending_and_the_title_page_in_japanese(
     assert ja["poster_url"].endswith("/ja-dune.jpg")
     assert [(c["name"], c["character"]) for c in ja["cast"]] == [
         ("ティモシー・シャラメ", "ポール・アトレイデス"),
-        ("Nobody Known", "Guard"),
+        ("ノーバディ・ノウン", "Guard"),
     ]
     assert ja["tagline"] == english["tagline"]  # none in Japanese: the English one
     # English: as it was

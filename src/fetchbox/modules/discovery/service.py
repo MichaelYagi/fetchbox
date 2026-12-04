@@ -254,10 +254,14 @@ class DiscoveryService:
         except MetadataError:
             return en
         theirs = {c.tmdb_id: c for c in other.cast if c.tmdb_id}
-        names = await asyncio.gather(
-            *(local.person_name(c.tmdb_id, lang) for c in en.cast if c.tmdb_id)
-        )
-        named = dict(zip([c.tmdb_id for c in en.cast if c.tmdb_id], names, strict=True))
+        # people's names: as TMDB's cast in that language writes them, else as they're
+        # also known (TMDB's person page), else as they are
+        named = {i: c.name for i, c in theirs.items() if local.written_in(lang, c.name)}
+        rest = [c.tmdb_id for c in en.cast if c.tmdb_id and c.tmdb_id not in named]
+        for i, n in zip(rest, await asyncio.gather(*(local.person_name(i, lang) for i in rest)),
+                        strict=True):  # fmt: skip
+            if n:
+                named[i] = n
         cast = [
             c.model_copy(update={
                 "name": named.get(c.tmdb_id or 0) or c.name,

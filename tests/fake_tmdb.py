@@ -93,6 +93,7 @@ class FakeTmdb:
         }  # fmt: skip
         self.ja_episodes = {(95396, 1, 1): "おいしい仕事"}  # other episodes: just numbered
         self.ja_characters: dict[str, str] = {}  # English character -> in Japanese
+        self.ja_people: dict[str, str] = {}  # a person's name -> in its cast in Japanese
         self.aka: dict[int, list[str]] = {}  # person id -> the names they're also known by
 
     @property
@@ -147,7 +148,8 @@ class FakeTmdb:
                 m = {**m, "translations": self._translated("movie", m["id"])}
             if m and q.get("language") == "ja-JP" and m.get("credits"):
                 m = {**m, "credits": {"cast": [
-                    {**c, "character": self.ja_characters.get(c.get("character"), c.get("character"))}
+                    {**c, "character": self.ja_characters.get(c.get("character"), c.get("character")),
+                     "name": self.ja_people.get(c.get("name"), c.get("name"))}
                     for c in m["credits"]["cast"]]}}  # fmt: skip
             if m and q.get("include_image_language") == "ja":  # (the Japanese text's fetch)
                 ja = [{"iso_639_1": "ja", "file_path": "/ja-dune.jpg", "vote_average": 5}]
