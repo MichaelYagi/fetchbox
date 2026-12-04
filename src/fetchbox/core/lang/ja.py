@@ -87,7 +87,8 @@ EVENTS: dict[str, Callable[[dict[str, Any]], tuple[str, str]]] = {
     "file.upgraded": lambda d: (f"{d.get('name', '')} をアップグレードしました", d.get("path") or ""),
     "download.failed": lambda d: (
         f"ダウンロードに失敗しました：{d.get('name', '')}",
-        (d.get("error") or "") + "\nFetchbox が別のリリースを探します。",
+        (d.get("error") or "")
+        + ("" if d.get("in_library") is False else "\nFetchbox が別のリリースを探します。"),
     ),
     "import.failed": lambda d: (f"{d.get('name', '')} を取り込めませんでした", d.get("error") or ""),
     "storage.offline": lambda d: (

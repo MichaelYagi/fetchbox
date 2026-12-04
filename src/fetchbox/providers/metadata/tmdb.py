@@ -249,6 +249,7 @@ class TmdbProvider(MetadataProvider):
             poster_url=_poster(r.get("poster_path")),
             rating=score(r.get("vote_average"), r.get("vote_count")),
             votes=r.get("vote_count") if isinstance(r.get("vote_count"), int) else None,
+            animation=16 in r["genre_ids"] if isinstance(r.get("genre_ids"), list) else None,
         )
 
     async def search(

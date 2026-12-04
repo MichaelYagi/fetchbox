@@ -38,6 +38,8 @@ class TrendingRelease(IdMixin, Base):
     tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tvdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # the release as the indexer gave it (its link or magnet): to download one by hand
+    release: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 

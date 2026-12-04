@@ -262,9 +262,11 @@ class MediaService:
         search_after: datetime | None = None,
         folder: Callable[[], Awaitable[str | None]] | None = None,
         title_folder: str | None = None,
+        only: tuple[int, int] | None = None,
     ) -> Title:
         """A series with every season and episode TMDB lists; one wanted item per episode,
-        monitored per ``monitor_mode``."""
+        monitored per ``monitor_mode``. ``only`` (season, episode): just that one is
+        monitored, and the show's mode is none (nothing added later)."""
         if monitor_mode not in SERIES_MODES:
             raise _invalid("body.monitor_mode", f"one of {', '.join(SERIES_MODES)}")
         profile_id = await self._check_profile(profile_id, "series")
@@ -272,6 +274,14 @@ class MediaService:
             if (dup := await self._existing(s, "series", tmdb_id)) is not None:
                 raise ConflictError(f"{dup.name} ({dup.year}) is already in the library: {dup.id}")
         detail = await self.discovery.series(tmdb_id)
+        eps = [Ep(e.season, e.number, e.air_date) for x in detail.seasons for e in x.episodes]
+        if only is not None:
+            if only not in {(e.season, e.number) for e in eps}:
+                raise _invalid(
+                    "body.monitor_episode",
+                    f"{detail.name} has no S{only[0]:02d}E{only[1]:02d}",
+                )
+            monitor_mode = "none"
         destination_id = await folder() if folder else None  # its own library folder
         title = Title(
             kind="series",
@@ -285,8 +295,9 @@ class MediaService:
         _apply_series(title, detail)
         # Absolute numbers (anime) from TVDB when a key is set; TMDB has none.
         absolute = await self.discovery.absolute_numbers(detail.tvdb_id)
-        eps = [Ep(e.season, e.number, e.air_date) for x in detail.seasons for e in x.episodes]
         flags = monitor_initial(monitor_mode, eps, utcnow().date())
+        if only is not None:
+            flags = {k: k == only for k in flags}
         season_flags = seasons_monitored(monitor_mode, flags)
         async with self.db.sessionmaker() as s:
             s.add(title)

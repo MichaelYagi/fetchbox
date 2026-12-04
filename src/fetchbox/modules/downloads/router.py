@@ -12,7 +12,7 @@ from fetchbox.core.errors import problem_responses as pr
 from fetchbox.core.providers import TestResult
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.downloads.models import STATUSES, Download, DownloadClient
-from fetchbox.modules.downloads.service import DownloadsService, Policy
+from fetchbox.modules.downloads.service import OTHER, DownloadsService, Policy
 from fetchbox.providers.download_clients import TransferLimits
 
 router = APIRouter(tags=["downloads"])
@@ -79,6 +79,11 @@ class DownloadOut(_Versioned):
     imported_as: str | None = Field(
         default=None, description="How: hardlink (one file, no extra space), copy, move..."
     )
+    in_library: bool = Field(
+        default=True,
+        description="False: downloaded as it is with no title (Other downloads): never "
+        "imported, its files stay where it downloaded",
+    )
 
 
 def _out(
@@ -118,6 +123,7 @@ def _out(
         imported_to=where,
         imported_as=how,
         title_id=(titles or {}).get(d.grab_id),
+        in_library=d.import_status != OTHER,
     )
     if response is not None:
         response.headers["ETag"] = out.etag
@@ -155,6 +161,36 @@ async def list_downloads(
     imported = await svc.imported_to([d.id for d in rows if d.import_status == "imported"])
     titles = await svc.titles_of([d.grab_id for d in rows])
     return [_out(svc, d, imported=imported, titles=titles) for d in rows]
+
+
+class OtherIn(BaseModel):
+    release_id: str = Field(description="From GET /releases/find or GET /trending/releases")
+
+
+class OtherOut(BaseModel):
+    grab_id: str
+    folder: str | None = Field(description="Where it goes (None: the download client's own)")
+
+
+@router.post(
+    "/downloads/other",
+    response_model=OtherOut,
+    status_code=201,
+    dependencies=_write,
+    responses=pr(410),
+)
+async def download_other(body: OtherIn, request: Request, p: CurrentPrincipal) -> OtherOut:
+    """Download a release as it is, with no title (Other downloads): it goes to the
+    download client's Other folder and isn't imported, renamed or added to the library."""
+    hit = request.app.state.releases.offered.get(body.release_id)
+    if hit is None:
+        raise ProblemError(
+            410, "Gone", f"release {body.release_id!r} is unknown or expired (kept for an hour); "
+            "search again", slug="release-expired",
+        )  # fmt: skip
+    svc = _svc(request)
+    grab = await svc.download_other(hit.candidate, hit.kind, actor=p.actor())
+    return OtherOut(grab_id=grab.id, folder=await svc.other_folder())
 
 
 @router.get("/downloads/limits", response_model=LimitsIO, dependencies=_read)

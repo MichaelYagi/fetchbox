@@ -234,6 +234,11 @@ TITLE_SORT = Sort(
 )
 
 
+class EpisodeRef(BaseModel):
+    season: int = Field(ge=0)
+    episode: int = Field(ge=0)
+
+
 class TitleIn(BaseModel):
     kind: Literal["movie", "series"] = "movie"
     tmdb_id: int = Field(gt=0)
@@ -245,6 +250,11 @@ class TitleIn(BaseModel):
         default=None,
         description="Series: all, future, missing, first_season, latest_season or none; "
         "empty: the Download rules' default",
+    )
+    monitor_episode: EpisodeRef | None = Field(
+        default=None,
+        description="Series: just this episode is monitored (the show's mode is then none: "
+        "nothing added later); e.g. from a Most downloaded card that names one",
     )
     minimum_availability: Availability | None = Field(
         default=None,
@@ -361,6 +371,9 @@ async def add_title(
             body.tmdb_id,
             profile_id=profile_id,
             monitor_mode=body.monitor_mode or rules.series_mode,
+            only=(body.monitor_episode.season, body.monitor_episode.episode)
+            if body.monitor_episode
+            else None,
             actor=p.actor(),
             search_after=later,
             folder=folder,

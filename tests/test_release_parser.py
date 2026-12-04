@@ -150,6 +150,7 @@ def test_display_title_keeps_acronyms_and_punctuation() -> None:
         ("Amélie", "Amelie"),
         ("9-1-1", "911"),
         ("Spider-Man", "Spider Man"),
+        ("Hunter \u00d7 Hunter Pilot", "Hunter x Hunter (Pilot)"),  # TMDB's times sign
     ],
 )
 def test_normalize_title_equivalences(a: str, b: str) -> None:

@@ -8,6 +8,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -21,6 +22,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -34,6 +36,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -47,6 +50,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -54,12 +58,14 @@
     "tier": null
    },
    "Any": {
-    "accepted": true,
+    "accepted": false,
     "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Unknown",
-    "rejections": [],
+    "rejections": [
+     "wrong_title"
+    ],
     "score": 0,
     "season_pack": false,
     "tier": "Unknown"
@@ -125,6 +131,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -138,6 +145,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -151,6 +159,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -164,6 +173,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -171,12 +181,14 @@
     "tier": null
    },
    "Any": {
-    "accepted": true,
+    "accepted": false,
     "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Unknown",
-    "rejections": [],
+    "rejections": [
+     "wrong_title"
+    ],
     "score": 0,
     "season_pack": false,
     "tier": "Unknown"
@@ -359,6 +371,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -372,6 +385,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -385,6 +399,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -398,6 +413,7 @@
     "formats": [],
     "quality": "Unknown",
     "rejections": [
+     "wrong_title",
      "quality_not_allowed"
     ],
     "score": 0,
@@ -405,12 +421,14 @@
     "tier": null
    },
    "Any": {
-    "accepted": true,
+    "accepted": false,
     "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Unknown",
-    "rejections": [],
+    "rejections": [
+     "wrong_title"
+    ],
     "score": 0,
     "season_pack": false,
     "tier": "Unknown"
@@ -15065,6 +15083,298 @@
    "simple": "Everything Everywhere All at Once (2022)/Everything Everywhere All at Once (2022).mkv"
   }
  },
+ "FX战士久留美 / FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "WEB 1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    9
+   ],
+   "air_date": null,
+   "alt_titles": [
+    "FX Senshi Kurumi-chan"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [
+    "aac"
+   ],
+   "bit_depth": 10,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "fx fx senshi kurumi chan",
+   "proper": false,
+   "quality": "WEBRip-1080p",
+   "raw": "FX战士久留美 / FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "webrip",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "FX战士久留美 / FX Senshi Kurumi-chan",
+   "video_codec": "h265",
+   "year": null
+  },
+  "paths": {
+   "kodi": "FX战士久留美 - FX Senshi Kurumi-chan (2020)/FX战士久留美 - FX Senshi Kurumi-chan S01E01 - Episode 1.mkv",
+   "plex": "FX战士久留美 - FX Senshi Kurumi-chan (2020) {tvdb-67890}/FX战士久留美 - FX Senshi Kurumi-chan - S01E01 - Episode 1 [WEBRip-1080p].mkv",
+   "simple": "FX战士久留美 - FX Senshi Kurumi-chan/FX战士久留美 - FX Senshi Kurumi-chan - S01E01.mkv"
+  }
+ },
+ "FX战士久留美 / FX Senshi Kurumi-chan [09v2][1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      9
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    9
+   ],
+   "air_date": null,
+   "alt_titles": [
+    "FX Senshi Kurumi-chan"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "fx fx senshi kurumi chan",
+   "proper": false,
+   "quality": "Unknown-1080p",
+   "raw": "FX战士久留美 / FX Senshi Kurumi-chan [09v2][1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 2
+   },
+   "sample": false,
+   "seasons": [],
+   "source": null,
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "FX战士久留美 / FX Senshi Kurumi-chan",
+   "video_codec": null,
+   "year": null
+  },
+  "paths": {
+   "kodi": "FX战士久留美 - FX Senshi Kurumi-chan (2020)/FX战士久留美 - FX Senshi Kurumi-chan S01E01 - Episode 1.mkv",
+   "plex": "FX战士久留美 - FX Senshi Kurumi-chan (2020) {tvdb-67890}/FX战士久留美 - FX Senshi Kurumi-chan - S01E01 - Episode 1 [1080p].mkv",
+   "simple": "FX战士久留美 - FX Senshi Kurumi-chan/FX战士久留美 - FX Senshi Kurumi-chan - S01E01.mkv"
+  }
+ },
  "Fahrenheit.451.1966.1080p.BluRay.x264-PSYCHD": {
   "decisions": {
    "1080p": {
@@ -22935,6 +23245,125 @@
    "simple": "Hellraiser (1987)/Hellraiser (1987).mkv"
   }
  },
+ "Her Blue Sky BD Remux": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": "remux",
+   "multi_language": false,
+   "normalized_title": "her blue sky",
+   "proper": false,
+   "quality": "Remux-1080p",
+   "raw": "Her Blue Sky BD Remux",
+   "repack": false,
+   "resolution": null,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "bluray",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Her Blue Sky",
+   "video_codec": null,
+   "year": null
+  },
+  "paths": {
+   "kodi": "Her Blue Sky (2020)/Her Blue Sky (2020) - Remux-1080p.mkv",
+   "plex": "Her Blue Sky (2020) {tmdb-12345}/Her Blue Sky (2020) - Remux-1080p.mkv",
+   "simple": "Her Blue Sky (2020)/Her Blue Sky (2020).mkv"
+  }
+ },
  "Her.2013.720p.BluRay.x264-SPARKS": {
   "decisions": {
    "1080p": {
@@ -23048,6 +23477,125 @@
    "kodi": "Her (2013)/Her (2013) - Bluray-720p.mkv",
    "plex": "Her (2013) {tmdb-12345}/Her (2013) - Bluray-720p x264-SPARKS.mkv",
    "simple": "Her (2013)/Her (2013).mkv"
+  }
+ },
+ "Her.Blue.Sky.2019.BD.Remux.1080p-GRP": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Remux-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": "GRP",
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": "remux",
+   "multi_language": false,
+   "normalized_title": "her blue sky",
+   "proper": false,
+   "quality": "Remux-1080p",
+   "raw": "Her.Blue.Sky.2019.BD.Remux.1080p-GRP",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "bluray",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Her Blue Sky",
+   "video_codec": null,
+   "year": 2019
+  },
+  "paths": {
+   "kodi": "Her Blue Sky (2019)/Her Blue Sky (2019) - Remux-1080p.mkv",
+   "plex": "Her Blue Sky (2019) {tmdb-12345}/Her Blue Sky (2019) - Remux-1080p -GRP.mkv",
+   "simple": "Her Blue Sky (2019)/Her Blue Sky (2019).mkv"
   }
  },
  "House.of.the.Dragon.S02E08.The.Queen.Who.Ever.Was.2160p.MAX.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX": {
@@ -66473,6 +67021,121 @@
    "simple": "Snatch (2000)/Snatch (2000).mkv"
   }
  },
+ "Some Movie [2] 1080p BluRay x264-GRP": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "Bluray-1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": "GRP",
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "some movie 2",
+   "proper": false,
+   "quality": "Bluray-1080p",
+   "raw": "Some Movie [2] 1080p BluRay x264-GRP",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "bluray",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Some Movie [2]",
+   "video_codec": "h264",
+   "year": null
+  },
+  "paths": {
+   "kodi": "Some Movie [2] (2020)/Some Movie [2] (2020) - Bluray-1080p.mkv",
+   "plex": "Some Movie [2] (2020) {tmdb-12345}/Some Movie [2] (2020) - Bluray-1080p x264-GRP.mkv",
+   "simple": "Some Movie [2] (2020)/Some Movie [2] (2020).mkv"
+  }
+ },
  "Some.Movie.EXTENDED.1080p.BluRay.x264-GRP": {
   "decisions": {
    "1080p": {
@@ -80947,6 +81610,526 @@
    "simple": "Top Gear/Top Gear - S10E01.mkv"
   }
  },
+ "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Jukishi | Изгнанный реинкарнированный тяжёлый рыцарь не имеет себе равных в знаниях игры [TV-1] [01-12 из 12] [2026, WEB-DL 1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      1,
+      6
+     ],
+     [
+      1,
+      7
+     ],
+     [
+      1,
+      8
+     ],
+     [
+      1,
+      9
+     ],
+     [
+      1,
+      10
+     ],
+     [
+      1,
+      11
+     ],
+     [
+      1,
+      12
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "WEB 1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      1,
+      6
+     ],
+     [
+      1,
+      7
+     ],
+     [
+      1,
+      8
+     ],
+     [
+      1,
+      9
+     ],
+     [
+      1,
+      10
+     ],
+     [
+      1,
+      11
+     ],
+     [
+      1,
+      12
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      1,
+      6
+     ],
+     [
+      1,
+      7
+     ],
+     [
+      1,
+      8
+     ],
+     [
+      1,
+      9
+     ],
+     [
+      1,
+      10
+     ],
+     [
+      1,
+      11
+     ],
+     [
+      1,
+      12
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      1,
+      6
+     ],
+     [
+      1,
+      7
+     ],
+     [
+      1,
+      8
+     ],
+     [
+      1,
+      9
+     ],
+     [
+      1,
+      10
+     ],
+     [
+      1,
+      11
+     ],
+     [
+      1,
+      12
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      1,
+      6
+     ],
+     [
+      1,
+      7
+     ],
+     [
+      1,
+      8
+     ],
+     [
+      1,
+      9
+     ],
+     [
+      1,
+      10
+     ],
+     [
+      1,
+      11
+     ],
+     [
+      1,
+      12
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "air_date": null,
+   "alt_titles": [
+    "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru",
+    "Jukishi"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "tsuihou sareta tensei juu kishi wa game chishiki de musou suru jukishi",
+   "proper": false,
+   "quality": "WEBDL-1080p",
+   "raw": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Jukishi | Изгнанный реинкарнированный тяжёлый рыцарь не имеет себе равных в знаниях игры [TV-1] [01-12 из 12] [2026, WEB-DL 1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "webdl",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Jukishi | Изгнанный реинкарнированный тяжёлый рыцарь не имеет себе равных в знаниях игры",
+   "video_codec": null,
+   "year": 2026
+  },
+  "paths": {
+   "kodi": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi (2026)/Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi S01E01 - Episode 1.mkv",
+   "plex": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi (2026) {tvdb-67890}/Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi - S01E01 - Episode 1 [WEBDL-1080p].mkv",
+   "simple": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi/Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru Jukishi - S01E01.mkv"
+  }
+ },
+ "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Изгнанный тяжёлый рыцарь [TV-1] [08 из 12] [2026, WEB-DL 1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "WEB 1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    8
+   ],
+   "air_date": null,
+   "alt_titles": [
+    "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "tsuihou sareta tensei juu kishi wa game chishiki de musou suru",
+   "proper": false,
+   "quality": "WEBDL-1080p",
+   "raw": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Изгнанный тяжёлый рыцарь [TV-1] [08 из 12] [2026, WEB-DL 1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "webdl",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Изгнанный тяжёлый рыцарь",
+   "video_codec": null,
+   "year": 2026
+  },
+  "paths": {
+   "kodi": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru (2026)/Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru S01E01 - Episode 1.mkv",
+   "plex": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru (2026) {tvdb-67890}/Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru - S01E01 - Episode 1 [WEBDL-1080p].mkv",
+   "simple": "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru/Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru - S01E01.mkv"
+  }
+ },
  "Two.and.a.Half.Men.S12E16.720p.HDTV.x264-LOL": {
   "decisions": {
    "1080p": {
@@ -81467,6 +82650,121 @@
    "kodi": "Utopia US (2020)/Utopia US S01E01 - Episode 1.mkv",
    "plex": "Utopia US (2020) {tvdb-67890}/Utopia US - S01E01 - Episode 1 [WEBDL-1080p].mkv",
    "simple": "Utopia US/Utopia US - S01E01.mkv"
+  }
+ },
+ "Victor / Victoria (1982) 1080p BluRay x264-GRP": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "Bluray-1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": "GRP",
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "victor victoria",
+   "proper": false,
+   "quality": "Bluray-1080p",
+   "raw": "Victor / Victoria (1982) 1080p BluRay x264-GRP",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "bluray",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Victor / Victoria",
+   "video_codec": "h264",
+   "year": 1982
+  },
+  "paths": {
+   "kodi": "Victor Victoria (1982)/Victor Victoria (1982) - Bluray-1080p.mkv",
+   "plex": "Victor Victoria (1982) {tmdb-12345}/Victor Victoria (1982) - Bluray-1080p x264-GRP.mkv",
+   "simple": "Victor Victoria (1982)/Victor Victoria (1982).mkv"
   }
  },
  "WALL·E (2008) 1080p BluRay x264": {
@@ -90382,6 +91680,150 @@
    "simple": "Show The Movie (2019)/Show The Movie (2019).mkv"
   }
  },
+ "[Group] Show [08][1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    8
+   ],
+   "air_date": null,
+   "alt_titles": [],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": "Group",
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "show",
+   "proper": false,
+   "quality": "Unknown-1080p",
+   "raw": "[Group] Show [08][1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": null,
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Show",
+   "video_codec": null,
+   "year": null
+  },
+  "paths": {
+   "kodi": "Show (2020)/Show S01E01 - Episode 1.mkv",
+   "plex": "Show (2020) {tvdb-67890}/Show - S01E01 - Episode 1 [1080p].mkv",
+   "simple": "Show/Show - S01E01.mkv"
+  }
+ },
  "[Group] Show [1080p]": {
   "decisions": {
    "1080p": {
@@ -91338,6 +92780,152 @@
    "kodi": "Vinland Saga (2020)/Vinland Saga S02E01 - Episode 1.mkv",
    "plex": "Vinland Saga (2020) {tvdb-67890}/Vinland Saga - S02E01 - Episode 1 [1080p].mkv",
    "simple": "Vinland Saga/Vinland Saga - S02E01.mkv"
+  }
+ },
+ "[LoliHouse] 殭屍搜尋中 / Zombie Sagashitemasu [08][WebRip 1080p HEVC-10bit AAC][简繁内封字幕]": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "WEB 1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBRip-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    8
+   ],
+   "air_date": null,
+   "alt_titles": [
+    "Zombie Sagashitemasu"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [
+    "aac"
+   ],
+   "bit_depth": 10,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": "LoliHouse",
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "zombie sagashitemasu",
+   "proper": false,
+   "quality": "WEBRip-1080p",
+   "raw": "[LoliHouse] 殭屍搜尋中 / Zombie Sagashitemasu [08][WebRip 1080p HEVC-10bit AAC][简繁内封字幕]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "webrip",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "殭屍搜尋中 / Zombie Sagashitemasu",
+   "video_codec": "h265",
+   "year": null
+  },
+  "paths": {
+   "kodi": "Zombie Sagashitemasu (2020)/Zombie Sagashitemasu S01E01 - Episode 1.mkv",
+   "plex": "Zombie Sagashitemasu (2020) {tvdb-67890}/Zombie Sagashitemasu - S01E01 - Episode 1 [WEBRip-1080p].mkv",
+   "simple": "Zombie Sagashitemasu/Zombie Sagashitemasu - S01E01.mkv"
   }
  },
  "[New-raws] Dandadan - 07 [1080p] [AMZN].mkv": {
@@ -93201,6 +94789,750 @@
    "simple": "x264-GRP (2020)/x264-GRP (2020).mkv"
   }
  },
+ "Брат 2 / Brat 2 (2000) BDRip 1080p": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "Bluray-1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [
+    "Brat 2"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "2 brat 2",
+   "proper": false,
+   "quality": "Bluray-1080p",
+   "raw": "Брат 2 / Brat 2 (2000) BDRip 1080p",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "bluray",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Брат 2 / Brat 2",
+   "video_codec": null,
+   "year": 2000
+  },
+  "paths": {
+   "kodi": "2 Brat 2 (2000)/2 Brat 2 (2000) - Bluray-1080p.mkv",
+   "plex": "2 Brat 2 (2000) {tmdb-12345}/2 Brat 2 (2000) - Bluray-1080p.mkv",
+   "simple": "2 Brat 2 (2000)/2 Brat 2 (2000).mkv"
+  }
+ },
+ "Король Талсы / Tulsa King  / S4E1-7 of 10 (2026) WEB-DL [H.265/2160p] [4K, SDR, 10-bit]  HDRezka, Lostfilm (обновляемая)": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      4,
+      1
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      4,
+      3
+     ],
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      6
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-2160p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      4,
+      1
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      4,
+      3
+     ],
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      6
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-2160p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "WEB 2160p"
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      4,
+      1
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      4,
+      3
+     ],
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      6
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-2160p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      4,
+      1
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      4,
+      3
+     ],
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      6
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-2160p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      4,
+      1
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      4,
+      3
+     ],
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      6
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    "formats": [],
+    "quality": "WEBDL-2160p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [
+    "Tulsa King"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": 10,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "tulsa king",
+   "proper": false,
+   "quality": "WEBDL-2160p",
+   "raw": "Король Талсы / Tulsa King  / S4E1-7 of 10 (2026) WEB-DL [H.265/2160p] [4K, SDR, 10-bit]  HDRezka, Lostfilm (обновляемая)",
+   "repack": false,
+   "resolution": 2160,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [
+    4
+   ],
+   "source": "webdl",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Король Талсы / Tulsa King",
+   "video_codec": "h265",
+   "year": 2026
+  },
+  "paths": {
+   "kodi": "Король Талсы - Tulsa King (2026)/Король Талсы - Tulsa King S04E01E07 - Episode 1 + Episode 2 + Episode 3 + Episode 4 + Episode 5 + Episode 6 + Episode 7.mkv",
+   "plex": "Король Талсы - Tulsa King (2026) {tvdb-67890}/Король Талсы - Tulsa King - S04E01-E07 - Episode 1 + Episode 2 + Episode 3 + Episode 4 + Episode 5 + Episode 6 + Episode 7 [WEBDL-2160p].mkv",
+   "simple": "Король Талсы - Tulsa King/Король Талсы - Tulsa King - S04E01-E07.mkv"
+  }
+ },
+ "Москва слезам не верит / Moscow Does Not Believe in Tears [1979] 1080p": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [
+    "Moscow Does Not Believe in Tears"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "moscow does not believe in tears",
+   "proper": false,
+   "quality": "Unknown-1080p",
+   "raw": "Москва слезам не верит / Moscow Does Not Believe in Tears [1979] 1080p",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": null,
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Москва слезам не верит / Moscow Does Not Believe in Tears",
+   "video_codec": null,
+   "year": 1979
+  },
+  "paths": {
+   "kodi": "Moscow Does Not Believe in Tears (1979)/Moscow Does Not Believe in Tears (1979) - 1080p.mkv",
+   "plex": "Moscow Does Not Believe in Tears (1979) {tmdb-12345}/Moscow Does Not Believe in Tears (1979) - 1080p.mkv",
+   "simple": "Moscow Does Not Believe in Tears (1979)/Moscow Does Not Believe in Tears (1979).mkv"
+  }
+ },
+ "Терминатор / The Terminator [1984, BDRip 1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "Bluray-1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "Bluray-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [
+    "The Terminator"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "the terminator",
+   "proper": false,
+   "quality": "Bluray-1080p",
+   "raw": "Терминатор / The Terminator [1984, BDRip 1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "bluray",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Терминатор / The Terminator",
+   "video_codec": null,
+   "year": 1984
+  },
+  "paths": {
+   "kodi": "The Terminator (1984)/The Terminator (1984) - Bluray-1080p.mkv",
+   "plex": "The Terminator (1984) {tmdb-12345}/The Terminator (1984) - Bluray-1080p.mkv",
+   "simple": "The Terminator (1984)/The Terminator (1984).mkv"
+  }
+ },
+ "Фильм / The Film [12+] [2021, WEB-DL 1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "WEB 1080p"
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [],
+    "formats": [],
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [],
+   "air_date": null,
+   "alt_titles": [
+    "The Film"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "movie",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "the film",
+   "proper": false,
+   "quality": "WEBDL-1080p",
+   "raw": "Фильм / The Film [12+] [2021, WEB-DL 1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": "webdl",
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "Фильм / The Film",
+   "video_codec": null,
+   "year": 2021
+  },
+  "paths": {
+   "kodi": "The Film (2021)/The Film (2021) - WEBDL-1080p.mkv",
+   "plex": "The Film (2021) {tmdb-12345}/The Film (2021) - WEBDL-1080p.mkv",
+   "simple": "The Film (2021)/The Film (2021).mkv"
+  }
+ },
  "【www.site.com】Movie.2020.1080p.BluRay.x264-GRP": {
   "decisions": {
    "1080p": {
@@ -93458,6 +95790,152 @@
    "kodi": "Show (2020)/Show S01E01 - Episode 1.mkv",
    "plex": "Show (2020) {tvdb-67890}/Show - S01E01 - Episode 1 [1080p].mkv",
    "simple": "Show/Show - S01E01.mkv"
+  }
+ },
+ "殭屍搜尋中 / Zombie Sagashitemasu [08][1080p]": {
+  "decisions": {
+   "1080p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "2160p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "480p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "720p": {
+    "accepted": false,
+    "cutoff_met": false,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [
+     "quality_not_allowed"
+    ],
+    "score": 0,
+    "season_pack": false,
+    "tier": null
+   },
+   "Any": {
+    "accepted": true,
+    "cutoff_met": true,
+    "episodes": [
+     [
+      1,
+      8
+     ]
+    ],
+    "formats": [],
+    "quality": "Unknown-1080p",
+    "rejections": [],
+    "score": 0,
+    "season_pack": false,
+    "tier": "1080p"
+   }
+  },
+  "parsed": {
+   "absolute_episodes": [
+    8
+   ],
+   "air_date": null,
+   "alt_titles": [
+    "Zombie Sagashitemasu"
+   ],
+   "atmos": false,
+   "audio_channels": null,
+   "audio_codecs": [],
+   "bit_depth": null,
+   "complete_series": false,
+   "dubbed": false,
+   "edition": null,
+   "episodes": [],
+   "extension": null,
+   "full_season": false,
+   "group": null,
+   "hardcoded_subs": false,
+   "hash": null,
+   "hdr": [],
+   "hybrid": false,
+   "internal": false,
+   "languages": [],
+   "limited": false,
+   "media_type": "series",
+   "modifier": null,
+   "multi_language": false,
+   "normalized_title": "zombie sagashitemasu",
+   "proper": false,
+   "quality": "Unknown-1080p",
+   "raw": "殭屍搜尋中 / Zombie Sagashitemasu [08][1080p]",
+   "repack": false,
+   "resolution": 1080,
+   "revision": {
+    "real": 0,
+    "version": 1
+   },
+   "sample": false,
+   "seasons": [],
+   "source": null,
+   "streaming_service": null,
+   "subtitle_languages": [],
+   "three_d": false,
+   "title": "殭屍搜尋中 / Zombie Sagashitemasu",
+   "video_codec": null,
+   "year": null
+  },
+  "paths": {
+   "kodi": "Zombie Sagashitemasu (2020)/Zombie Sagashitemasu S01E01 - Episode 1.mkv",
+   "plex": "Zombie Sagashitemasu (2020) {tvdb-67890}/Zombie Sagashitemasu - S01E01 - Episode 1 [1080p].mkv",
+   "simple": "Zombie Sagashitemasu/Zombie Sagashitemasu - S01E01.mkv"
   }
  }
 }

@@ -49,6 +49,17 @@ class TitleSummary(BaseModel):
     poster_url: str | None = None
     rating: float | None = None  # 0-10 (TMDB's users; TVmaze, Trakt): none under MIN_VOTES
     votes: int | None = None  # how many rated it, when the source says
+    animation: bool | None = None  # TMDB's genre says so (None: not known)
+
+
+def summary_of(detail: BaseModel) -> TitleSummary:
+    """A movie's or show's details as a search result would give it (its genres say
+    whether it's animation)."""
+    out = TitleSummary.model_validate(detail.model_dump(include=set(TitleSummary.model_fields)))
+    genres = getattr(detail, "genres", None)
+    if isinstance(genres, list) and out.animation is None:
+        out.animation = "Animation" in genres
+    return out
 
 
 class CastMember(BaseModel):

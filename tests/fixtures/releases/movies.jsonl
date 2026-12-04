@@ -214,3 +214,5 @@
 {"name": "Heat 1995 3840x2160 WEB-DL HEVC", "title": "Heat", "type": "movie", "resolution": 2160}
 {"name": "Heat.1995.360p.WEB.x264-GRP", "title": "Heat", "type": "movie", "resolution": 360}
 {"name": "Heat.1995.1080p.x264-GRP", "title": "Heat", "type": "movie", "quality": "Unknown-1080p", "source": null}
+{"name": "Her Blue Sky BD Remux", "title": "Her Blue Sky", "type": "movie", "source": "bluray", "modifier": "remux"}
+{"name": "Her.Blue.Sky.2019.BD.Remux.1080p-GRP", "title": "Her Blue Sky", "type": "movie", "year": 2019, "modifier": "remux"}

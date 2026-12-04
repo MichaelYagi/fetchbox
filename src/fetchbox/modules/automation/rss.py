@@ -141,7 +141,7 @@ async def rss_sync(auto: AutoSearch) -> dict[str, Any]:
     wanted = await auto.media.wanted_for([t.id for t in titles if t.kind == "movie"])
     index: dict[str, list[Title]] = defaultdict(list)
     for t in titles:
-        for key in {title_key(n) for n in _names(t)}:
+        for key in {title_key(n) for n in _names(t)} - {""}:  # (no Latin letters: no key)
             index[key].append(t)
 
     # releases per (title, season); None: a movie, or episodes found by date/number

@@ -291,7 +291,9 @@ async def test_most_downloaded_uses_the_indexers_ids(
     await trending.sync()
     got = (await c.get("/trending", params={"kind": "movie"})).json()["items"]
     matched = {i["search"]: (i["summary"] or {}).get("tmdb_id") for i in got}
-    assert matched == {"Kokurojo": 438631, "Duna Prima Parte": 438631}, matched
+    # both are Dune: one card, its people and releases added up (the busier's name first)
+    assert matched == {"Kokurojo": 438631}, matched
+    assert got[0]["releases"] == 2 and got[0]["downloading"] == 90 + 12 - 50 - 10
 
 
 def _stub_discovery(hits: list[Any], details: dict[int, list[str]]) -> Any:
@@ -329,3 +331,331 @@ async def test_matching_by_name_other_names_and_short_names() -> None:
     svc.discovery = _stub_discovery([{"tmdb_id": 2, "name": "Tony", "year": 2025}], {2: []})
     g = Group("tonydiariodiungiovanecuoco|2025", "Tony Diario Di Un Giovane Cuoco", 2025)
     assert await svc._by_name("movie", g) is None
+
+
+# ---- names in two scripts, bracketed episodes, a film's subtitle ----------------------------
+
+ZOMBIE = "[LoliHouse] 殭屍搜尋中 / Zombie Sagashitemasu [08][WebRip 1080p HEVC-10bit AAC]"
+KURUMI = "FX战士久留美 / FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]"
+KNIGHT = (
+    "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Jukishi | Изгнанный "
+    "реинкарнированный тяжёлый рыцарь не имеет себе равных в знаниях игры [TV-1] "
+    "[01-12 из 12] [2026, WEB-DL 1080p]"
+)
+
+
+def test_reading_names_in_two_scripts() -> None:
+    from fetchbox.modules.trending.names import search_text
+
+    for name in (ZOMBIE, KURUMI, KNIGHT):
+        assert read_video("movie", name) is None, name  # an episode: a show, not a film
+        r = read_video("series", name)
+        assert r is not None and "[" not in r.label, (name, r)
+    zombie = read_video("series", ZOMBIE)
+    assert zombie is not None and zombie.label == "殭屍搜尋中 / Zombie Sagashitemasu"
+    # what an unmatched card searches Add for: its name in Latin letters, else as written
+    assert search_text("殭屍搜尋中 / Zombie Sagashitemasu") == "Zombie Sagashitemasu"
+    assert search_text("Tsuihou Sareta Tensei | Jukishi | Изгнанный") == "Tsuihou Sareta Tensei"
+    assert search_text("殭屍搜尋中") == "殭屍搜尋中"
+    assert search_text("Victor / Victoria") == "Victor / Victoria"
+
+
+def _by_query(answers: dict[str, list[dict[str, Any]]], details: dict[int, list[str]],
+              asked: list[str]) -> Any:  # fmt: skip
+    from fetchbox.providers.metadata import TitleSummary
+
+    class Stub:
+        async def search(self, q: str, kind: str, year: int | None) -> list[Any]:
+            asked.append(q)
+            return [TitleSummary(kind=kind, **h) for h in answers.get(q, [])]  # type: ignore[arg-type]
+
+        async def movie(self, tmdb_id: int) -> Any:
+            return SimpleNamespace(alt_titles=details.get(tmdb_id, []))
+
+        series = movie
+
+    return Stub()
+
+
+async def test_matching_names_in_two_scripts() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    kurumi = {"tmdb_id": 7, "name": "FX Fighter Kurumi-chan", "original_name": "FX戦士くるみちゃん",
+              "year": 2026}  # fmt: skip
+    asked: list[str] = []
+    # TMDB finds it only by one of its names (the Chinese one); its other names say which
+    svc.discovery = _by_query({"FX战士久留美": [kurumi]}, {7: ["FX Senshi Kurumi chan"]}, asked)
+    hit = await svc._by_name("series", Group("k", "FX战士久留美 / FX Senshi Kurumi-chan", None))
+    assert hit is not None and hit.tmdb_id == 7
+    assert asked[0] == "FX战士久留美 / FX Senshi Kurumi-chan"  # the whole name first
+    # found, but none of its names is one of the release's: unmatched, never a guess
+    svc.discovery = _by_query({"FX战士久留美": [kurumi]}, {7: []}, [])
+    assert (
+        await svc._by_name("series", Group("k", "FX战士久留美 / FX Senshi Kurumi-chan", None))
+        is None
+    )
+
+    knight = {"tmdb_id": 8, "name": "The Exiled Heavy Knight Knows How to Game the System",
+              "original_name": "追放された転生重騎士はゲーム知識で無双する",
+              "year": 2026}  # fmt: skip
+    romaji = "Tsuihou sareta Tensei Juukishi wa Game Chishiki de Musou suru"
+    svc.discovery = _by_query({"Jukishi": [knight]}, {8: [romaji, "jukishi"]}, [])
+    label = ("Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru | Jukishi"
+             " | Изгнанный рыцарь")  # fmt: skip
+    hit = await svc._by_name("series", Group("k", label, 2026))
+    assert hit is not None and hit.tmdb_id == 8
+
+    # a name only in Latin letters is one name: "Victor / Victoria" isn't searched as "Victor"
+    asked = []
+    svc.discovery = _by_query(
+        {"Victor": [{"tmdb_id": 9, "name": "Victor", "year": 1982}]}, {}, asked
+    )
+    assert await svc._by_name("movie", Group("k", "Victor / Victoria", 1982)) is None
+    assert "Victor" not in asked
+
+
+async def test_matching_a_films_subtitle() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    conan = {"tmdb_id": 29, "name": "Detective Conan: Fallen Angel of the Highway",
+             "original_name": "名探偵コナン ハイウェイの堕天使", "year": 2026}  # fmt: skip
+    svc.discovery = _by_query({"Fallen Angel of the Highway": [conan]}, {29: []}, [])
+    label = "Detective Conan Movie 29 - Fallen Angel of the Highway"
+    hit = await svc._by_name("movie", Group("k", label, 2026))
+    assert hit is not None and hit.tmdb_id == 29
+    # the subtitle alone isn't enough: the name must begin with the film's own, in its year
+    assert await svc._by_name("movie", Group("k", label, 2019)) is None
+    other = "Lupin the Third Movie 3 - Fallen Angel of the Highway"
+    assert await svc._by_name("movie", Group("k", other, 2026)) is None
+
+
+async def test_what_today_shows_is_matched_too() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    week = [Group(f"w{i}", f"W{i}", None) for i in range(50)]
+    day = [Group("d0", "D0", None), week[3]]
+
+    async def groups(kind: str, window: str = "week") -> list[Group]:
+        return day if window == "day" else week
+
+    svc.groups = groups  # type: ignore[method-assign]
+    from fetchbox.modules.trending.service import MATCH_TOP
+
+    week = [Group(f"w{i}", f"W{i}", None) for i in range(MATCH_TOP + 10)]
+    day[1] = week[3]
+    keys = [g.key for g in await svc._shown("movie")]
+    assert keys[:MATCH_TOP] == [f"w{i}" for i in range(MATCH_TOP)] and keys[MATCH_TOP:] == ["d0"]
+
+
+async def test_releases_read_before_are_read_again(server: Running) -> None:
+    """A release stored as a film under its old reading ("Name [08]") becomes the show's."""
+    from fetchbox.core.db import utcnow
+    from fetchbox.modules.trending.models import TrendingRelease
+
+    trending = server.app.state.trending
+    now = utcnow()
+    async with trending.db.sessionmaker() as s:
+        s.add(TrendingRelease(kind="movie", key="zombiesagashitemasu08|", source_id="x",
+                              name=ZOMBIE, label="殭屍搜尋中 / Zombie Sagashitemasu [08]",
+                              first_seen=now, last_seen=now, leechers=70))  # fmt: skip
+        s.add(TrendingRelease(kind="movie", key="dune|2021", source_id="x",
+                              name="Dune.2021.1080p.WEB-DL-FLUX", label="Dune", year=2021,
+                              first_seen=now, last_seen=now))  # fmt: skip
+        await s.commit()
+    await trending._reread()
+    movies = await trending.groups("movie", "week")
+    shows = await trending.groups("series", "week")
+    assert [g.key for g in movies] == ["dune|2021"]
+    assert [(g.key, g.label, g.leechers) for g in shows] == [
+        ("zombiesagashitemasu", "殭屍搜尋中 / Zombie Sagashitemasu", 70)]  # fmt: skip
+
+
+async def test_matching_with_every_name_the_releases_use() -> None:
+    """Real names from the feeds: a group's releases may name it differently (romaji in one,
+    Chinese in another); TMDB finds it by one, its other names confirm it."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    knight = {"tmdb_id": 8, "name": "The Exiled Heavy Knight Knows How to Game the System",
+              "year": 2026}  # fmt: skip
+    romaji = "Tsuihou sareta Tensei Juukishi wa Game Chishiki de Musou suru"
+    svc.discovery = _by_query({"被放逐的重骑士用游戏知识开无双": [knight]}, {8: [romaji]}, [])
+    g = Group("k", "Tsuihou Sareta Tensei Juu Kishi wa Game Chishiki de Musou Suru", None)
+    g.labels.update({g.label: 50, f"被放逐的重骑士用游戏知识开无双 / {romaji}": 30})
+    hit = await svc._by_name("series", g)
+    assert hit is not None and hit.tmdb_id == 8
+
+
+async def test_matching_names_in_their_own_script() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    mage = {"tmdb_id": 9, "name": "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life",
+            "original_name": "追放されたチート付与魔術師は", "year": 2026}  # fmt: skip
+    chinese = "被放逐的作弊赋予魔术师享受随心所欲的第二人生"
+    asked: list[str] = []
+    svc.discovery = _by_query({chinese + "。": [mage]}, {9: [chinese + "。", "Chii Fuyo"]}, asked)
+    # its Chinese name and a romanised short name, no " / " between: each is tried
+    hit = await svc._by_name("series", Group("k", f"{chinese}。 Chiifuyo", None))
+    assert hit is not None and hit.tmdb_id == 9
+    # by its whole name in its own script alone (no Latin name to compare): found
+    svc.discovery = _by_query({chinese + "。": [mage]}, {9: [chinese + "。"]}, [])
+    hit = await svc._by_name("series", Group("k", f"{chinese}。", None))
+    assert hit is not None and hit.tmdb_id == 9
+    # a part of it isn't its name: unmatched
+    svc.discovery = _by_query({"被放逐的": [mage]}, {9: [chinese + "。"]}, [])
+    assert await svc._by_name("series", Group("k", "被放逐的", None)) is None
+
+
+async def test_a_shows_release_year_is_its_seasons() -> None:
+    """Russian trackers name a show with the season's year: Tulsa King (2022), season 4 in
+    2026. A show that began that year or before is it; of two, the closer."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    tulsa = {"tmdb_id": 10, "name": "Tulsa King", "year": 2022}
+    svc.discovery = _by_query({"Tulsa King": [tulsa]}, {}, [])
+    hit = await svc._by_name("series", Group("k", "Король Талсы / Tulsa King", 2026))
+    assert hit is not None and hit.tmdb_id == 10
+    # a show that began after the release's year isn't it
+    svc.discovery = _by_query({"Tulsa King": [{**tulsa, "year": 2029}]}, {}, [])
+    assert await svc._by_name("series", Group("k", "Король Талсы / Tulsa King", 2026)) is None
+    # two of the name: the one whose start is closest to the release's year
+    who = [{"tmdb_id": 1, "name": "Doctor Who", "year": 1963},
+           {"tmdb_id": 2, "name": "Doctor Who", "year": 2005}]  # fmt: skip
+    svc.discovery = _by_query({"Doctor Who": who}, {}, [])
+    hit = await svc._by_name("series", Group("k", "Doctor Who", 2005))
+    assert hit is not None and hit.tmdb_id == 2
+    # a film's year is still its own (within one)
+    svc.discovery = _by_query({"Hideous Kinky": [{"tmdb_id": 3, "name": "Hideous Kinky",
+                                                  "year": 1999}]}, {}, [])  # fmt: skip
+    assert await svc._by_name("movie", Group("k", "Hideous Kinky", 1998)) is not None
+    assert await svc._by_name("movie", Group("k", "Hideous Kinky", 2005)) is None
+
+
+async def test_a_films_subtitle_without_its_year() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    conan = {"tmdb_id": 29, "name": "Detective Conan: Fallen Angel of the Highway", "year": 2026}
+    svc.discovery = _by_query({"Fallen Angel of the Highway": [conan]}, {29: []}, [])
+    label = "Detective Conan Movie 29 - Fallen Angel of the Highway"
+    hit = await svc._by_name("movie", Group("k", label, None))  # the only one: it
+    assert hit is not None and hit.tmdb_id == 29
+    two = [conan, {**conan, "tmdb_id": 30, "year": 2027}]
+    svc.discovery = _by_query({"Fallen Angel of the Highway": two}, {29: [], 30: []}, [])
+    assert await svc._by_name("movie", Group("k", label, None)) is None  # two: unsure
+
+
+def test_cards_of_one_title_are_one() -> None:
+    """Releases named in English and in romaji are two groups of one show: one card, its
+    people added up, ranked again by the total."""
+    from fetchbox.modules.trending.router import TrendingItem, merge_same
+    from fetchbox.providers.metadata import TitleSummary
+
+    show = TitleSummary(kind="series", tmdb_id=1, name="The Apothecary Diaries", year=2023)
+
+    def card(key: str, n: int, summary: TitleSummary | None, q: str) -> TrendingItem:
+        return TrendingItem(key=key, name=key, downloading=n, sharing=0, grabs=0, releases=2,
+                            qualities=[q], search=key, summary=summary)  # fmt: skip
+
+    items = [
+        card("apothecarydiaries", 2700, show, "WEBDL-1080p"),
+        card("jojo", 459, TitleSummary(kind="series", tmdb_id=2, name="JoJo", year=2012), "x"),
+        card("kusuriyanohitorigoto", 2400, show, "WEBDL-720p"),
+        card("unknown", 3000, None, "y"),
+    ]
+    out = merge_same(items)
+    assert [i.key for i in out] == ["apothecarydiaries", "unknown", "jojo"]
+    assert out[0].downloading == 5100 and out[0].releases == 4
+    assert out[0].qualities == ["WEBDL-1080p", "WEBDL-720p"]
+
+
+async def test_another_name_in_brackets() -> None:
+    """ "JoJo's Bizarre Adventure (JoJo no Kimyou na Bouken)": its name fits the title's
+    (score.py); "Obscure Film (Director's Cut)" isn't the film "Director's Cut"."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    jojo = {"tmdb_id": 45790, "name": "JoJo's Bizarre Adventure", "year": 2012}
+    svc.discovery = _by_query({"JoJo's Bizarre Adventure": [jojo]}, {45790: []}, [])
+    g = Group("k", "JoJo's Bizarre Adventure (JoJo no Kimyou na Bouken)", None)
+    hit = await svc._by_name("series", g)
+    assert hit is not None and hit.tmdb_id == 45790
+    # the bracket's name alone: only when it's one of the title's other names
+    other = {"tmdb_id": 7, "name": "Director's Cut", "year": 2016}
+    svc.discovery = _by_query({"Director's Cut": [other]}, {7: []}, [])
+    assert await svc._by_name("movie", Group("k", "Obscure Film (Director's Cut)", 2016)) is None
+    # a short tag isn't a name: "(Pilot)" is searched as nothing on its own
+    asked: list[str] = []
+    svc.discovery = _by_query({}, {}, asked)
+    await svc._by_name("series", Group("k", "Hunter x Hunter (Pilot)", None))
+    assert "Pilot" not in asked
+
+
+async def test_a_daily_shows_short_name() -> None:
+    """ "Jimmy Fallon 2026 12 03": a dated release by its host's name is the one talk or news
+    show of that name still airing (The Tonight Show Starring Jimmy Fallon)."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    shows = [{"tmdb_id": 1, "name": "The Tonight Show Starring Jimmy Fallon", "year": 2014},
+             {"tmdb_id": 2, "name": "Late Night with Jimmy Fallon", "year": 2009},
+             {"tmdb_id": 3, "name": "On Brand with Jimmy Fallon", "year": 2025}]  # fmt: skip
+    about = {1: ("Returning Series", ["Comedy", "Talk"]), 2: ("Ended", ["Comedy", "Talk"]),
+             3: ("Canceled", ["Reality"])}  # fmt: skip
+
+    class Stub:
+        async def search(self, q: str, kind: str, year: int | None) -> list[Any]:
+            from fetchbox.providers.metadata import TitleSummary
+
+            return [TitleSummary(kind="series", **h) for h in shows]  # type: ignore[arg-type]
+
+        async def series(self, tmdb_id: int) -> Any:
+            status, genres = about[tmdb_id]
+            return SimpleNamespace(alt_titles=[], status=status, genres=genres)
+
+    svc.discovery = Stub()
+    g = Group("jimmyfallon", "Jimmy Fallon", None)
+    g.details["2026-12-03"] += 1
+    hit = await svc._by_name("series", g)
+    assert hit is not None and hit.tmdb_id == 1
+    # not a dated release (an episode, a season): no such guess
+    g = Group("jimmyfallon", "Jimmy Fallon", None)
+    g.details["S01E01"] += 1
+    assert await svc._by_name("series", g) is None
+    # two still airing: unsure
+    about[2] = ("Returning Series", ["Talk"])
+    g = Group("jimmyfallon", "Jimmy Fallon", None)
+    g.details["2026-12-03"] += 1
+    assert await svc._by_name("series", g) is None
+
+
+async def test_a_name_tmdb_writes_with_a_times_sign() -> None:
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    pilot = {"tmdb_id": 583315, "name": "Hunter \u00d7 Hunter Pilot", "year": 1998}
+    svc.discovery = _by_query({"Hunter x Hunter (Pilot)": [pilot]}, {583315: []}, [])
+    hit = await svc._by_name("movie", Group("k", "Hunter x Hunter (Pilot)", 1998))
+    assert hit is not None and hit.tmdb_id == 583315
+
+
+async def test_whats_out_over_what_isnt_yet() -> None:
+    """ "Kusuriya no Hitorigoto (The Apothecary Diaries)": the anime, not the live-action
+    version still in production (no year yet): releases mean it has come out."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    anime = {"tmdb_id": 220542, "name": "The Apothecary Diaries", "year": 2023}
+    live = {"tmdb_id": 333686, "name": "The Apothecary Diaries", "year": None}
+    svc.discovery = _by_query(
+        {"Kusuriya no Hitorigoto": [anime, live]},
+        {220542: ["Kusuriya no Hitorigoto"], 333686: ["Kusuriya no Hitorigoto"]}, [],
+    )  # fmt: skip
+    g = Group("k", "Kusuriya no Hitorigoto (The Apothecary Diaries)", None)
+    hit = await svc._by_name("series", g)
+    assert hit is not None and hit.tmdb_id == 220542

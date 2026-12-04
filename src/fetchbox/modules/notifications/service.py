@@ -69,7 +69,8 @@ EVENTS: dict[str, tuple[str, bool, Maker]] = {
         f"Upgraded {d.get('name', '')}", d.get("path") or "", "success")),
     "download.failed": ("A download failed", True, lambda d: (
         f"Download failed: {d.get('name', '')}",
-        (d.get("error") or "") + "\nFetchbox looks for another release.", "error")),
+        (d.get("error") or "") + ("" if d.get("in_library") is False
+                                  else "\nFetchbox looks for another release."), "error")),
     "import.failed": ("A finished download couldn't be imported", True, lambda d: (
         f"Couldn't import {d.get('name', '')}", d.get("error") or "", "warning")),
     "storage.offline": ("A library folder is offline or unmounted", True, lambda d: (

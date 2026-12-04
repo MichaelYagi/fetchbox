@@ -7,13 +7,17 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from fetchbox.modules.auth.deps import require
+from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.releases.offered import OfferedOut, offered
+from fetchbox.modules.releases.service import ReleasesService
+from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.popular import PopularLists
-from fetchbox.modules.trending.service import TRENDING_JOB, TrendingService, best
-from fetchbox.providers.metadata import TitleSummary
+from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
+from fetchbox.providers.indexers import ReleaseCandidate
+from fetchbox.providers.metadata import TitleSummary, summary_of
 
 router = APIRouter(prefix="/trending", tags=["trending"])
 _read = [Depends(require("discovery:read"))]
@@ -68,6 +72,21 @@ class TrendingItem(BaseModel):
     album: TrendingAlbum | None = None
     hit: TrendingHit | None = Field(None, description="A plugin's kind: its search result")
     search: str = Field(description="Not matched: what to search for on Add")
+    kind: str = Field("", description="Which list it's of (POST /trending/match takes it)")
+    anime: bool = Field(
+        False,
+        description="Shows: anime (most of its releases are in the indexers' anime category, "
+        "or TMDB has it as Japanese animation)",
+    )
+    unidentified: bool = Field(
+        False,
+        description="Tried, and no title found: download one of its releases as it is "
+        "(GET /trending/releases), not added to the library",
+    )
+
+
+class FoundItem(TrendingItem):
+    offered: list[OfferedOut] = Field(description="Its releases, best (busiest) first")
 
 
 class TrendingOut(BaseModel):
@@ -76,6 +95,11 @@ class TrendingOut(BaseModel):
     updated_at: datetime | None = Field(description="When the feeds were last read")
     reading: bool = Field(description="The feeds are being read now")
     items: list[TrendingItem]
+
+
+class OfferedList(BaseModel):
+    folder: str | None = Field(description="Where Other downloads go (None: the client's own)")
+    releases: list[OfferedOut] = Field(description="Busiest first: the first is the best")
 
 
 class TrendingKind(BaseModel):
@@ -88,6 +112,51 @@ def _svc(request: Request) -> TrendingService:
     return svc
 
 
+@router.get(
+    "/releases", response_model=OfferedList, dependencies=[Depends(require("releases:read"))]
+)
+async def trending_releases(
+    request: Request,
+    kind: str = Query("movie", max_length=40),
+    key: str = Query(min_length=1, max_length=300),
+    window: Literal["day", "week"] = "week",
+) -> OfferedList:
+    """A title's releases from Most downloaded, to download one as it is (one Fetchbox
+    couldn't identify): busiest first."""
+    svc: ReleasesService = request.app.state.releases
+    cats = next((c for k, _, c in _svc(request).kinds() if k == kind), ())
+
+    async def find(name: str) -> list[ReleaseCandidate]:
+        _n, found, _failures = await svc.find_text(name, kind, tuple(cats))
+        return found
+
+    found = await _svc(request).releases_of(kind, key, window, find=find)
+    return OfferedList(
+        folder=await request.app.state.downloads.other_folder(),
+        releases=[offered(svc, c, kind) for c in found],
+    )
+
+
+class TrendingChoiceIn(BaseModel):
+    kind: Literal["movie", "series"]
+    key: str = Field(min_length=1, max_length=300, description="The card's key")
+    tmdb_id: int | None = Field(description="The title it is; null: none (not identified)")
+
+
+@router.post("/match", status_code=204, dependencies=_write)
+async def choose_title(body: TrendingChoiceIn, request: Request) -> Response:
+    """ "Not this? Choose the title": what a Most downloaded card (or an indexer search's)
+    is, chosen by hand. Kept for that name; matching again doesn't change it."""
+    summary = None
+    if body.tmdb_id is not None:
+        discovery = request.app.state.discovery
+        d = await (discovery.movie(body.tmdb_id) if body.kind == "movie"
+                   else discovery.series(body.tmdb_id))  # fmt: skip
+        summary = summary_of(d)
+    await _svc(request).choose(body.kind, body.key, summary)
+    return Response(status_code=204)
+
+
 @router.get("/kinds", response_model=list[TrendingKind], dependencies=_read)
 async def trending_kinds(request: Request) -> list[TrendingKind]:
     """The media types Most downloaded reads: movies, TV, music and each running plugin's
@@ -95,12 +164,96 @@ async def trending_kinds(request: Request) -> list[TrendingKind]:
     return [TrendingKind(id=k, name=n) for k, n, _ in _svc(request).kinds()]
 
 
+def trending_item(
+    g: Any, m: dict[str, Any], owned: dict[str, str], *, unidentified: bool = False, kind: str = ""
+) -> TrendingItem:
+    """A group of releases as a title: what it was matched to, else as its name says."""
+    item = TrendingItem(
+        key=g.key, name=g.label, year=g.year, detail=best(g.details, 1)[0] if g.details
+        else None, downloading=g.leechers, sharing=g.seeders, grabs=g.grabs,
+        releases=g.releases, qualities=best(g.qualities), newest_at=g.newest,
+        search=search_text(g.label), unidentified=unidentified, kind=kind,
+        anime=kind == "series" and g.anime * 2 >= max(g.releases, 1) and g.anime > 0,
+    )  # fmt: skip
+    if "summary" in m:
+        item.summary = TitleSummary.model_validate(m["summary"])
+        if kind == "series" and item.summary.animation and item.summary.original_language == "ja":
+            item.anime = True
+        item.name, item.year = item.summary.name, item.summary.year or item.year
+        item.poster_url = item.summary.poster_url
+        item.title_id = owned.get(str(item.summary.tmdb_id))
+    elif "artist" in m:
+        item.artist = TrendingArtist.model_validate({"in_library": None, **m["artist"]})
+        item.album = TrendingAlbum.model_validate(m["album"])
+        item.name, item.detail = item.artist.name, item.album.name
+        item.year = item.album.year or item.year
+        item.poster_url = m.get("cover_url")
+        item.title_id = item.artist.in_library = owned.get(item.artist.mbid)
+    elif "hit" in m:
+        item.hit = TrendingHit.model_validate(
+            {"year": None, "overview": "", "poster_url": None, **m["hit"]}
+        )
+        item.name, item.year = item.hit.name, item.hit.year or item.year
+        item.poster_url = item.hit.poster_url
+        item.title_id = item.hit.title_id = owned.get(item.hit.ref)
+    return item
+
+
+def _which(i: TrendingItem) -> str | None:
+    """The title a card is (None: not identified)."""
+    if i.summary is not None:
+        return f"{i.summary.kind}:{i.summary.tmdb_id}"
+    if i.album is not None and i.album.mbid:
+        return f"album:{i.album.mbid}"
+    if i.artist is not None:
+        return f"artist:{i.artist.mbid}"
+    return f"hit:{i.hit.ref}" if i.hit is not None else None
+
+
+def _busy(i: TrendingItem) -> int:
+    return i.downloading + i.sharing + i.grabs
+
+
+def merge_same[T: TrendingItem](items: list[T]) -> list[T]:
+    """Cards that are the same title are one: releases named in English and in romaji
+    ("The Apothecary Diaries", "Kusuriya no Hitorigoto") are two groups of one show. Their
+    people are added up, and the list ranked again."""
+    out: list[T] = []
+    by: dict[str, T] = {}
+    for i in items:
+        which = _which(i)
+        first = by.get(which) if which else None
+        if first is None:
+            if which:
+                by[which] = i
+            out.append(i)
+            continue
+        first.downloading += i.downloading
+        first.sharing += i.sharing
+        first.grabs += i.grabs
+        first.releases += i.releases
+        first.anime = first.anime or i.anime  # (romaji releases in the anime category)
+        first.qualities = list(dict.fromkeys([*first.qualities, *i.qualities]))[:3]
+        if i.newest_at and (first.newest_at is None or i.newest_at > first.newest_at):
+            first.newest_at = i.newest_at
+        if isinstance(first, FoundItem) and isinstance(i, FoundItem):
+            first.offered = sorted(
+                [*first.offered, *i.offered],
+                key=lambda o: -((o.downloading or 0) + (o.sharing or 0) + (o.grabs or 0)),
+            )
+    return sorted(out, key=lambda i: -_busy(i))
+
+
 @router.get("", response_model=TrendingOut, dependencies=_read)
 async def most_downloaded(
     request: Request,
+    p: CurrentPrincipal,
     kind: str = Query("movie", max_length=40),
     window: Literal["day", "week"] = "week",
     limit: int = Query(40, ge=1, le=100),
+    anime: Literal["only", "exclude"] | None = Query(
+        None, description="Shows: only anime (its own list), or without it"
+    ),
 ) -> TrendingOut:
     """Most downloaded: the titles whose releases had the most people on them over the
     last day or week, busiest first. The first look starts the first read."""
@@ -110,40 +263,24 @@ async def most_downloaded(
     if updated is None and not reading:
         await svc.start()
         reading = True
-    groups = (await svc.groups(kind, window))[:limit]
+    # (a few more than shown: one not tried yet is left out, and the list stays full)
+    groups = (await svc.groups(kind, window))[: max(limit, MATCH_TOP)]
     found = await svc.matches(kind, [g.key for g in groups])
     owned = await svc.owned(kind)
+    tried = await svc.tried(kind, [g.key for g in groups]) if kind in ("movie", "series") else set()
+    download = p.has("releases:write")  # (a requester can't download: not shown to them)
     items = []
     for g in groups:
         m: dict[str, Any] = found.get(g.key) or {}
-        item = TrendingItem(
-            key=g.key, name=g.label, year=g.year, detail=best(g.details, 1)[0] if g.details
-            else None, downloading=g.leechers, sharing=g.seeders, grabs=g.grabs,
-            releases=g.releases, qualities=best(g.qualities), newest_at=g.newest,
-            search=g.label,
-        )  # fmt: skip
-        if "summary" in m:
-            item.summary = TitleSummary.model_validate(m["summary"])
-            item.name, item.year = item.summary.name, item.summary.year or item.year
-            item.poster_url = item.summary.poster_url
-            item.title_id = owned.get(str(item.summary.tmdb_id))
-        elif "artist" in m:
-            item.artist = TrendingArtist.model_validate({"in_library": None, **m["artist"]})
-            item.album = TrendingAlbum.model_validate(m["album"])
-            item.name, item.detail = item.artist.name, item.album.name
-            item.year = item.album.year or item.year
-            item.poster_url = m.get("cover_url")
-            item.title_id = item.artist.in_library = owned.get(item.artist.mbid)
-        elif "hit" in m:
-            item.hit = TrendingHit.model_validate(
-                {"year": None, "overview": "", "poster_url": None, **m["hit"]}
-            )
-            item.name, item.year = item.hit.name, item.hit.year or item.year
-            item.poster_url = item.hit.poster_url
-            item.title_id = item.hit.title_id = owned.get(item.hit.ref)
-        elif kind not in ("movie", "series"):
+        if not m and kind not in ("movie", "series"):
             continue  # music and plugins' kinds: only what was confirmed (names are a guess)
-        items.append(item)
+        if not m and (g.key not in tried or not download):
+            continue  # not tried yet: shown once it is; not found: download only
+        items.append(trending_item(g, m, owned, unidentified=not m, kind=kind))
+    items = merge_same(items)
+    if anime is not None and kind == "series":
+        items = [i for i in items if i.anime == (anime == "only")]
+    items = items[:limit]
     return TrendingOut(kind=kind, window=window, updated_at=updated, reading=reading,
                        items=items)  # fmt: skip
 

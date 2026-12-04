@@ -175,9 +175,12 @@ _SINGLE_RUN = re.compile(r"\b(?:[a-z0-9] )+[a-z0-9]\b")
 
 
 def normalize_title(title: str) -> str:
-    """Comparison key: lowercase ASCII, ``&`` -> ``and``, no punctuation; runs of single
-    characters are joined so ``S.H.I.E.L.D.``, ``S H I E L D`` and ``SHIELD`` agree."""
-    t = unicodedata.normalize("NFKD", title)
+    """Comparison key: lowercase ASCII, ``&`` -> ``and``, the times sign -> ``x``, no
+    punctuation; runs of single characters are joined so ``S.H.I.E.L.D.``, ``S H I E L D``
+    and ``SHIELD`` agree."""
+    t = unicodedata.normalize(
+        "NFKD", title.replace("\u00d7", "x")
+    )  # (TMDB's "Hunter \u00d7 Hunter")
     t = "".join(c for c in t if not unicodedata.combining(c)).lower()
     t = t.replace("&", " and ")
     t = re.sub("['`\u2019\u00b4]", "", t)
@@ -334,6 +337,11 @@ _ABS_DASH = re.compile(
     r"(?:E|EP|#)?(\d{1,4})(?:v(\d))?(?:\s?[-~]\s?(\d{1,4})(?:v\d)?)?(?=\s|$|[\[(])",
     re.I,
 )
+# a number alone in brackets after the title, "[08]", "[08v2]", or a range and how many
+# there are, "[01-12 of 12]" (any word between): names in two scripts and fansub names
+_ABS_BRACKET = re.compile(
+    r"[\[\u3010](\d{1,4})(?:v(\d))?(?:\s?[-~]\s?(\d{1,4})(?:v\d)?)?(?:\s+\S+\s+\d{1,4})?[\]\u3011]"
+)
 _ABS_BATCH = re.compile(r"[\[(]\s?(\d{1,4})\s?[-~]\s?(\d{1,4})\s?[\])]")
 _ABS_BARE = re.compile(r"(?<=\s)(\d{2,4})(?:v(\d))?(?=\s*[\[(]|\s*$)")
 _E_ONLY = re.compile(
@@ -368,7 +376,7 @@ def _valid_date(y: int, m: int, d: int) -> date | None:
     return out if out.year <= _MAX_YEAR else None
 
 
-def _find_episode(body: str, anime: bool) -> _Ep | None:
+def _find_episode(body: str, anime: bool, brackets: bool = False) -> _Ep | None:
     if (m := _SXE.search(body)) and m.start() > 0:
         eps, end = _continue(body, m.end(), int(m.group(2)), _SXE_CONT)
         ep = _Ep(m.start(), end)
@@ -405,7 +413,7 @@ def _find_episode(body: str, anime: bool) -> _Ep | None:
     if complete and complete.start() == 0:
         complete = None
 
-    absolute = _find_absolute(body, anime, after=season.end if season else 0)
+    absolute = _find_absolute(body, anime, after=season.end if season else 0, brackets=brackets)
     if season and absolute and absolute.start >= season.end:
         # "[Group] Show S2 - 05": an episode within the season, not an absolute number.
         season.episodes, season.end = absolute.absolute, absolute.end
@@ -423,16 +431,18 @@ def _find_episode(body: str, anime: bool) -> _Ep | None:
     return None
 
 
-def _find_absolute(body: str, anime: bool, *, after: int) -> _Ep | None:
+def _find_absolute(body: str, anime: bool, *, after: int, brackets: bool = False) -> _Ep | None:
     candidates: list[tuple[re.Pattern[str], bool]] = [(_E_ONLY, True)]
     if anime:
         candidates = [(_ABS_DASH, True), (_ABS_BATCH, False), (_ABS_BARE, True), *candidates]
+    if brackets:
+        candidates.insert(1 if anime else 0, (_ABS_BRACKET, True))
     for rx, versioned in candidates:
         for m in rx.finditer(body, after):
             if m.start() == 0:
                 continue
             a = int(m.group(1))
-            if rx is _ABS_BARE and 1900 <= a <= _MAX_YEAR:
+            if rx in (_ABS_BARE, _ABS_BRACKET) and 1900 <= a <= _MAX_YEAR:
                 continue  # a year, not episode 2023
             b_group = 3 if versioned else 2
             b = m.group(b_group) if rx.groups >= b_group else None
@@ -449,7 +459,7 @@ def _find_absolute(body: str, anime: bool, *, after: int) -> _Ep | None:
 _YEAR = re.compile(r"(?<![0-9A-Za-z])((?:19|20)\d{2})(?![0-9A-Za-z])")
 _STRONG = re.compile(
     _L + r"(?:\d{3,4}[pi]|\d{3,4}x\d{3,4}|4K|UHD|Blu-?Ray|BD-?Rip|BR-?Rip|BDRemux"
-    r"|BD(?:25|50|66|100)|BDMV"
+    r"|BD(?:25|50|66|100)|BDMV|BD[\s._-]Remux"
     r"|WEB-?DL|WEB-?Rip|WEBDL|WEB-?Cap|HDTV|HDTVRip|PDTV|SDTV|DSR|TVRip|DVD-?Rip|DVD[59R]?"
     r"|HDRip|HDCAM|CAMRip|TELESYNC|TELECINE|HD-?TS|HD-?TC|DVDSCR|REMUX"
     r"|[xh][\s.]?26[45]|HEVC|XviD|DivX|AV1|10-?bit|TrueHD|DTS(?:-HD)?|AAC(?:\d\.?\d)?"
@@ -858,6 +868,25 @@ def _quality(rest: str, extension: str | None, out: dict[str, object]) -> None:
 # ---- entry point --------------------------------------------------------------------------
 
 
+def latin(text: str) -> bool:
+    """Every letter is a Latin one (a name the title comparison can read: it keeps a-z)."""
+    return all(not c.isalpha() or unicodedata.name(c, "").startswith("LATIN") for c in text)
+
+
+_NAMES_SEP = re.compile(r"\s+[/|]\s+")
+_TRAILING_BRACKET = re.compile(r"\s*[\[\u3010][^\]\u3011]*[\]\u3011]\s*$")
+
+
+def names_in(title: str) -> list[str]:
+    """A name written in two scripts, "殭屍搜尋中 / Zombie Sagashitemasu" or "Romaji | Short
+    | Русское": each of its names. A name only in Latin letters is one name, so
+    "Victor / Victoria" stays whole."""
+    if latin(title):
+        return [title]
+    parts = [p.strip() for p in _NAMES_SEP.split(title) if p.strip()]
+    return parts if len(parts) > 1 else [title]
+
+
 def parse_release(name: str) -> ParsedRelease:
     try:
         return _parse(name)
@@ -881,6 +910,8 @@ def _parse(name: str) -> ParsedRelease:
         s = s[m.end() :]
     s = _JUNK_SUFFIX.sub("", s).rstrip(" -_")
     anime = lead_group is not None or crc is not None
+    # a bracketed episode, "[08]": fansub names, and names written in more than one script
+    brackets = anime or not latin(s)
 
     body, group = s, None
     gm = _GROUP.search(s)
@@ -889,17 +920,27 @@ def _parse(name: str) -> ParsedRelease:
     if gm:
         body, group = s[: gm.start()], gm.group(1)
 
-    ep = _find_episode(body, anime)
+    ep = _find_episode(body, anime, brackets)
     end, year = _title_end(body, ep)
     if group and end >= len(body.rstrip(" ._-")) and not ep and year is None:
         # Nothing but a title: "Spider-Man" has no group.
         body, group = s, None
-        ep = _find_episode(body, anime)
+        ep = _find_episode(body, anime, brackets)
         end, year = _title_end(body, ep)
 
-    title, alt = _display_title(body[:end])
+    head = body[:end]
+    if brackets:  # "Name [TV-1] [01-12 of 12]": the tags before the episode aren't the name
+        head = head.rstrip(" ([\u3010/|")
+        while (m := _TRAILING_BRACKET.search(head)) and m.start() > 0:
+            head = head[: m.start()].rstrip(" /|")
+    title, alt = _display_title(head)
     if not title:
         title, alt = _display_title(body)
+    # its names in Latin letters are also its names (what a title is compared by)
+    names = names_in(title)
+    for part in names if len(names) > 1 else []:
+        if latin(part) and normalize_title(part) and part not in alt:
+            alt.append(part)
     # Nothing after the title (e.g. the whole name is "1080p"): read quality from all of it.
     rest = body[end:] if end < len(body.rstrip(" ._-")) else body
 

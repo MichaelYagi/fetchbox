@@ -221,3 +221,19 @@ async def test_a_change_made_while_a_refresh_saves_the_title(
     r = await c.patch(f"/titles/{t['id']}", json={"monitor_mode": "all"},
                       headers={"If-Match": r.headers["ETag"]})  # fmt: skip
     assert r.status_code == 412
+
+
+async def test_just_one_episode(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """Added from a Most downloaded card that names an episode: just that episode, and
+    nothing added later (the show's mode is none)."""
+    body = {"kind": "series", "tmdb_id": 95396, "profile_id": await _hd(c), "search": False,
+            "monitor_mode": "all"}  # fmt: skip
+    # an episode the show doesn't have: refused, nothing added
+    r = await c.post("/titles", json={**body, "monitor_episode": {"season": 9, "episode": 99}})
+    assert r.status_code == 422, r.text
+    r = await c.post("/titles", json={**body, "monitor_episode": {"season": 2, "episode": 3}})
+    assert r.status_code == 201, r.text
+    t = r.json()
+    assert t["monitor_mode"] == "none"
+    seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    assert _monitored(seasons) == {(2, 3)}

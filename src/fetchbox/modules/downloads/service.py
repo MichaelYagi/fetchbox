@@ -129,6 +129,18 @@ def _norm_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+# A download with no title ("Other downloads"): a release downloaded by hand from an indexer
+# search or Trending. Never imported (its import status says so), filed nowhere, and never
+# blocks or searches for anything when it fails: it's simply a download.
+OTHER = "other"  # its import_status
+OTHER_FOLDER = "Other"  # in the client's download folder
+OTHER_CATEGORY = "fetchbox-other"  # an external client's category for them
+
+
+def is_other(grab: Grab) -> bool:
+    return bool((grab.release or {}).get("other"))
+
+
 def in_library(d: Download) -> bool:
     """Downloaded into a library folder (its .incomplete): imported by moving, in place,
     so after import its files are the library's own."""
@@ -628,6 +640,10 @@ class DownloadsService:
                 return {"skipped": "grab deleted"}
             if await s.scalar(select(Download.id).where(Download.grab_id == grab_id)):
                 return {"skipped": "already added"}
+        if is_other(grab):  # no title: downloaded as it is
+            return await self._add_other(grab, str(grab.release["other"].get("kind") or "movie"),
+                                         final=final)  # fmt: skip
+        async with self.db.sessionmaker() as s:
             items = await self._items(s, grab_id)
             if not items or all(w.state != "grabbed" for w in items):
                 return {"skipped": "items no longer waiting"}
@@ -722,6 +738,111 @@ class DownloadsService:
         if reused:
             with contextlib.suppress(DownloadClientError):
                 await client.recheck(ref)
+        await self._emit("download.queued", d, name=d.name)
+        self._wake.set()
+        return {"download_id": d.id, "client": row.name, "ref": ref}
+
+    async def download_other(self, c: ReleaseCandidate, kind: str, *, actor: Actor) -> Grab:
+        """A release downloaded as it is, with no title: into the client's Other downloads
+        folder (an external client: its category for them), never imported."""
+        grab = Grab(
+            release={"candidate": c.model_dump(mode="json"), "other": {"kind": kind}},
+            indexer_id=c.source_id or None,
+            info_hash=c.info_hash,
+            release_title=c.title,
+            reason="manual",
+            actor=actor.name or actor.id or actor.type,
+        )
+        async with self.db.sessionmaker() as s:
+            s.add(grab)
+            await s.commit()
+            await s.refresh(grab)
+        await self.jobs.enqueue(ADD_JOB, {"grab_id": grab.id}, dedupe_key=f"download:{grab.id}")
+        await self.bus.emit(
+            "release.grabbed",
+            subject=Subject(type="grab", id=grab.id),
+            actor=actor,
+            name=c.title,
+            release_title=c.title,
+            indexer=c.source_name,
+            reason="manual",
+            wanted_item_ids=[],
+            in_library=False,
+        )
+        return grab
+
+    async def other_folder(self) -> str | None:
+        """Where Other downloads go with the first enabled torrent client (as Fetchbox sees
+        it), or None when it's the client's own choice."""
+        async with self.db.sessionmaker() as s:
+            q = select(DownloadClient).where(DownloadClient.enabled.is_(True))
+            rows = sorted((await s.execute(q)).scalars(), key=lambda r: (r.priority, r.name))
+        for row in rows:
+            client = self.clients.get(row.id)
+            if client is None or client.protocol != "torrent":
+                continue
+            if row.kind in ("builtin", "direct") or self.policy(row).save_path:
+                return str(self.save_root(row) / OTHER_FOLDER)
+            return None
+        return None
+
+    async def _add_other(self, grab: Grab, kind: str, *, final: bool) -> dict[str, Any]:
+        try:
+            src = await self._source(grab)
+            row, client = await self._pick_client(kind, src)
+            policy = self.policy(row)
+            built_in = row.kind in ("builtin", "direct")
+            save = self.save_root(row) / OTHER_FOLDER if built_in or policy.save_path else None
+            if save is not None and built_in:
+                await asyncio.to_thread(save.mkdir, parents=True, exist_ok=True)
+            ref = await client.add(
+                src,
+                AddOptions(
+                    save_path=policy.to_client(str(save)) if save else None,
+                    category=OTHER_CATEGORY,
+                    paused=True,
+                ),
+            )
+            if save is None:
+                with contextlib.suppress(DownloadClientError):
+                    for t in await client.status([ref]):
+                        if t.save_path:
+                            save = Path(policy.to_local(t.save_path))
+        except Exception as exc:
+            kind_ = exc.kind if isinstance(exc, IndexerError | DownloadClientError) else None
+            permanent = kind_ in ("invalid_torrent", "invalid_response", "auth", "config")
+            if not final and not permanent:
+                raise
+            await self.bus.emit(
+                "download.failed",
+                subject=Subject(type="grab", id=grab.id),
+                name=grab.release_title,
+                error=f"could not add the torrent: {exc}",
+                in_library=False,
+            )
+            return {"failed": str(exc)}
+        now = utcnow()
+        async with self.db.sessionmaker() as s:
+            existing = await s.scalar(
+                select(Download).where(Download.client_id == row.id, Download.client_ref == ref)
+            )
+            if existing is not None and existing.status in (*ACTIVE, "completed"):
+                return {"skipped": f"torrent already in the client as download {existing.id}"}
+            d = existing or Download(client_id=row.id, client_ref=ref)
+            d.grab_id, d.name, d.media_kind = grab.id, grab.release_title, kind[:10]
+            d.status, d.progress, d.error, d.attempts = "queued", 0.0, None, 0
+            d.save_path, d.last_progress_at, d.created_at = (str(save) if save else None), now, now
+            d.started_at = d.completed_at = d.removed_at = None
+            d.import_status, d.import_error, d.import_retry_at, d.imported_at = (
+                OTHER,
+                None,
+                None,
+                None,
+            )
+            d.import_attempts = 0
+            if existing is None:
+                s.add(d)
+            await s.commit()
         await self._emit("download.queued", d, name=d.name)
         self._wake.set()
         return {"download_id": d.id, "client": row.name, "ref": ref}
@@ -885,8 +1006,9 @@ class DownloadsService:
         event: str | None = None
         if d.status == "downloading" and t.state == "seeding":
             changes.update(
-                status="completed", completed_at=now, progress=1.0, import_status="pending"
-            )
+                status="completed", completed_at=now, progress=1.0,
+                import_status=OTHER if d.import_status == OTHER else "pending",
+            )  # fmt: skip
             event = "download.completed"
         elif (
             d.status == "downloading"
@@ -957,9 +1079,15 @@ class DownloadsService:
         if (t.ratio, t.seed_seconds) != (d.ratio, d.seed_seconds):
             await self._update(d.id, {"ratio": t.ratio, "seed_seconds": t.seed_seconds})
         policy = self.policy(row)
-        if d.import_status != "imported" or not policy.seeding_done(t.ratio, t.seed_seconds):
+        imported = d.import_status in (
+            "imported",
+            OTHER,
+        )  # (an Other download: nothing to wait for)
+        if not imported or not policy.seeding_done(t.ratio, t.seed_seconds):
             return
         action = policy.seed_action if policy.seed else "remove"  # not seeding: stop it for good
+        if d.import_status == OTHER and action == "remove":
+            action = "pause"  # its files are the only copy: stop seeding, keep them
         delete_data = action == "remove" and not await self._symlinked(d)
         leftovers: list[Path] = []
         if in_library(d):  # its files are the library's: keep them
@@ -1189,6 +1317,7 @@ class DownloadsService:
         if (
             delete_data
             and d.status == "completed"
+            and d.import_status != OTHER  # (an Other download: you asked for its files to go)
             and (d.import_status != "imported" or await self._symlinked(d))
         ):
             delete_data = False
@@ -1210,9 +1339,9 @@ class DownloadsService:
             assert row is not None and grab is not None
             await asyncio.to_thread(_remove_leftovers, leftovers, d.save_path)
             was_active = row.status in ACTIVE
-            unimported = row.status == "completed" and row.import_status != "imported"
+            unimported = row.status == "completed" and row.import_status not in ("imported", OTHER)
             row.status, row.removed_at = "removed", utcnow()
-            if was_active or unimported:  # the items still want a file
+            if (was_active or unimported) and not is_other(grab):  # the items still want a file
                 items = [w.id for w in await self._items(s, grab.id)]
                 await self._release_items(
                     s, items, grab,
@@ -1246,11 +1375,14 @@ class DownloadsService:
                 return
             grab = await s.get(Grab, d.grab_id)
             assert grab is not None
-            items = [w.id for w in await self._items(s, grab.id)]
-            await self._release_items(s, items, grab, reason)
+            other = is_other(grab)
+            if not other:  # (an Other download blocks and searches for nothing)
+                items = [w.id for w in await self._items(s, grab.id)]
+                await self._release_items(s, items, grab, reason)
             await s.commit()
         self.live.pop(d.id, None)
-        await self._emit("download.failed", d, name=d.name, error=reason)
+        extra: dict[str, Any] = {"in_library": False} if other else {}
+        await self._emit("download.failed", d, name=d.name, error=reason, **extra)
 
     async def pause_all(self, *, actor: Actor) -> int:
         n = 0

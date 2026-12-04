@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from fetchbox.modules.releases.decision import title_key
 from fetchbox.modules.releases.music import norm, parse_music
-from fetchbox.modules.releases.parser import ParsedRelease, parse_release
+from fetchbox.modules.releases.parser import ParsedRelease, latin, names_in, parse_release
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,14 @@ def read_video(kind: str, name: str) -> Read | None:
     elif p.air_date:
         detail = p.air_date.isoformat()
     return Read(key, p.title, p.year, detail, p.quality)
+
+
+def search_text(label: str) -> str:
+    """What an unmatched title is searched for on Add: of a name in two scripts, the one in
+    Latin letters ("殭屍搜尋中 / Zombie Sagashitemasu": Zombie Sagashitemasu), else as is."""
+    return (
+        next((n for n in names_in(label) if latin(n)), label) if len(names_in(label)) > 1 else label
+    )
 
 
 # where a music name's album ends: a year, a bracket, a format or source word

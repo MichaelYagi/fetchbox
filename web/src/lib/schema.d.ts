@@ -877,6 +877,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/other": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Other
+         * @description Download a release as it is, with no title (Other downloads): it goes to the
+         *     download client's Other folder and isn't imported, renamed or added to the library.
+         */
+        post: operations["download_other_api_v1_downloads_other_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/pause-all": {
         parameters: {
             query?: never;
@@ -2653,6 +2674,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/releases/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Releases
+         * @description Search every enabled indexer for any text: what they have, as titles. A title
+         *     Fetchbox recognises is added as usual; one it doesn't can be downloaded as it is.
+         */
+        get: operations["find_releases_api_v1_releases_find_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -3821,6 +3863,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose Title
+         * @description "Not this? Choose the title": what a Most downloaded card (or an indexer search's)
+         *     is, chosen by hand. Kept for that name; matching again doesn't change it.
+         */
+        post: operations["choose_title_api_v1_trending_match_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/popular": {
         parameters: {
             query?: never;
@@ -3856,6 +3919,27 @@ export interface paths {
          * @description Read the feeds now, rather than at the next hour.
          */
         post: operations["read_now_api_v1_trending_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trending Releases
+         * @description A title's releases from Most downloaded, to download one as it is (one Fetchbox
+         *     couldn't identify): busiest first.
+         */
+        get: operations["trending_releases_api_v1_trending_releases_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5506,6 +5590,12 @@ export interface components {
              * @description Where the imported file is in the library
              */
             imported_to?: string | null;
+            /**
+             * In Library
+             * @description False: downloaded as it is with no title (Other downloads): never imported, its files stay where it downloaded
+             * @default true
+             */
+            in_library: boolean;
             /** Info Hash */
             info_hash: string;
             /** @description From the client's last poll (active downloads) */
@@ -5608,6 +5698,13 @@ export interface components {
             number: number;
             wanted: components["schemas"]["WantedOut"];
         };
+        /** EpisodeRef */
+        EpisodeRef: {
+            /** Episode */
+            episode: number;
+            /** Season */
+            season: number;
+        };
         /** EvaluateIn */
         EvaluateIn: {
             /**
@@ -5665,6 +5762,13 @@ export interface components {
              * @description Encrypts the secrets in the export
              */
             password: string;
+        };
+        /** FailureOut */
+        FailureOut: {
+            /** Error */
+            error: string;
+            /** Indexer */
+            indexer: string;
         };
         /** FieldError */
         FieldError: {
@@ -5888,6 +5992,106 @@ export interface components {
             default_score?: number | null;
             /** Name */
             name?: string | null;
+        };
+        /** FoundItem */
+        FoundItem: {
+            album?: components["schemas"]["TrendingAlbum"] | null;
+            /**
+             * Anime
+             * @description Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)
+             * @default false
+             */
+            anime: boolean;
+            /** @description Music: the artist to add */
+            artist?: components["schemas"]["TrendingArtist"] | null;
+            /**
+             * Detail
+             * @description The busiest episode, or the album
+             */
+            detail?: string | null;
+            /**
+             * Downloading
+             * @description People seen downloading its releases (leechers)
+             */
+            downloading: number;
+            /**
+             * Grabs
+             * @description Usenet: times its releases were fetched
+             */
+            grabs: number;
+            /** @description A plugin's kind: its search result */
+            hit?: components["schemas"]["TrendingHit"] | null;
+            /**
+             * Key
+             * @description The title's key (stable between reads)
+             */
+            key: string;
+            /**
+             * Kind
+             * @description Which list it's of (POST /trending/match takes it)
+             * @default
+             */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Newest At */
+            newest_at?: string | null;
+            /**
+             * Offered
+             * @description Its releases, best (busiest) first
+             */
+            offered: components["schemas"]["OfferedOut"][];
+            /** Poster Url */
+            poster_url?: string | null;
+            /**
+             * Qualities
+             * @description Its commonest qualities, most first
+             */
+            qualities: string[];
+            /** Releases */
+            releases: number;
+            /**
+             * Search
+             * @description Not matched: what to search for on Add
+             */
+            search: string;
+            /**
+             * Sharing
+             * @description People seen sharing them (seeders)
+             */
+            sharing: number;
+            /** @description Movies and TV: Add's search result */
+            summary?: components["schemas"]["TitleSummary"] | null;
+            /**
+             * Title Id
+             * @description Already in the library: its title
+             */
+            title_id?: string | null;
+            /**
+             * Unidentified
+             * @description Tried, and no title found: download one of its releases as it is (GET /trending/releases), not added to the library
+             * @default false
+             */
+            unidentified: boolean;
+            /** Year */
+            year?: number | null;
+        };
+        /** FoundOut */
+        FoundOut: {
+            /** Failures */
+            failures: components["schemas"]["FailureOut"][];
+            /**
+             * Folder
+             * @description Where Other downloads go (None: the client's own)
+             */
+            folder: string | null;
+            /** Indexers Searched */
+            indexers_searched: number;
+            /**
+             * Items
+             * @description As Trending's items, busiest first, each with its releases (best first): one with a title (summary, artist, hit) is added as usual; one without, unidentified, is downloaded as it is
+             */
+            items: components["schemas"]["FoundItem"][];
         };
         /** FromServerIn */
         FromServerIn: {
@@ -7121,6 +7325,8 @@ export interface components {
              * @default []
              */
             alt_titles: string[];
+            /** Animation */
+            animation?: boolean | null;
             /**
              * Backdrop Urls
              * @default []
@@ -7325,6 +7531,86 @@ export interface components {
             items: components["schemas"]["NoticeOut"][];
             /** Unread */
             unread: number;
+        };
+        /** OfferedList */
+        OfferedList: {
+            /**
+             * Folder
+             * @description Where Other downloads go (None: the client's own)
+             */
+            folder: string | null;
+            /**
+             * Releases
+             * @description Busiest first: the first is the best
+             */
+            releases: components["schemas"]["OfferedOut"][];
+        };
+        /**
+         * OfferedOut
+         * @description A release to download as it is (no title).
+         */
+        OfferedOut: {
+            /**
+             * Downloading
+             * @description Leechers
+             */
+            downloading: number | null;
+            /**
+             * Grabs
+             * @description Usenet: times fetched
+             */
+            grabs: number | null;
+            /** Indexer */
+            indexer: string;
+            /**
+             * Info Url
+             * @description The indexer's page for it
+             */
+            info_url: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "torrent" | "usenet";
+            /** Published At */
+            published_at: string | null;
+            /**
+             * Quality
+             * @description As its name says (movies and TV)
+             */
+            quality: string | null;
+            /**
+             * Release Id
+             * @description POST /downloads/other with it (1 hour)
+             */
+            release_id: string;
+            /**
+             * Sharing
+             * @description Seeders
+             */
+            sharing: number | null;
+            /** Size */
+            size: number | null;
+        };
+        /** OtherIn */
+        OtherIn: {
+            /**
+             * Release Id
+             * @description From GET /releases/find or GET /trending/releases
+             */
+            release_id: string;
+        };
+        /** OtherOut */
+        OtherOut: {
+            /**
+             * Folder
+             * @description Where it goes (None: the download client's own)
+             */
+            folder: string | null;
+            /** Grab Id */
+            grab_id: string;
         };
         /** OwnFolderOut */
         OwnFolderOut: {
@@ -8911,6 +9197,8 @@ export interface components {
              * @default []
              */
             alt_titles: string[];
+            /** Animation */
+            animation?: boolean | null;
             /**
              * Backdrop Urls
              * @default []
@@ -9510,6 +9798,8 @@ export interface components {
              * @description Movies: start searching once it is announced, in cinemas, or released (digital or physical); empty: the Download rules' default
              */
             minimum_availability?: ("announced" | "in_cinemas" | "released") | null;
+            /** @description Series: just this episode is monitored (the show's mode is then none: nothing added later); e.g. from a Most downloaded card that names one */
+            monitor_episode?: components["schemas"]["EpisodeRef"] | null;
             /**
              * Monitor Mode
              * @description Series: all, future, missing, first_season, latest_season or none; empty: the Download rules' default
@@ -9724,6 +10014,8 @@ export interface components {
         };
         /** TitleSummary */
         TitleSummary: {
+            /** Animation */
+            animation?: boolean | null;
             /**
              * Kind
              * @enum {string}
@@ -9870,6 +10162,24 @@ export interface components {
             /** Type */
             type: string | null;
         };
+        /** TrendingChoiceIn */
+        TrendingChoiceIn: {
+            /**
+             * Key
+             * @description The card's key
+             */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series";
+            /**
+             * Tmdb Id
+             * @description The title it is; null: none (not identified)
+             */
+            tmdb_id: number | null;
+        };
         /**
          * TrendingHit
          * @description A plugin kind's title, as its search gives it (Add for that kind takes it).
@@ -9894,6 +10204,12 @@ export interface components {
         /** TrendingItem */
         TrendingItem: {
             album?: components["schemas"]["TrendingAlbum"] | null;
+            /**
+             * Anime
+             * @description Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)
+             * @default false
+             */
+            anime: boolean;
             /** @description Music: the artist to add */
             artist?: components["schemas"]["TrendingArtist"] | null;
             /**
@@ -9918,6 +10234,12 @@ export interface components {
              * @description The title's key (stable between reads)
              */
             key: string;
+            /**
+             * Kind
+             * @description Which list it's of (POST /trending/match takes it)
+             * @default
+             */
+            kind: string;
             /** Name */
             name: string;
             /** Newest At */
@@ -9948,6 +10270,12 @@ export interface components {
              * @description Already in the library: its title
              */
             title_id?: string | null;
+            /**
+             * Unidentified
+             * @description Tried, and no title found: download one of its releases as it is (GET /trending/releases), not added to the library
+             * @default false
+             */
+            unidentified: boolean;
             /** Year */
             year?: number | null;
         };
@@ -13127,6 +13455,49 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    download_other_api_v1_downloads_other_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtherIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherOut"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17884,6 +18255,40 @@ export interface operations {
             };
         };
     };
+    find_releases_api_v1_releases_find_get: {
+        parameters: {
+            query: {
+                /** @description Any text */
+                q: string;
+                /** @description movie, series, music, a plugin kind */
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     all_requests_api_v1_requests_get: {
         parameters: {
             query?: {
@@ -20280,6 +20685,8 @@ export interface operations {
                 kind?: string;
                 window?: "day" | "week";
                 limit?: number;
+                /** @description Shows: only anime (its own list), or without it */
+                anime?: ("only" | "exclude") | null;
             };
             header?: never;
             path?: never;
@@ -20323,6 +20730,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrendingKind"][];
+                };
+            };
+        };
+    };
+    choose_title_api_v1_trending_match_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrendingChoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -20375,6 +20813,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadOut"];
+                };
+            };
+        };
+    };
+    trending_releases_api_v1_trending_releases_get: {
+        parameters: {
+            query: {
+                kind?: string;
+                key: string;
+                window?: "day" | "week";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferedList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
