@@ -6019,6 +6019,11 @@ export interface components {
              * @description Usenet: times its releases were fetched
              */
             grabs: number;
+            /**
+             * Guesses
+             * @description Not identified: the titles it may be, closest first (confirm one with POST /trending/match)
+             */
+            guesses?: components["schemas"]["TitleSummary"][];
             /** @description A plugin's kind: its search result */
             hit?: components["schemas"]["TrendingHit"] | null;
             /**
@@ -7390,6 +7395,11 @@ export interface components {
             tmdb_id: number;
             /** Trailer Url */
             trailer_url?: string | null;
+            /**
+             * Translated Titles
+             * @default []
+             */
+            translated_titles: string[];
             /** Votes */
             votes?: number | null;
             /** Year */
@@ -9264,6 +9274,11 @@ export interface components {
             tmdb_id: number;
             /** Trailer Url */
             trailer_url?: string | null;
+            /**
+             * Translated Titles
+             * @default []
+             */
+            translated_titles: string[];
             /** Tvdb Id */
             tvdb_id?: number | null;
             /** Votes */
@@ -10227,6 +10242,11 @@ export interface components {
              * @description Usenet: times its releases were fetched
              */
             grabs: number;
+            /**
+             * Guesses
+             * @description Not identified: the titles it may be, closest first (confirm one with POST /trending/match)
+             */
+            guesses?: components["schemas"]["TitleSummary"][];
             /** @description A plugin's kind: its search result */
             hit?: components["schemas"]["TrendingHit"] | null;
             /**

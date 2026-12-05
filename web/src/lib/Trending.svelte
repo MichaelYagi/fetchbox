@@ -233,7 +233,7 @@
 			unidentified: i.unidentified,
 			choose:
 				!requesting && (i.kind === 'movie' || i.kind === 'series') && (i.summary || i.unidentified)
-					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!i.summary }
+					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!i.summary, guesses: i.guesses }
 					: null
 		}));
 	});
@@ -241,6 +241,12 @@
 	const square = $derived(kind === 'music');
 	// "WEBDL-2160p", "Bluray-1080p" → "2160p · 1080p" (what tells them apart at a glance)
 	const short = (tags: string[]) => [...new Set(tags.map((t) => t.split('-').pop() ?? t))].slice(0, 2).join(' · ');
+	// unidentified: "Maybe Tony (2025)?" when there's a guess, else "Choose the title"
+	function actionLabel(c: Card): string {
+		const g = c.choose?.guesses?.[0];
+		if (c.unidentified && g) return tx.maybe_title(g.name, g.year);
+		return c.unidentified ? tx.choose_the_title : tx.not_this;
+	}
 	function open(c: Card) {
 		if (c.pick) onpick(c.pick);
 		else if (c.unidentified && ondownload) {
@@ -326,7 +332,7 @@
 							{square}
 							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 							onopen={() => open(c)}
-							action={c.choose ? { label: c.unidentified ? tx.choose_the_title : tx.not_this, run: () => (choosing = c.choose ?? null) } : null}
+							action={c.choose ? { label: actionLabel(c), run: () => (choosing = c.choose ?? null) } : null}
 							label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
 						/>
 					</li>

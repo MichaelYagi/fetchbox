@@ -304,7 +304,7 @@ def _stub_discovery(hits: list[Any], details: dict[int, list[str]]) -> Any:
             return [TitleSummary(kind=kind, **h) for h in hits]  # type: ignore[arg-type]
 
         async def movie(self, tmdb_id: int) -> Any:
-            return SimpleNamespace(alt_titles=details.get(tmdb_id, []))
+            return SimpleNamespace(alt_titles=[], translated_titles=details.get(tmdb_id, []))
 
         series = movie
 
@@ -327,10 +327,18 @@ async def test_matching_by_name_other_names_and_short_names() -> None:
     assert await svc._by_name("movie", Group("tony|", "Tony", None)) is None  # no year: unsure
     hit = await svc._by_name("movie", Group("tony|2019", "Tony", 2019))
     assert hit is not None and hit.tmdb_id == 3
-    # a long name that's none of the hits' names (nor their other names): unmatched
-    svc.discovery = _stub_discovery([{"tmdb_id": 2, "name": "Tony", "year": 2025}], {2: []})
+    # "Tony Diario Di Un Giovane Cuoco" is Tony's Italian title (Matt Johnson's film about
+    # Anthony Bourdain): when TMDB has it among the film's titles, it's Tony; when it
+    # doesn't, unmatched (a short name is never matched by fit), with Tony as a guess
     g = Group("tonydiariodiungiovanecuoco|2025", "Tony Diario Di Un Giovane Cuoco", 2025)
-    assert await svc._by_name("movie", g) is None
+    svc.discovery = _stub_discovery([{"tmdb_id": 2, "name": "Tony", "year": 2025}],
+                                    {2: ["Tony - Diario di un giovane cuoco"]})  # fmt: skip
+    hit = await svc._by_name("movie", g)
+    assert hit is not None and hit.tmdb_id == 2
+    svc.discovery = _stub_discovery([{"tmdb_id": 2, "name": "Tony", "year": 2025}], {2: []})
+    guesses: list[Any] = []
+    assert await svc._by_name("movie", g, guesses) is None
+    assert [h.tmdb_id for h in guesses] == [2]
 
 
 # ---- names in two scripts, bracketed episodes, a film's subtitle ----------------------------
@@ -659,3 +667,46 @@ async def test_whats_out_over_what_isnt_yet() -> None:
     g = Group("k", "Kusuriya no Hitorigoto (The Apothecary Diaries)", None)
     hit = await svc._by_name("series", g)
     assert hit is not None and hit.tmdb_id == 220542
+
+
+async def test_a_title_tmdb_found_but_couldnt_confirm_is_a_guess() -> None:
+    """Not identified, but close: the titles found for its names, the closest first, kept
+    as guesses ("Maybe Tony (2025)?"). Nothing found: no guess."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+
+    svc = object.__new__(TrendingService)
+    svc.discovery = _by_query(
+        {"Tony Diario Di Un Giovane Cuoco": [{"tmdb_id": 2, "name": "Tony", "year": 2025},
+                                             {"tmdb_id": 3, "name": "Tony", "year": 1990}]},
+        {2: [], 3: []}, [],
+    )  # fmt: skip
+    found = await svc._find("movie", Group("k", "Tony Diario Di Un Giovane Cuoco", 2025))
+    assert found is not None and "summary" not in found
+    assert [h["tmdb_id"] for h in found["guesses"]] == [2]  # (1990: not its year)
+    svc.discovery = _by_query({}, {}, [])
+    assert await svc._find("movie", Group("k", "Nothing Like It", 2025)) is None
+
+
+async def test_a_films_year_a_year_off_still_finds_it() -> None:
+    """A release says 2025 (its festival year), TMDB says 2026: a search filtered by 2025
+    finds nothing, so it's searched again without the year (and a year apart still fits)."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+    from fetchbox.providers.metadata import TitleSummary
+
+    tony = {"tmdb_id": 1329016, "name": "Tony", "year": 2026}
+
+    class Stub:
+        async def search(self, q: str, kind: str, year: int | None) -> list[Any]:
+            if year not in (None, 2026) or "Tony" not in q:
+                return []
+            return [TitleSummary(kind=kind, **tony)]  # type: ignore[arg-type]
+
+        async def movie(self, tmdb_id: int) -> Any:
+            return SimpleNamespace(
+                alt_titles=[], translated_titles=["Tony - Diario di un giovane cuoco"]
+            )
+
+    svc = object.__new__(TrendingService)
+    svc.discovery = Stub()
+    hit = await svc._by_name("movie", Group("k", "Tony Diario Di Un Giovane Cuoco", 2025))
+    assert hit is not None and hit.tmdb_id == 1329016

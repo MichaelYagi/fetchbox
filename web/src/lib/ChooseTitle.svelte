@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { S } from './api.ts';
 	// A card Fetchbox matched to the wrong title, or couldn't match: which title it is
 	export type ChoosePick = {
 		kind: 'movie' | 'series';
@@ -6,6 +7,7 @@
 		name: string; // as the releases write it
 		search: string; // what to search for first
 		matched: boolean; // it shows a title now ("None of these" undoes that)
+		guesses?: S['TitleSummary'][]; // not identified: what it may be, closest first
 	};
 </script>
 
@@ -13,7 +15,7 @@
 	// "Not this? Choose the title": search, pick the title it is (or none). Fetchbox keeps
 	// the choice for releases with that name; matching again doesn't change it.
 	import { tx } from '#lib/i18n/index.svelte.ts';
-	import { ApiError, get, post, type S } from './api.ts';
+	import { ApiError, get, post } from './api.ts';
 	import Cover from './Cover.svelte';
 
 	let { pick, onclose, onchosen }: { pick: ChoosePick | null; onclose: () => void; onchosen: () => void } = $props();
@@ -31,7 +33,7 @@
 		results = null;
 		error = '';
 		if (dialog && !dialog.open) dialog.showModal();
-		void find();
+		if (!p.guesses?.length) void find(); // (its guesses first: search when asked)
 	});
 
 	async function find(e?: SubmitEvent) {
@@ -90,27 +92,32 @@
 				<button disabled={busy || !q.trim()}>{tx.search}</button>
 			</form>
 			{#if error}<p class="notice error small">{error}</p>{/if}
-			{#if results === null}
+			{#if pick.guesses?.length}
+				<div class="stack tight">
+					<p class="small muted">{tx.possible_matches}</p>
+					<ul class="choices">
+						{#each pick.guesses as r, n (r.tmdb_id)}
+							<li>{@render choice(r, n === 0)}</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			{#if results === null && pick.guesses?.length}
+				<!-- (searched when asked) -->
+			{:else if results === null}
 				<p class="muted small">{tx.loading}</p>
 			{:else if !results.length}
 				<p class="muted small">{tx.nothing_found_for(q)}</p>
 			{:else}
 				<ul class="choices">
 					{#each results.slice(0, 8) as r (r.tmdb_id)}
-						<li>
-							<button type="button" class="choice" onclick={() => choose(r.tmdb_id)} disabled={busy}>
-								<Cover src={r.poster_url} name={r.name} width="40px" radius="4px" />
-								<span class="what">
-									<strong>{r.name}</strong>
-									<span class="small muted">{[r.year, r.original_name && r.original_name !== r.name ? r.original_name : ''].filter(Boolean).join(' · ')}</span>
-								</span>
-							</button>
-						</li>
+						<li>{@render choice(r, false)}</li>
 					{/each}
 				</ul>
 			{/if}
 			<div class="row end">
-				{#if pick.matched}
+				{#if pick.matched || pick.guesses?.length}
+					<!-- not it: shows no title, and its guess isn't offered again -->
 					<button type="button" onclick={() => choose(null)} disabled={busy}>{tx.none_of_these}</button>
 				{/if}
 				<button type="button" onclick={() => dialog?.close()} disabled={busy}>{tx.cancel}</button>
@@ -118,6 +125,17 @@
 		</div>
 	{/if}
 </dialog>
+
+{#snippet choice(r: S['TitleSummary'], likely: boolean)}
+	<button type="button" class="choice" onclick={() => choose(r.tmdb_id)} disabled={busy}>
+		<Cover src={r.poster_url} name={r.name} width="40px" radius="4px" />
+		<span class="what">
+			<strong>{r.name}</strong>
+			<span class="small muted">{[r.year, r.original_name && r.original_name !== r.name ? r.original_name : ''].filter(Boolean).join(' · ')}</span>
+		</span>
+		{#if likely}<span class="likely small">{tx.likely}</span>{/if}
+	</button>
+{/snippet}
 
 <style>
 	h2 {
@@ -158,5 +176,16 @@
 	.end {
 		justify-content: flex-end;
 		flex-wrap: wrap;
+	}
+	.tight {
+		gap: 0.35rem;
+	}
+	.likely {
+		margin-left: auto;
+		flex: none;
+		color: var(--accent);
+		border: 1px solid currentColor;
+		border-radius: 999px;
+		padding: 0.05rem 0.5rem;
 	}
 </style>

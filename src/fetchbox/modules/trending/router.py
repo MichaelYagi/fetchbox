@@ -73,6 +73,11 @@ class TrendingItem(BaseModel):
     hit: TrendingHit | None = Field(None, description="A plugin's kind: its search result")
     search: str = Field(description="Not matched: what to search for on Add")
     kind: str = Field("", description="Which list it's of (POST /trending/match takes it)")
+    guesses: list[TitleSummary] = Field(
+        default_factory=list,
+        description="Not identified: the titles it may be, closest first (confirm one with "
+        "POST /trending/match)",
+    )
     anime: bool = Field(
         False,
         description="Shows: anime (most of its releases are in the indexers' anime category, "
@@ -277,6 +282,9 @@ async def most_downloaded(
         if not m and (g.key not in tried or not download):
             continue  # not tried yet: shown once it is; not found: download only
         items.append(trending_item(g, m, owned, unidentified=not m, kind=kind))
+    maybe = await svc.guesses(kind, [i.key for i in items if i.unidentified])
+    for i in items:
+        i.guesses = maybe.get(i.key, [])
     items = merge_same(items)
     if anime is not None and kind == "series":
         items = [i for i in items if i.anime == (anime == "only")]

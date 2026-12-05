@@ -4075,6 +4075,14 @@
       "title": "Grabs",
       "type": "integer"
      },
+     "guesses": {
+      "description": "Not identified: the titles it may be, closest first (confirm one with POST /trending/match)",
+      "items": {
+       "$ref": "#/components/schemas/TitleSummary"
+      },
+      "title": "Guesses",
+      "type": "array"
+     },
      "hit": {
       "anyOf": [
        {
@@ -7311,6 +7319,14 @@
        }
       ],
       "title": "Trailer Url"
+     },
+     "translated_titles": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Translated Titles",
+      "type": "array"
      },
      "votes": {
       "anyOf": [
@@ -11791,6 +11807,14 @@
       ],
       "title": "Trailer Url"
      },
+     "translated_titles": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Translated Titles",
+      "type": "array"
+     },
      "tvdb_id": {
       "anyOf": [
        {
@@ -14285,6 +14309,14 @@
       "title": "Grabs",
       "type": "integer"
      },
+     "guesses": {
+      "description": "Not identified: the titles it may be, closest first (confirm one with POST /trending/match)",
+      "items": {
+       "$ref": "#/components/schemas/TitleSummary"
+      },
+      "title": "Guesses",
+      "type": "array"
+     },
      "hit": {
       "anyOf": [
        {
@@ -15926,7 +15958,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.13.1"
+  "version": "0.13.2"
  },
  "openapi": "3.1.0",
  "paths": {

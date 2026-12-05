@@ -239,3 +239,36 @@ async def test_anime_is_its_own_list(c: httpx.AsyncClient, fakes: Fakes, server:
     assert await names(anime="exclude") == ["Severance"]
     only = await names(anime="only")
     assert len(only) == 1 and "Kurumi" in only[0]
+
+
+async def test_a_guess_until_its_answered(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """An unidentified card says what it may be ("Maybe Severance (2022)?"); "None of these"
+    stops asking, for good."""
+    from sqlalchemy import update
+
+    from fetchbox.modules.trending.models import TrendingMatch
+    from fetchbox.modules.trending.service import MATCHER
+
+    await _indexer(c, fakes, "one", [Item(KURUMI, seeders=40, peers=70, published=WHEN)])
+    trending = server.app.state.trending
+    await trending.sync()
+    shows = (await c.get("/trending", params={"kind": "series"})).json()["items"]
+    kurumi = next(i for i in shows if "Kurumi" in i["name"])
+    guess = {"kind": "series", "tmdb_id": 95396, "name": "Severance", "year": 2022}
+    async with trending.db.sessionmaker() as s:
+        await s.execute(
+            update(TrendingMatch)
+            .where(TrendingMatch.key == kurumi["key"])
+            .values(found={"matcher": MATCHER, "guesses": [guess]})
+        )
+        await s.commit()
+    shows = (await c.get("/trending", params={"kind": "series"})).json()["items"]
+    card = next(i for i in shows if i["key"] == kurumi["key"])
+    assert card["unidentified"] and [g["tmdb_id"] for g in card["guesses"]] == [95396]
+    body = {"kind": "series", "key": kurumi["key"], "tmdb_id": None}
+    assert (await c.post("/trending/match", json=body)).status_code == 204
+    shows = (await c.get("/trending", params={"kind": "series"})).json()["items"]
+    card = next(i for i in shows if i["key"] == kurumi["key"])
+    assert card["unidentified"] and card["guesses"] == []
