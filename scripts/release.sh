@@ -6,7 +6,9 @@
 # Run from the working copy of the branch to release (a clean one: everything committed).
 #   1. the branch is rebased on main and its version bumped (pyproject, uv.lock,
 #      web/package.json, the typed client, docs) unless an earlier try did;
-#   2. every check and the whole suite run here (in parallel, a failure tried once more);
+#   2. the quick checks run here (lint, types, imports, the web app's check); the suite is
+#      the PR's CI (every OS and Python), not run here too (RELEASE_LOCAL_SUITE=1 runs it
+#      here first as well: in parallel, a failure tried once more);
 #   3. the branch is pushed (as rel-<version>: CI's "release-*" names are release branches)
 #      and its PR opened, or the open one updated; its checks must pass (failed ones are
 #      run once more);
@@ -66,24 +68,28 @@ $RELEASE_TRAILERS}"
   say "version $OLD -> $V"
 fi
 
-# ---- 2. checks and the suite -------------------------------------------------------------------
-# The suite writes torrents, audio and databases to the temporary folder, eight tests at a
-# time: one that fills up makes downloads stall and unrelated tests time out (0.10.50)
-TMP=$(python3 -c "import tempfile; print(tempfile.gettempdir())")
-FREE_MB=$(df -Pm "$TMP" | awk 'NR == 2 {print $4}')
-[ "${FREE_MB:-0}" -ge 3000 ] || stop "only ${FREE_MB} MB free in $TMP: the suite needs 3 GB (free some, then run this again)"
+# ---- 2. checks ---------------------------------------------------------------------------------
 uv sync -q
 uv run -q ruff check . > /dev/null || stop "ruff check"
 uv run -q ruff format --check . > /dev/null || stop "ruff format"
 uv run -q mypy > /dev/null || stop "mypy"
 uv run -q lint-imports > /dev/null || stop "lint-imports"
 (cd web && npm run -s check 2>&1 | grep -q " 0 ERRORS 0 WARNINGS") || stop "the web app's type check"
-uv run -q pytest -n auto --dist worksteal --reruns 1 -q -p no:cacheprovider > "$WORK/suite.txt" 2>&1 || true
-grep -E "^[0-9]+ (passed|failed)|^FAILED|^ERROR" "$WORK/suite.txt" || true
-grep -qE "^[0-9]+ passed" "$WORK/suite.txt" && ! grep -qE "[0-9]+ failed|^FAILED|^ERROR" "$WORK/suite.txt" \
-  || { tail -40 "$WORK/suite.txt"; stop "the suite"; }
+# The suite: the PR's CI runs it on every OS and Python, so not here as well (it doubled a
+# release's time); RELEASE_LOCAL_SUITE=1 runs it here first too
+if [ "${RELEASE_LOCAL_SUITE:-}" = 1 ]; then
+  # it writes torrents, audio and databases to the temporary folder, eight tests at a
+  # time: one that fills up makes downloads stall and unrelated tests time out (0.10.50)
+  TMP=$(python3 -c "import tempfile; print(tempfile.gettempdir())")
+  FREE_MB=$(df -Pm "$TMP" | awk 'NR == 2 {print $4}')
+  [ "${FREE_MB:-0}" -ge 3000 ] || stop "only ${FREE_MB} MB free in $TMP: the suite needs 3 GB (free some, then run this again)"
+  uv run -q pytest -n auto --dist worksteal --reruns 1 -q -p no:cacheprovider > "$WORK/suite.txt" 2>&1 || true
+  grep -E "^[0-9]+ (passed|failed)|^FAILED|^ERROR" "$WORK/suite.txt" || true
+  grep -qE "^[0-9]+ passed" "$WORK/suite.txt" && ! grep -qE "[0-9]+ failed|^FAILED|^ERROR" "$WORK/suite.txt" \
+    || { tail -40 "$WORK/suite.txt"; stop "the suite"; }
+fi
 [ -z "$(git status --short)" ] || { git status --short; stop "the checks changed files"; }
-say "checks and suite pass"
+say "checks pass"
 
 # ---- 3. the PR ---------------------------------------------------------------------------------
 git push -q -f origin "$BRANCH:$REMOTE_BRANCH"
