@@ -52,6 +52,8 @@ class TrendingHit(BaseModel):
     overview: str
     poster_url: str | None
     title_id: str | None = Field(None, description="Already in the library: its title")
+    byline: str = Field("", description="Who made it (plugin API 1.5)")
+    facts: list[str] = Field([], description="Short facts about it (plugin API 1.5)")
 
 
 class TrendingItem(BaseModel):
@@ -110,6 +112,10 @@ class OfferedList(BaseModel):
 class TrendingKind(BaseModel):
     id: str
     name: str
+    popular: str = Field("", description="A plugin kind's own list beside Most downloaded, by "
+                         "its name (\"New this week\"); empty: none (movies, TV and music "
+                         "always have Popular)")  # fmt: skip
+    popular_windows: bool = Field(True, description="Its list differs today and this week")
 
 
 def _svc(request: Request) -> TrendingService:
@@ -166,7 +172,14 @@ async def choose_title(body: TrendingChoiceIn, request: Request) -> Response:
 async def trending_kinds(request: Request) -> list[TrendingKind]:
     """The media types Most downloaded reads: movies, TV, music and each running plugin's
     media kind with indexer categories."""
-    return [TrendingKind(id=k, name=n) for k, n, _ in _svc(request).kinds()]
+    lists: PopularLists = request.app.state.popular
+    return [
+        TrendingKind(
+            id=k, name=n, popular=lists.plugin_list(k),
+            popular_windows=k in ("movie", "series") or (k != "music" and lists.plugin_windows(k)),
+        )
+        for k, n, _ in _svc(request).kinds()
+    ]  # fmt: skip
 
 
 def trending_item(
@@ -327,10 +340,12 @@ class PopularItem(BaseModel):
     summary: TitleSummary | None = Field(None, description="Movies and TV: Add's search result")
     artist: TrendingArtist | None = Field(None, description="Music: the artist to add")
     album: TrendingAlbum | None = None
+    hit: TrendingHit | None = Field(None, description="A plugin's kind: its search result")
 
 
 class PopularOut(BaseModel):
     kind: str
+    name: str = Field("", description="A plugin kind's list's name (\"New this week\")")
     window: Literal["day", "week"]
     source: str = Field(description="TMDB, Trakt or ListenBrainz; empty: none set up")
     note: str = Field(description="What to set up for a list, or why it's empty")
@@ -350,7 +365,16 @@ async def popular(
     owned = await lists.owned(kind)
     items = []
     for m in got.items:
-        if (s := m.get("summary")) is not None:
+        if (h := m.get("hit")) is not None:  # a plugin kind's: as its search results
+            mine = owned.get(str(h.ref))
+            items.append(PopularItem(
+                name=h.name, year=h.year, stat=m["stat"], poster_url=h.poster_url, title_id=mine,
+                hit=TrendingHit(ref=h.ref, name=h.name, year=h.year, overview=h.overview,
+                                poster_url=h.poster_url, title_id=mine,
+                                byline=getattr(h, "byline", "") or "",
+                                facts=list(getattr(h, "facts", None) or [])),
+            ))  # fmt: skip
+        elif (s := m.get("summary")) is not None:
             items.append(PopularItem(name=s.name, year=s.year, stat=m["stat"],
                                      poster_url=s.poster_url, summary=s,
                                      title_id=owned.get(str(s.tmdb_id))))  # fmt: skip
@@ -362,4 +386,5 @@ async def popular(
                                      album=TrendingAlbum.model_validate(m["album"]),
                                      title_id=artist.in_library))  # fmt: skip
     return PopularOut(kind=kind, window=window if kind != "music" else "week",
-                      source=got.source, note=got.note, items=items)  # fmt: skip
+                      source=got.source, note=got.note, items=items,
+                      name=lists.plugin_list(kind))  # fmt: skip

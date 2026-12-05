@@ -127,7 +127,7 @@
 	}
 	.compact {
 		padding: 0.5rem 0.75rem;
-		align-items: center;
+		align-items: flex-start; /* the cover at the top, as in every list */
 	}
 	.compact .art.square {
 		width: 52px;

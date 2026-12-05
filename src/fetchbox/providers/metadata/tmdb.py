@@ -37,6 +37,7 @@ IMAGE_URL = "https://image.tmdb.org/t/p/w500"
 BACKDROP_URL = "https://image.tmdb.org/t/p/w1280"
 STILL_URL = "https://image.tmdb.org/t/p/w300"
 MAX_BACKDROPS = 8
+MAX_POSTERS = 24  # posters offered to choose from
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 MAX_RETRY_AFTER = 5.0
 ENDED = {"Ended", "Canceled"}
@@ -72,6 +73,13 @@ def _backdrops(block: Any) -> list[str]:
     shots = [b for b in (block or {}).get("backdrops") or [] if isinstance(b.get("file_path"), str)]
     shots.sort(key=lambda b: (b.get("iso_639_1") is not None, -(b.get("vote_average") or 0)))
     return [f"{BACKDROP_URL}{b['file_path']}" for b in shots[:MAX_BACKDROPS]]
+
+
+def _posters(block: Any) -> list[str]:
+    """The title's posters to choose from: best rated first (its own first of all)."""
+    rows = [p for p in (block or {}).get("posters") or [] if isinstance(p.get("file_path"), str)]
+    rows.sort(key=lambda p: -(p.get("vote_average") or 0))
+    return list(dict.fromkeys(f"{IMAGE_URL}{p['file_path']}" for p in rows))[:MAX_POSTERS]
 
 
 def _still(path: Any) -> str | None:
@@ -315,6 +323,7 @@ class TmdbProvider(MetadataProvider):
                 r.get("translations"), base.name, base.original_name
             ),
             backdrop_urls=_backdrops(r.get("images")),
+            poster_urls=_posters(r.get("images")),
             **await self._with_imdb(_extras(r, _movie_certification(r.get("release_dates")))),
         )
 
@@ -349,6 +358,7 @@ class TmdbProvider(MetadataProvider):
                 r.get("translations"), base.name, base.original_name
             ),
             backdrop_urls=_backdrops(r.get("images")),
+            poster_urls=_posters(r.get("images")),
             seasons=list(seasons),
             **await self._with_imdb(_extras(r, _tv_certification(r.get("content_ratings")))),
         )
@@ -381,6 +391,7 @@ class TmdbProvider(MetadataProvider):
                 air_date=_date(e.get("air_date")),
                 runtime=e.get("runtime") or None,
                 still_url=_still(e.get("still_path")),
+                overview=(e.get("overview") or "").strip(),
             )
             for e in s.get("episodes", [])
             if isinstance(e.get("episode_number"), int)

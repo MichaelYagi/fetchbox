@@ -126,10 +126,22 @@ def _apply_movie(t: Title, m: MovieDetail) -> None:
 
 def _keep_poster(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
     """A source with no poster (Wikidata often has none) never takes one away: the one
-    from before (TMDB's, say) stays."""
+    from before (TMDB's, say) stays. The picture chosen for it stays too."""
     if not new.get("poster_url") and (old or {}).get("poster_url"):
         new["poster_url"] = (old or {})["poster_url"]
+    if (old or {}).get(POSTER_CHOICE):
+        new[POSTER_CHOICE] = (old or {})[POSTER_CHOICE]
     return new
+
+
+# the picture chosen for a title (Change picture), shown instead of its sources' poster
+POSTER_CHOICE = "poster_choice"
+
+
+def poster_of(meta: dict[str, Any] | None) -> str | None:
+    """The title's picture: the one chosen for it, else its sources' (or none)."""
+    m = meta or {}
+    return m.get(POSTER_CHOICE) or m.get("poster_url")
 
 
 def _invalid(field: str, message: str) -> ProblemError:
@@ -317,6 +329,8 @@ class MediaService:
                         air_date=ed.air_date,
                         name=ed.name,
                         absolute_number=absolute.get((sd.number, ed.number)),
+                        overview=ed.overview or None,
+                        still_url=ed.still_url,
                     )
                     s.add(ep)
                     await s.flush()
@@ -373,9 +387,15 @@ class MediaService:
                 ep = eps.get(ed.number)
                 if ep is not None:
                     ep.name, ep.air_date = ed.name, ed.air_date
+                    ep.overview, ep.still_url = ed.overview or None, ed.still_url
                     continue
                 ep = Episode(
-                    season_id=season.id, number=ed.number, air_date=ed.air_date, name=ed.name
+                    season_id=season.id,
+                    number=ed.number,
+                    air_date=ed.air_date,
+                    name=ed.name,
+                    overview=ed.overview or None,
+                    still_url=ed.still_url,
                 )
                 s.add(ep)
                 await s.flush()
@@ -691,6 +711,35 @@ class MediaService:
         await self._emit("title.updated", row, actor, fields=sorted(changes))
         return row
 
+    async def set_picture(self, title_id: str, url: str | None, *, actor: Actor) -> Title:
+        """Show ``url`` as the title's picture, kept through refreshes; None: its sources'
+        again."""
+        for attempt in range(3):
+            try:
+                async with self.db.sessionmaker() as s:
+                    row = await self._title(s, title_id)
+                    meta = dict(row.meta or {})
+                    if url:
+                        meta[POSTER_CHOICE] = url
+                    else:
+                        meta.pop(POSTER_CHOICE, None)
+                    row.meta = meta
+                    await s.commit()
+                    await s.refresh(row)
+                break
+            except StaleDataError:  # a background save landed meanwhile: on the new version
+                if attempt == 2:
+                    raise
+        await self._emit("title.updated", row, actor, fields=["picture"])
+        return row
+
+    async def chosen_pictures(self) -> set[str]:
+        """The titles with a picture chosen for them (their pictures in other languages
+        aren't shown)."""
+        async with self.db.sessionmaker() as s:
+            rows = await s.execute(select(Title.id, Title.meta))
+            return {tid for tid, meta in rows if (meta or {}).get(POSTER_CHOICE)}
+
     async def refresh_stale(
         self, *, older_than: timedelta = STALE_AFTER, limit: int = REFRESH_BATCH
     ) -> dict[str, Any]:
@@ -957,7 +1006,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "kind": "episode",
                     "title_id": title.id,
                     "name": title.name,
-                    "poster_url": (title.meta or {}).get("poster_url"),
+                    "poster_url": poster_of(title.meta),
                     "season": season,
                     "episode": ep.number,
                     "episode_name": ep.name,
@@ -1023,7 +1072,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "media_kind": title.kind,
                 "title_id": title.id,
                 "name": title.name,
-                "poster_url": (title.meta or {}).get("poster_url"),
+                "poster_url": poster_of(title.meta),
                 "season": None,
                 "episode": int(n) if n is not None and float(n).is_integer() else None,
                 "episode_name": item.name,
@@ -1045,7 +1094,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "kind": "movie",
                     "title_id": title.id,
                     "name": title.name,
-                    "poster_url": (title.meta or {}).get("poster_url"),
+                    "poster_url": poster_of(title.meta),
                     "season": None,
                     "episode": None,
                     "episode_name": None,

@@ -30,8 +30,35 @@ from fetchbox_plugin import (
     TitleDetails,
 )
 
+try:  # plugin API 1.5 (Fetchbox 0.14.0): a title's other pictures; none before it
+    from fetchbox_plugin import Picture
+except ImportError:  # pragma: no cover
+    Picture = None  # type: ignore[assignment,misc]
+NEW_API = Picture is not None
+SUBJECTS = 3  # a book's subjects shown under its name
+
 # Fetchbox: the indexer categories searched (Newznab/Torznab: Books > EBook, and Books)
 EBOOKS = (7020, 7000)
+
+
+def _hit(d: dict[str, Any]) -> Hit:
+    """An Open Library work (a search's, trending's) as a search result."""
+    authors = ", ".join((d.get("author_name") or [])[:2])
+    first = d.get("first_sentence")
+    first = str((first[0] if isinstance(first, list) and first else first) or "")
+    if NEW_API:  # (API 1.5: the author and facts beside it, its first sentence as words)
+        editions, pages = d.get("edition_count"), d.get("number_of_pages_median")
+        more: dict[str, Any] = {"byline": authors, "facts": [x for x in (
+            f"{editions} editions" if editions else None,
+            f"{pages} pages" if pages else None) if x]}  # fmt: skip
+        about = first
+    else:
+        more, about = {}, f"by {authors}" if authors else ""
+    return Hit(
+        ref=str(d.get("key") or "").rsplit("/", 1)[-1], name=str(d.get("title") or ""),
+        year=d.get("first_publish_year"), overview=about,
+        poster_url=COVERS.format(d["cover_i"]) if d.get("cover_i") else None, **more,
+    )  # fmt: skip
 
 
 class Books(MediaKind):
@@ -48,15 +75,17 @@ class Books(MediaKind):
 
     async def search(self, ctx: Any, text: str) -> list[Hit]:
         """Books matching a title or an author; each shows its author and first year."""
-        out = []
-        for d in await self._ol(ctx).search(text):
-            authors = ", ".join((d.get("author_name") or [])[:2])
-            out.append(Hit(
-                ref=d["key"].rsplit("/", 1)[-1], name=str(d.get("title") or ""),
-                year=d.get("first_publish_year"), overview=f"by {authors}" if authors else "",
-                poster_url=COVERS.format(d["cover_i"]) if d.get("cover_i") else None,
-            ))  # fmt: skip
-        return out
+        return [_hit(d) for d in await self._ol(ctx).search(text)]
+
+    # (API 1.5) the Add page's list beside Most downloaded: Open Library's trending books
+    popular_name = "Popular"
+    popular_source = "Open Library"
+
+    async def popular(self, ctx: Any, window: str) -> list[Hit]:
+        """What people are reading on Open Library, today or this week."""
+        return [
+            _hit(d) for d in await self._ol(ctx).trending("daily" if window == "day" else "weekly")
+        ]
 
     async def title(self, ctx: Any, ref: str) -> TitleDetails:
         w = await self._ol(ctx).work(ref)
@@ -71,6 +100,12 @@ class Books(MediaKind):
             items=[Item(ref=ref, number=1.0, name=name,
                         released=date(year, 1, 1) if year else None)],
             extra={"author": w.get("_author") or ""},
+            # (API 1.5: its author and subjects under its name, its other covers to choose
+            # from; an older Fetchbox has no such fields)
+            **({"pictures": [Picture(COVERS.format(c), "Open Library") for c in covers[1:24]],
+                "byline": w.get("_author") or "",
+                "facts": [str(x) for x in (w.get("subjects") or [])[:SUBJECTS]]}
+               if NEW_API else {}),
         )  # fmt: skip
 
     def queries(self, title: TitleDetails, items: list[Item]) -> list[Query]:

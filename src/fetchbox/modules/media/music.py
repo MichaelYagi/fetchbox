@@ -22,14 +22,17 @@ from typing import Any, Literal
 import structlog
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, NotFoundError
 from fetchbox.core.events import Actor, EventBus
 from fetchbox.core.jobs import JobContext, JobRunner
+from fetchbox.core.reading import UI_LANGUAGES
 from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.media.models import ALBUM_KINDS, Album, Title, Track, WantedItem
 from fetchbox.modules.media.service import MediaService, _invalid
+from fetchbox.providers.metadata import MetadataError
 from fetchbox.providers.metadata.musicbrainz import (
     AlbumResult,
     ArtistResult,
@@ -41,8 +44,22 @@ from fetchbox.providers.metadata.musicbrainz import (
     cover_url,
     pick_edition,
 )
+from fetchbox.providers.metadata.open import _commons
+from fetchbox.providers.metadata.wiki import About, Wiki
 
 log = structlog.get_logger(__name__)
+
+
+class MusicUnavailable(ConflictError):
+    """MusicBrainz didn't answer (busy, down, unreachable): asking again later may work."""
+
+
+def _problem(exc: MusicBrainzError) -> ConflictError:
+    """MusicBrainz's answer as the API's 409: it has no such thing, or it didn't answer."""
+    return ConflictError(exc.message) if exc.missing else MusicUnavailable(exc.message)
+
+
+ABOUT_CACHE = 200  # Add's lookups kept
 
 
 def _key(text: str) -> str:
@@ -56,6 +73,18 @@ ARTIST_MODES: tuple[str, ...] = ("all", "future", "latest", "none")
 DEFAULT_KINDS = ["album"]
 EDITIONS_JOB = "music.editions"
 REFRESH_JOB = "music.refresh"
+DESCRIBE_JOB = "music.describe"
+CATALOGUE_JOB = "music.catalogue"  # an artist's albums, after their page has opened
+CATALOGUE_ATTEMPTS = 12  # (MusicBrainz busy: asked again, longer between, for hours)
+# what the bell says of one that couldn't be added (fetchbox.core.lang words them)
+NOT_FOUND = (
+    "{name} by {artist} isn't on MusicBrainz, so it wasn't added: search the indexers for it on Add"
+)
+NO_ANSWER = (
+    "{name} by {artist} wasn't added: MusicBrainz didn't answer for hours. Add it again later"
+)
+DESCRIBE_EVERY = timedelta(days=30)  # an artist's words and photos are fetched again after
+DESCRIBE_BATCH = 20  # artists a run (MusicBrainz: a request a second); the next run goes on
 
 
 def monitor_flags(
@@ -83,12 +112,10 @@ def wanted_flags(
     return monitor_flags(mode, kinds, [(a.id, a.kind, a.release_date) for a in albums], today)
 
 
-def _poster(albums: list[AlbumResult]) -> str | None:
-    """An artist's picture: the cover of their newest studio album (MusicBrainz has no
-    artist images)."""
-    studio = [a for a in albums if a.kind == "album" and a.release_date]
-    newest = max(studio, key=lambda a: a.release_date or date.min, default=None)
-    return cover_url(newest.id, 500) if newest else None
+def _about(a: About | None) -> dict[str, dict[str, str]]:
+    """Wikipedia's summaries, as kept in a title's or album's details: language -> text
+    and the article's address."""
+    return {lang: {"text": t, "url": u} for lang, (t, u) in (a.text if a else {}).items()}
 
 
 class MusicService:
@@ -99,6 +126,10 @@ class MusicService:
         self.media = media
         self.transport: Any = None  # tests: a fake MusicBrainz
         self.deezer_transport: Any = None  # tests: a fake Deezer
+        self.wiki_transport: Any = None  # tests: a fake Wikidata and Wikipedia
+        # a line in someone's bell: (user ids, kind, text) (set at startup)
+        self.notify: Callable[[list[str], str, str], Awaitable[None]] | None = None
+        self._about_cache: dict[tuple[str, str], dict[str, Any]] = {}
         self.interval: float | None = None  # tests: no 1 s spacing
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -124,6 +155,28 @@ class MusicService:
             await self.fill_editions()
             return {"albums_added": added}
 
+        @self.jobs.handler(CATALOGUE_JOB, queue="net", max_attempts=CATALOGUE_ATTEMPTS)
+        async def catalogue(ctx: JobContext) -> dict[str, Any]:
+            p = ctx.payload
+            later = p.get("search_after")
+            when = datetime.fromisoformat(later) if later else None
+            n = await self.fill_catalogue(p["title_id"], p["monitor_mode"], p["kinds"], when)
+            return {"albums_added": n}
+
+        @self.jobs.handler(DESCRIBE_JOB, queue="net", max_attempts=1)
+        async def describe(ctx: JobContext) -> dict[str, Any]:
+            if tid := (ctx.payload or {}).get("title_id"):
+                await self.describe(tid)
+                return {"artists": 1}
+            return await self.describe_stale()
+
+        scheduler.define(
+            ScheduleDef(
+                "music_describe", DESCRIBE_JOB, timedelta(hours=6),
+                "Artists' and albums' descriptions (Wikipedia) and artists' photos (Deezer, "
+                "Wikimedia Commons)", run_at_start=True,
+            )
+        )  # fmt: skip
         scheduler.define(
             ScheduleDef(
                 "music_refresh",
@@ -209,7 +262,7 @@ class MusicService:
         try:
             return await find_song(mb, title, artist, isrc)
         except MusicBrainzError as exc:
-            raise ConflictError(exc.message) from None
+            raise _problem(exc) from None
         finally:
             await mb.aclose()
 
@@ -237,7 +290,7 @@ class MusicService:
                 return await mb.find_album(artist, plain(title), min_score=85)
             return None
         except MusicBrainzError as exc:
-            raise ConflictError(exc.message) from None
+            raise _problem(exc) from None
         finally:
             await mb.aclose()
 
@@ -310,7 +363,12 @@ class MusicService:
         search_after: datetime | None = None,
         folder: Callable[[], Awaitable[str | None]] | None = None,
         title_folder: str | None = None,
+        catalogue_later: bool = False,
+        with_album: AlbumResult | None = None,
     ) -> Title:
+        """The artist and all their albums, the chosen kinds wanted per ``monitor_mode``.
+        ``catalogue_later``: the artist (and ``with_album``) now, so their page can open
+        at once; the rest of their albums loaded by a job (many MusicBrainz requests)."""
         if monitor_mode not in ARTIST_MODES:
             raise _invalid("body.monitor_mode", f"one of {', '.join(ARTIST_MODES)}")
         kinds = list(album_kinds or DEFAULT_KINDS)
@@ -326,11 +384,13 @@ class MusicService:
         mb = self.client()
         try:
             artist = await mb.artist(mbid)
-            albums = await mb.albums(mbid)
+            albums = [] if catalogue_later else await mb.albums(mbid)
         except MusicBrainzError as exc:
-            raise ConflictError(exc.message) from None
+            raise _problem(exc) from None
         finally:
             await mb.aclose()
+        if with_album is not None and all(a.id != with_album.id for a in albums):
+            albums.append(with_album)
         flags = wanted_flags(monitor_mode, kinds, albums, utcnow().date())
         destination_id = await folder() if folder else None  # its own library folder
         title = Title(
@@ -345,7 +405,7 @@ class MusicService:
             monitor_mode=monitor_mode,
             refreshed_at=utcnow(),
             meta={
-                "poster_url": _poster(albums),
+                "poster_url": None,  # its photo, fetched next (describe); never an album's cover
                 "album_kinds": kinds,
                 "type": artist.type,
                 "country": artist.country,
@@ -363,8 +423,48 @@ class MusicService:
                 await s.rollback()
                 raise ConflictError(f"{artist.name} is already in the library") from None
         await self.media._emit("title.added", title, actor, albums=len(albums))
+        if catalogue_later:
+            await self.jobs.enqueue(CATALOGUE_JOB, {
+                "title_id": title.id, "monitor_mode": monitor_mode, "kinds": kinds,
+                "search_after": search_after.isoformat() if search_after else None,
+            }, dedupe_key=f"{CATALOGUE_JOB}:{title.id}")  # fmt: skip
         await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
+        await self.jobs.enqueue(DESCRIBE_JOB, {"title_id": title.id},
+                                dedupe_key=f"{DESCRIBE_JOB}:{title.id}")  # fmt: skip
         return title
+
+    async def fill_catalogue(
+        self, title_id: str, monitor_mode: str, kinds: list[str], search_after: datetime | None
+    ) -> int:
+        """An artist added with ``catalogue_later``: the rest of their albums, wanted per
+        the mode and kinds they were added with (as adding them all at once would)."""
+        async with self.db.sessionmaker() as s:
+            title = await s.get(Title, title_id)
+            if title is None or not title.mbid:
+                return 0
+            mbid = title.mbid
+        mb = self.client()
+        try:
+            albums = await mb.albums(mbid)
+        except MusicBrainzError as exc:
+            raise _problem(exc) from None  # (busy: the job tries again later)
+        finally:
+            await mb.aclose()
+        flags = wanted_flags(monitor_mode, kinds, albums, utcnow().date())
+        async with self.db.sessionmaker() as s:
+            t = await s.get(Title, title_id)
+            if t is None:
+                return 0
+            known = set(
+                (await s.execute(select(Album.mbid).where(Album.title_id == title_id))).scalars()
+            )
+            new = [a for a in albums if a.id not in known]
+            for a in new:
+                await self._add_album(s, t, a, flags[a.id], search_after)
+            t.refreshed_at = utcnow()
+            await s.commit()
+        await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
+        return len(new)
 
     async def want(
         self,
@@ -377,6 +477,7 @@ class MusicService:
         search_after: datetime | None = None,
         folder: Callable[[], Awaitable[str | None]] | None = None,
         title_folder: str | None = None,
+        catalogue_later: bool = False,
     ) -> tuple[Title, Album]:
         """One album, or one song of it (``{"recording", "title"}``), and nothing else of the
         artist's: the artist is added first when new, with nothing else wanted."""
@@ -386,20 +487,32 @@ class MusicService:
                     select(Title).where(Title.kind == "music", Title.mbid == artist_mbid)
                 )
             ).scalar_one_or_none()
-        added = title is None
         if title is None:
+            first = None
+            if catalogue_later:  # just this album now: the rest loaded after its page opens
+                mb = self.client()
+                try:
+                    first = _group(await mb._get(f"/release-group/{album_mbid}"))
+                except MusicBrainzError as exc:
+                    raise _problem(exc) from None
+                finally:
+                    await mb.aclose()
             try:
                 title = await self.add_artist(
                     artist_mbid, profile_id=profile_id, monitor_mode="none", actor=actor,
                     search_after=search_after, folder=folder, title_folder=title_folder,
+                    catalogue_later=catalogue_later, with_album=first,
                 )  # fmt: skip
-            except ConflictError:  # added meanwhile
+            except ConflictError:  # added meanwhile; else (MusicBrainz) as it is
                 async with self.db.sessionmaker() as s:
-                    title = (
+                    found = (
                         await s.execute(
                             select(Title).where(Title.kind == "music", Title.mbid == artist_mbid)
                         )
-                    ).scalar_one()
+                    ).scalar_one_or_none()
+                if found is None:
+                    raise
+                title = found
         async with self.db.sessionmaker() as s:
             album = (
                 await s.execute(
@@ -411,7 +524,7 @@ class MusicService:
             try:
                 g = await mb._get(f"/release-group/{album_mbid}")
             except MusicBrainzError as exc:
-                raise ConflictError(exc.message) from None
+                raise _problem(exc) from None
             finally:
                 await mb.aclose()
             async with self.db.sessionmaker() as s:
@@ -448,12 +561,6 @@ class MusicService:
                 edition = album.edition_mbid
             if songs:
                 await self._edition_with(album.id, songs, edition)
-        if added:  # added for this: its picture is this album's (not the newest one's)
-            async with self.db.sessionmaker() as s:
-                row = await s.get(Title, title.id)
-                if row is not None:
-                    row.meta = {**(row.meta or {}), "poster_url": cover_url(album_mbid, 500)}
-                    await s.commit()
         if not songs and edition is None:
             await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
         await self.media._emit("album.wanted", title, actor, album=album.name,
@@ -529,7 +636,11 @@ class MusicService:
             kind=a.kind,
             secondary_types=a.secondary_types,
             release_date=a.release_date,
-            meta={"cover": cover_url(a.id), "primary_type": a.primary_type},
+            meta={
+                "cover": cover_url(a.id),
+                "primary_type": a.primary_type,
+                "wikidata": a.wikidata,
+            },
         )
         s.add(album)
         await s.flush()
@@ -541,6 +652,183 @@ class MusicService:
                 next_search_at=search_after,
             )
         )
+
+    # ---- added in the background ---------------------------------------------------------------
+
+    async def add_later(self, payload: dict[str, Any], *, last: bool = False) -> dict[str, Any]:
+        """A song or album (``what``) found on MusicBrainz by ``find`` (a song's title,
+        artist and ISRC; an album's id, or its title and artist), or already known
+        (``pick``), then added as ``want`` adds it. Nothing found: said to who added it
+        (the bell). MusicBrainz not answering: raised, so the job tries again later; at the
+        last try, said too."""
+        what, f = payload.get("what"), payload.get("find") or {}
+        name, artist = str(f.get("title") or ""), str(f.get("artist") or "")
+        user = payload.get("user")
+        try:
+            pick = payload.get("pick")
+            if not pick:
+                pick = await self._pick(what, f)
+                if pick is None:
+                    await self._tell(
+                        user, "music_not_found", NOT_FOUND.format(name=name, artist=artist)
+                    )
+                    return {"added": False, "why": "not on MusicBrainz"}
+            later = payload.get("search_after")
+            dest = payload.get("destination_id")
+
+            async def folder() -> str | None:
+                return str(dest) if dest else None
+
+            t, _ = await self.want(
+                pick["artist_mbid"], pick["album_mbid"], song=pick.get("song"),
+                profile_id=payload["profile_id"], actor=Actor(**(payload.get("actor") or {})),
+                search_after=datetime.fromisoformat(later) if later else None,
+                folder=folder, title_folder=payload.get("title_folder"), catalogue_later=True,
+            )  # fmt: skip
+            return {"added": True, "title_id": t.id}
+        except MusicUnavailable:
+            if last:
+                await self._tell(user, "music_failed", NO_ANSWER.format(name=name, artist=artist))
+            raise
+        except ConflictError as exc:  # MusicBrainz has no such thing (an id it doesn't know)
+            await self._tell(user, "music_not_found", NOT_FOUND.format(name=name, artist=artist))
+            return {"added": False, "why": exc.problem.detail}
+
+    async def _pick(self, what: Any, f: dict[str, Any]) -> dict[str, Any] | None:
+        if what == "song":
+            p = await self.find_song(str(f.get("title") or ""), str(f.get("artist") or ""),
+                                     f.get("isrc"))  # fmt: skip
+            if p is None:
+                return None
+            return {"artist_mbid": p.artist.id, "album_mbid": p.album.id,
+                    "song": {"recording": p.recording_id, "title": p.title}}  # fmt: skip
+        got = await self.find_album(mbid=f.get("mbid"), title=f.get("title"),
+                                    artist=f.get("artist"))  # fmt: skip
+        if got is None:
+            return None
+        a, g = got
+        return {"artist_mbid": a.id, "album_mbid": g.id, "song": None}
+
+    async def _tell(self, user: Any, kind: str, text: str) -> None:
+        """A line in the bell of who added it (none for an API key)."""
+        if user and self.notify is not None:
+            try:
+                await self.notify([str(user)], kind, text)
+            except Exception:
+                log.warning("music.notice_failed", kind=kind)
+
+    # ---- words and pictures -------------------------------------------------------------------
+
+    def wiki(self) -> Wiki:
+        return Wiki(transport=self.wiki_transport)
+
+    async def describe(self, title_id: str) -> None:
+        """The artist's and their albums' Wikipedia summaries (each language Fetchbox is
+        read in), and the artist's photos: Deezer's (when that Deezer artist has one of
+        their albums) and Wikimedia Commons'. The artist's picture is the photo, however
+        they were added (an album's cover shows in their list); one chosen shows over it."""
+        async with self.db.sessionmaker() as s:
+            title = await s.get(Title, title_id)
+            if title is None or title.kind != "music" or not title.mbid:
+                return
+            mbid, name = title.mbid, title.name
+        mb = self.client()
+        try:
+            qid, commons = await mb.artist_links(mbid)
+            groups = await mb.albums(mbid)
+        finally:
+            await mb.aclose()
+        album_items = {g.id: g.wikidata for g in groups if g.wikidata}
+        wiki = self.wiki()
+        try:
+            about = await wiki.about([q for q in [qid, *album_items.values()] if q],
+                                     list(UI_LANGUAGES))  # fmt: skip
+        except MetadataError as exc:
+            log.info("music.describe_failed", artist=name, error=exc.message)
+            return  # (tried again at the next run)
+        finally:
+            await wiki.aclose()
+        dz = self.deezer()
+        try:
+            photo = await dz.artist_photo(name, [g.title for g in groups])
+        finally:
+            await dz.aclose()
+        mine = about.get(qid or "")
+        photos = {k: v for k, v in {
+            "deezer": photo,
+            "commons": _commons(commons) or (mine.image_url() if mine else None),
+        }.items() if v}  # fmt: skip
+        words = _about(mine)
+        for attempt in range(3):
+            try:
+                async with self.db.sessionmaker() as s:
+                    t = await s.get(Title, title_id)
+                    if t is None:
+                        return
+                    meta = dict(t.meta or {})
+                    meta.update(about=words, photos=photos, wikidata=qid,
+                                described_at=utcnow().isoformat())  # fmt: skip
+                    meta["overview"] = (words.get("en") or {}).get("text") or ""
+                    # the artist's own picture, however they were added (a song's, an
+                    # album's cover is in their list of albums); one chosen stays over it
+                    meta.pop("picture_from", None)
+                    meta["poster_url"] = photos.get("deezer") or photos.get("commons")
+                    t.meta = meta
+                    rows = await s.execute(select(Album).where(Album.title_id == title_id))
+                    for a in rows.scalars():
+                        item = album_items.get(a.mbid) or (a.meta or {}).get("wikidata")
+                        a.meta = {**(a.meta or {}), "wikidata": item,
+                                  "about": _about(about.get(item or ""))}  # fmt: skip
+                    await s.commit()
+                return
+            except StaleDataError:  # changed meanwhile (a picture chosen): on the new version
+                if attempt == 2:
+                    raise
+
+    async def describe_stale(self) -> dict[str, Any]:
+        """Describe the artists never described, or not for a while (a batch a run)."""
+        cutoff = (utcnow() - DESCRIBE_EVERY).isoformat()
+        stale = [t for t in await self.artists()
+                 if str((t.meta or {}).get("described_at") or "") < cutoff]  # fmt: skip
+        done = 0
+        for t in stale[:DESCRIBE_BATCH]:
+            try:
+                await self.describe(t.id)
+                done += 1
+            except MusicBrainzError as exc:
+                log.info("music.describe_failed", artist=t.name, error=exc.message)
+        if len(stale) > DESCRIBE_BATCH:
+            await self.jobs.enqueue(DESCRIBE_JOB, {}, dedupe_key=DESCRIBE_JOB,
+                                    run_after=utcnow() + timedelta(minutes=1))  # fmt: skip
+        return {"artists": done, "left": max(0, len(stale) - DESCRIBE_BATCH)}
+
+    async def about(self, artist_mbid: str | None, album_mbid: str | None) -> dict[str, Any]:
+        """An artist's and an album's Wikipedia summaries, for one not in the library yet
+        (Add's dialog); kept a while."""
+        key = (artist_mbid or "", album_mbid or "")
+        if (hit := self._about_cache.get(key)) is not None:
+            return hit
+        mb = self.client()
+        try:
+            qid, commons = await mb.artist_links(artist_mbid) if artist_mbid else (None, None)
+            album_qid = await mb.album_wikidata(album_mbid) if album_mbid else None
+        finally:
+            await mb.aclose()
+        wiki = self.wiki()
+        try:
+            got = await wiki.about([q for q in (qid, album_qid) if q], list(UI_LANGUAGES))
+        finally:
+            await wiki.aclose()
+        mine = got.get(qid or "")
+        out = {
+            "artist": _about(mine),
+            "album": _about(got.get(album_qid or "")),
+            "photo": _commons(commons) or (mine.image_url() if mine else None),
+        }
+        if len(self._about_cache) >= ABOUT_CACHE:
+            self._about_cache.pop(next(iter(self._about_cache)))
+        self._about_cache[key] = out
+        return out
 
     async def refresh_artist(self, title_id: str) -> int:
         """New albums of the artist; wanted when of a chosen type (mode not ``none``)."""

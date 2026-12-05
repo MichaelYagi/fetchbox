@@ -131,9 +131,11 @@
 		<Cover src={r.poster_url} name={r.name} width="40px" radius="4px" />
 		<span class="what">
 			<strong>{r.name}</strong>
-			<span class="small muted">{[r.year, r.original_name && r.original_name !== r.name ? r.original_name : ''].filter(Boolean).join(' · ')}</span>
+			<span class="small muted">
+				{#if likely}<span class="likely">{tx.likely}</span>{/if}
+				{[r.year, r.original_name && r.original_name !== r.name ? r.original_name : ''].filter(Boolean).join(' · ')}
+			</span>
 		</span>
-		{#if likely}<span class="likely small">{tx.likely}</span>{/if}
 	</button>
 {/snippet}
 
@@ -160,7 +162,7 @@
 	.choice {
 		display: flex;
 		gap: 0.65rem;
-		align-items: center;
+		align-items: flex-start; /* the cover at the top, as in every list */
 		width: 100%;
 		text-align: left;
 		padding: 0.4rem 0.5rem;
@@ -168,6 +170,7 @@
 	.what {
 		display: grid;
 		gap: 0.1rem;
+		flex: 1;
 		min-width: 0;
 	}
 	.what strong {
@@ -181,8 +184,8 @@
 		gap: 0.35rem;
 	}
 	.likely {
-		margin-left: auto;
-		flex: none;
+		display: inline-block;
+		margin-right: 0.35rem;
 		color: var(--accent);
 		border: 1px solid currentColor;
 		border-radius: 999px;

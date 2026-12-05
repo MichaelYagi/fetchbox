@@ -2,11 +2,9 @@
 	import { get as getOnce, type S as T } from './api.ts';
 	// the media types Most downloaded reads (a plugin's kind without indexer categories
 	// isn't one): asked once per page load
-	let kindsOnce: Promise<string[]> | null = null;
-	function downloadKinds(): Promise<string[]> {
-		kindsOnce ??= getOnce<T['TrendingKind'][]>('/trending/kinds')
-			.then((k) => k.map((x) => x.id))
-			.catch(() => []);
+	let kindsOnce: Promise<T['TrendingKind'][]> | null = null;
+	function downloadKinds(): Promise<T['TrendingKind'][]> {
+		kindsOnce ??= getOnce<T['TrendingKind'][]>('/trending/kinds').catch(() => []);
 		return kindsOnce;
 	}
 </script>
@@ -91,13 +89,20 @@
 	let reading = $state(false);
 	let choosing = $state<ChoosePick | null>(null);
 	let readsDownloads = $state<boolean | null>(null);
+	let kindInfo = $state<S['TrendingKind'] | null>(null); // a plugin kind's own list, if any
 	$effect(() => {
 		const k = kind;
 		downloadKinds().then((ks) => {
-			if (k === kind) readsDownloads = ks.includes(k);
+			if (k !== kind) return;
+			kindInfo = ks.find((x) => x.id === k) ?? null;
+			readsDownloads = !!kindInfo;
 		});
 	});
-	const hasPopular = $derived(['movie', 'series', 'music'].includes(kind));
+	const core = $derived(['movie', 'series', 'music'].includes(kind));
+	// movies, TV, music: Popular; a plugin's kind: its own list, when it has one, by its name
+	const hasPopular = $derived(core || !!kindInfo?.popular);
+	const popularName = $derived(core ? tx.popular : kindInfo?.popular || tx.popular);
+	const popularWindows = $derived(kind !== 'music' && (core || kindInfo?.popular_windows !== false));
 	// TV's anime: its own list (Most downloaded, then, without it)
 	const hasAnime = $derived(kind === 'series' && !!readsDownloads);
 	// the list shown: the one chosen, when this type has it
@@ -198,13 +203,13 @@
 				key: `${n}`,
 				name: i.name,
 				year: i.year,
-				detail: i.detail,
+				detail: i.hit ? [i.hit.byline, ...(i.hit.facts ?? [])].filter(Boolean).join(' · ') || null : i.detail,
 				line: i.stat ?? '',
-				overview: i.summary?.overview ?? '',
+				overview: i.summary?.overview ?? i.hit?.overview ?? '',
 				tags: [],
 				poster: i.poster_url,
 				titleId: i.album?.mbid ? null : i.title_id, // (an album: its dialog says if it is here)
-				pick: i.summary || i.artist ? { summary: i.summary, artist: i.artist, album: i.album } : null,
+				pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, album: i.album, hit: i.hit } : null,
 				search: i.name,
 				link: away(i.summary, i.album),
 				rating: i.summary?.rating,
@@ -270,12 +275,12 @@
 			<div class="controls">
 				{#if hasPopular && readsDownloads}
 					<div class="seg" role="radiogroup" aria-label={tx.which_list}>
-						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>{tx.popular}</button>
+						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>{popularName}</button>
 						<button class:on={showing === 'downloads' && !animeOnly} role="radio" aria-checked={showing === 'downloads' && !animeOnly} onclick={() => choose('downloads')}>{tx.most_downloaded}</button>
 						{#if hasAnime}<button class:on={animeOnly} role="radio" aria-checked={animeOnly} onclick={() => choose('anime')}>{tx.anime}</button>{/if}
 					</div>
 				{/if}
-				{#if !(showing === 'popular' && kind === 'music')}
+				{#if !(showing === 'popular' && !popularWindows)}
 					<div class="seg" role="radiogroup" aria-label={tx.over}>
 						<button class:on={windowName === 'day'} role="radio" aria-checked={windowName === 'day'} onclick={() => (windowName = 'day')}>{tx.today}</button>
 						<button class:on={windowName === 'week'} role="radio" aria-checked={windowName === 'week'} onclick={() => (windowName = 'week')}>{tx.this_week}</button>
@@ -288,6 +293,7 @@
 				{#if pop?.source === 'TMDB'}{tx.trending_on_tmdb(windowName === 'day' ? tx.window_today : tx.window_this_week)}
 				{:else if pop?.source === 'Trakt'}{tx.what_trakt_s_users_are(windowName === 'day' ? tx.trakt_watching_now : tx.trakt_watching_week)}
 				{:else if pop?.source === 'ListenBrainz'}{tx.the_albums_listenbrainz_s_users_listened}
+				{:else if !core && pop?.source}{tx.list_on_source(popularName, pop.source, popularWindows ? (windowName === 'day' ? tx.window_today : tx.window_this_week) : '')}
 				{:else}{tx.what_the_world_is_watching_or}{/if}
 			{:else}
 				{tx.what_other_people_are_downloading_most(data?.updated_at ? tx.read_ago(ago(data.updated_at)) : '')}

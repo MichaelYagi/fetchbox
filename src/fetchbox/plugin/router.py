@@ -13,6 +13,7 @@ from fetchbox.core import kinds
 from fetchbox.core.errors import FieldError, NotFoundError, ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.media.adding import BACKGROUND, NAME, QUEUED_RESPONSE, queued
 from fetchbox.plugin.manager import PluginError, PluginManager
 from fetchbox.plugin.titles import PluginTitles
 
@@ -225,6 +226,8 @@ class HitOut(BaseModel):
     overview: str
     poster_url: str | None
     title_id: str | None = Field(None, description="Already in the library: its title")
+    byline: str = Field("", description="Who made it (API 1.5): an author, a series' creators")
+    facts: list[str] = Field([], description='Short facts about it (API 1.5): "Image", "72 issues"')
 
 
 class PluginTitleIn(BaseModel):
@@ -245,6 +248,8 @@ class PluginItemOut(BaseModel):
     state: str
     monitored: bool
     quality: str | None = Field(None, description="Its file's quality, when it has one")
+    overview: str | None = Field(None, description="What it's about, from its kind (API 1.5)")
+    poster_url: str | None = Field(None, description="Its cover, from its kind (API 1.5)")
 
 
 class TitleQualities(BaseModel):
@@ -313,17 +318,28 @@ async def search_kind(
     for h in hits:
         mine = await t._existing(kind, h.ref)
         out.append(HitOut(ref=h.ref, name=h.name, year=h.year, overview=h.overview,
-                          poster_url=h.poster_url, title_id=mine.id if mine else None))  # fmt: skip
+                          poster_url=h.poster_url, title_id=mine.id if mine else None,
+                          byline=getattr(h, "byline", "") or "",
+                          facts=list(getattr(h, "facts", None) or [])))  # fmt: skip
     return out
 
 
 @router.post(
     "/kinds/{kind}/titles", response_model=PluginTitleOut, status_code=201,
-    dependencies=[Depends(require("media:write"))], responses=pr(404, 409, 502, 504),
+    dependencies=[Depends(require("media:write"))],
+    responses={**pr(404, 409, 502, 504), **QUEUED_RESPONSE},
 )  # fmt: skip
 async def add_title(
-    kind: str, body: PluginTitleIn, request: Request, who: CurrentPrincipal
-) -> PluginTitleOut:
+    kind: str, body: PluginTitleIn, request: Request, who: CurrentPrincipal,
+    background: bool = BACKGROUND, name: str | None = NAME,
+) -> Any:  # fmt: skip
+    if background:  # checked now, its source asked in the background (as every kind's)
+        args = {"kind_id": kind, "ref": body.ref, "monitor": body.monitor}
+        if body.monitor not in ("all", "future", "none"):
+            raise ProblemError(422, "Validation Failed", "monitor is one of all, future, none")
+        return queued(await request.app.state.adds.queue(
+            "plugin", args, name=name or body.ref, actor=who.actor(),
+            user=str(who.id) if who.type == "user" else None))  # fmt: skip
     title = await _titles(request).add(kind, body.ref, monitor=body.monitor, actor=who.actor())
     return PluginTitleOut(id=title.id)
 

@@ -224,11 +224,15 @@ qualities: ClassVar[Qualities]
 naming: ClassVar[Naming]
 settings_model: ClassVar[type[Settings] | None] = None
 categories: ClassVar[tuple[int, ...]] = ()  # indexer categories searched by default
+popular_name: ClassVar[str] = ""
+popular_source: ClassVar[str] = ""
+popular_windows: ClassVar[bool] = True  # False: the same list today and this week
 settings: Any = None  # the validated settings, set by Fetchbox before any method runs
 ```
 
 - **`async search(ctx: Context, text: str) -> list[Hit]`**: 1. Titles matching what someone typed on the Add page.
 - **`async title(ctx: Context, ref: str) -> TitleDetails`**: 2. A title's groups and items, with numbers, names and release dates.
+- **`async popular(ctx: Context, window: "Literal[day, week]") -> list[Hit]`**: (API 1.5, optional) What's popular now, today or this week, as search results: the Add page's list beside Most downloaded, named ``popular_name``. Default: none.
 - **`queries(title: TitleDetails, items: list[Item]) -> list[Query]`**: 3. What to ask indexers for these wanted items. Default: "<title> <number>" each.
 - **`parse(release_name: str) -> Parsed | None`**: 4. What a release name says; None when it isn't this kind's.
 - **`pick(files: list[File], items: list[Item]) -> dict[str, str]`**: 5. Which file is which item: {file path: item ref}. Default: with one item, the largest file of the kind's types; otherwise numbers in the file names.
@@ -246,6 +250,8 @@ name: str
 year: int | None = None
 overview: str = ""
 poster_url: str | None = None
+byline: str = ""
+facts: list[str] = field(default_factory=list)
 ```
 
 ### `TitleDetails`
@@ -264,6 +270,21 @@ poster_url: str | None = None
 groups: list[Group] = field(default_factory=list)
 items: list[Item] = field(default_factory=list)
 extra: dict[str, Any] = field(default_factory=dict)  # yours: given back to name_tokens
+byline: str = ""
+facts: list[str] = field(default_factory=list)
+pictures: list[Picture] = field(default_factory=list)
+```
+
+### `Picture`
+
+`class Picture`
+
+(API 1.5) Another picture of a title, offered by Change picture: a cover of another
+edition, an issue's cover. ``label`` says which ("#61", "2004 edition").
+
+```python
+url: str
+label: str = ""
 ```
 
 ### `Group`
@@ -290,6 +311,8 @@ number: float | None = None  # 61, 1.5; None when items aren't numbered
 name: str | None = None
 released: date | None = None  # None: not announced; in the future: not searched yet
 group: str | None = None  # the ref of the Group it's in
+overview: str = ""
+poster_url: str | None = None
 ```
 
 ### `Query`

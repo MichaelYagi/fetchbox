@@ -402,6 +402,15 @@ dialog {
 	padding: 1.25rem;
 	box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
 }
+/* A dialog never scrolls sideways: its buttons' text wraps (a long title in a row of
+   choices), and anything still too wide is cut at its edge, not scrolled to. */
+dialog {
+	overflow-x: hidden;
+}
+dialog button {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
 dialog::backdrop {
 	background: rgb(0 0 0 / 0.55);
 }

@@ -34,6 +34,7 @@ GROUPS = {
         "MediaKind",
         "Hit",
         "TitleDetails",
+        "Picture",
         "Group",
         "Item",
         "Query",

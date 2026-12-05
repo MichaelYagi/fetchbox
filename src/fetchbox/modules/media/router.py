@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal, get_args
 
+import structlog
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
@@ -14,6 +15,7 @@ from fetchbox.core.errors import problem_responses as pr
 from fetchbox.core.pagination import Page, Sort, paginate
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.library.naming import safe_component
+from fetchbox.modules.media.adding import BACKGROUND, NAME, QUEUED_RESPONSE, queued
 from fetchbox.modules.media.models import (
     HELD_UNTIL,
     HISTORY_TYPES,
@@ -24,16 +26,20 @@ from fetchbox.modules.media.models import (
 from fetchbox.modules.media.series import SeriesMode
 from fetchbox.modules.media.service import (
     CALENDAR_MAX_DAYS,
+    POSTER_CHOICE,
     MediaService,
     WantedFilter,
     _invalid,
     available_from,
     calendar,
+    poster_of,
 )
 from fetchbox.modules.releases.rules import default_profile_id
+from fetchbox.providers.metadata.musicbrainz import cover_url
 
 Availability = Literal["announced", "in_cinemas", "released"]
 router = APIRouter(tags=["media"])
+log = structlog.get_logger(__name__)
 _read = [Depends(require("media:read"))]
 _write = [Depends(require("media:write"))]
 IfMatch = Annotated[str | None, Header(description="ETag from a previous read; 412 if stale")]
@@ -89,6 +95,20 @@ class AlbumStats(BaseModel):
     missing: int = Field(description="Monitored, released, no files yet")
 
 
+class AboutText(BaseModel):
+    text: str
+    url: str = Field(description="The Wikipedia article it's from (its text is CC BY-SA)")
+
+
+def about_out(raw: Any) -> dict[str, AboutText]:
+    """Kept summaries (language -> text and article) as the API gives them."""
+    out: dict[str, AboutText] = {}
+    for lang, v in (raw or {}).items() if isinstance(raw, dict) else []:
+        if isinstance(v, dict) and v.get("text") and v.get("url"):
+            out[lang] = AboutText(text=v["text"], url=v["url"])
+    return out
+
+
 class TitleOut(_Versioned):
     id: str
     kind: str
@@ -140,6 +160,14 @@ class TitleOut(_Versioned):
         "type's File sizes in Download rules)",
     )
     any_size: bool = Field(default=False, description="This title takes a file of any size")
+    about: dict[str, AboutText] = Field(
+        default={},
+        description="Music: what Wikipedia says about the artist, by language (en, ja, ...); "
+        "empty where it has no article",
+    )
+    byline: str = Field(default="", description="Who made it: a book's author, a series' "
+                        "creators (plugin kinds, API 1.5)")  # fmt: skip
+    facts: list[str] = Field(default=[], description='Short facts about it: "Image", "72 issues"')
     refused: dict[str, Any] | None = Field(
         default=None,
         description="Found but not taken: the last search for something missing found "
@@ -180,7 +208,7 @@ def title_out(
         original_language=meta.get("original_language"),
         runtime=meta.get("runtime"),
         overview=meta.get("overview") or "",
-        poster_url=meta.get("poster_url"),
+        poster_url=poster_of(meta),
         genres=meta.get("genres") or [],
         rating=meta.get("rating") if isinstance(meta.get("rating"), int | float) else None,
         alt_titles=meta.get("alt_titles") or [],
@@ -193,6 +221,9 @@ def title_out(
         size_allowance=t.size_allowance,
         any_size=bool(t.any_size),
         refused=t.refused,
+        about=about_out(meta.get("about")),
+        byline=str(meta.get("byline") or ""),
+        facts=[str(f) for f in meta.get("facts") or []],
     )
 
 
@@ -324,6 +355,11 @@ def own_folder(name: str | None, field: str = "body.title_folder") -> str | None
     return name
 
 
+def _user(p: Any) -> str | None:
+    """Whose bell says how a background add went (none for an API key)."""
+    return str(p.id) if getattr(p, "type", None) == "user" else None
+
+
 def _folder(
     request: Request, kind: str, path: str | None, p: Any
 ) -> Callable[[], Awaitable[str | None]] | None:
@@ -346,11 +382,12 @@ def _folder(
     response_model=TitleOut,
     status_code=201,
     dependencies=_write,
-    responses=pr(404, 409, 422, 502, 503),
+    responses={**pr(404, 409, 422, 502, 503), **QUEUED_RESPONSE},
 )
 async def add_title(
-    body: TitleIn, request: Request, response: Response, p: CurrentPrincipal
-) -> TitleOut:
+    body: TitleIn, request: Request, response: Response, p: CurrentPrincipal,
+    background: bool = BACKGROUND, name: str | None = NAME,
+) -> Any:  # fmt: skip
     """Add a movie or series by TMDB id with a quality profile. A movie gets one wanted
     item; a series one per episode, monitored per `monitor_mode` (specials never)."""
     svc = _svc(request)
@@ -366,6 +403,25 @@ async def add_title(
     if body.hold and not search:
         later = HELD_UNTIL  # a media server has it: searched for only when asked
     folder = _folder(request, body.kind, body.folder, p)
+    if background:
+        args: dict[str, Any] = {
+            "tmdb_id": body.tmdb_id, "profile_id": profile_id,
+            "search_after": later.isoformat() if later else None,
+            "destination_id": None, "title_folder": own_folder(body.title_folder),
+        }  # fmt: skip
+        if body.kind == "series":
+            args |= {"monitor_mode": body.monitor_mode or rules.series_mode,
+                     "only": [body.monitor_episode.season, body.monitor_episode.episode]
+                     if body.monitor_episode else None}  # fmt: skip
+        else:
+            args |= {"monitored": body.monitored,
+                     "minimum_availability": body.minimum_availability
+                     or rules.minimum_availability}  # fmt: skip
+        adds = request.app.state.adds
+        await adds.check(body.kind, args)
+        args["destination_id"] = await folder() if folder else None
+        return queued(await adds.queue(body.kind, args, name=name or f"TMDB {body.tmdb_id}",
+                                       actor=p.actor(), user=_user(p)))  # fmt: skip
     if body.kind == "series":
         t = await svc.add_series(
             body.tmdb_id,
@@ -420,7 +476,9 @@ async def titles_local(request: Request, language: str = _LANG) -> dict[str, Tit
     """The library's titles' names and posters in ``language``, where they have them
     (title id -> both); fetched in the background once someone reads Fetchbox in it."""
     found = await request.app.state.localizer.names(language)
-    return {tid: TitleLocalOut(name=n, poster_url=p) for tid, (n, p) in found.items()}
+    chosen = await _svc(request).chosen_pictures()  # (a chosen picture is shown in every language)
+    return {tid: TitleLocalOut(name=n, poster_url=None if tid in chosen else p)
+            for tid, (n, p) in found.items()}  # fmt: skip
 
 
 @router.get("/titles/{title_id}/text", response_model=TitleTextOut, dependencies=_read)
@@ -430,9 +488,10 @@ async def title_text(title_id: str, request: Request, language: str = _LANG) -> 
     row = await request.app.state.localizer.text(title_id, language)
     if row is None:
         return TitleTextOut()
+    chosen = bool(((await _svc(request).get_title(title_id)).meta or {}).get(POSTER_CHOICE))
     return TitleTextOut(name=row.name, overview=row.overview, tagline=row.tagline,
                         genres=row.genres or [], episodes=row.episodes or {},
-                        poster_url=row.poster_url)  # fmt: skip
+                        poster_url=None if chosen else row.poster_url)  # fmt: skip
 
 
 @router.get("/titles/{title_id}", response_model=TitleOut, dependencies=_read, responses=pr(404))
@@ -464,6 +523,87 @@ async def update_title(
     return await _one(svc, t, response)
 
 
+class PictureOption(BaseModel):
+    url: str
+    label: str = Field(description="Where it's from: TMDB, Deezer, Wikimedia Commons, or "
+                       "the name of the artist's album it's the cover of")  # fmt: skip
+
+
+class PicturesOut(BaseModel):
+    current: str | None = Field(description="The picture shown now")
+    automatic: str | None = Field(description="Its sources' picture: shown when none is chosen")
+    chosen: bool = Field(description="A picture was chosen for it (Change picture)")
+    options: list[PictureOption] = Field(description="Pictures to choose from, best first")
+
+
+class PictureIn(BaseModel):
+    url: str | None = Field(
+        default=None, max_length=2000, pattern=r"^https?://\S+$",
+        description="An image's address (http or https); null: its sources' picture again",
+    )  # fmt: skip
+
+
+MAX_COVERS = 30  # an artist's album covers offered
+
+
+async def _picture_options(request: Request, t: Title) -> list[PictureOption]:
+    meta = t.meta or {}
+    out: list[PictureOption] = []
+    if t.kind in ("movie", "series") and t.tmdb_id:
+        discovery = request.app.state.discovery
+        try:
+            d = await (discovery.movie(t.tmdb_id) if t.kind == "movie"
+                       else discovery.series(t.tmdb_id))  # fmt: skip
+            out += [PictureOption(url=u, label="TMDB") for u in getattr(d, "poster_urls", [])]
+        except Exception as exc:  # (no TMDB key, or it's down: what's known still shows)
+            log.info("pictures.unavailable", title=t.id, error=str(exc))
+    if t.kind == "music":
+        photos = meta.get("photos") or {}
+        for source, label in (("deezer", "Deezer"), ("commons", "Wikimedia Commons")):
+            if photos.get(source):
+                out.append(PictureOption(url=photos[source], label=label))
+        music = request.app.state.music
+        albums = [a for a, _w, _t in await music.albums(t.id)]
+        order = {"album": 0, "ep": 1, "single": 2}
+        # studio albums, EPs, singles, the rest; dated ones (newest first) before undated
+        albums.sort(key=lambda a: (order.get(a.kind, 3), a.release_date is None))
+        for a in albums[:MAX_COVERS]:
+            out.append(PictureOption(url=cover_url(a.mbid, 500), label=a.name))
+    for p in meta.get("pictures") or []:  # a plugin kind's (its other covers, its items')
+        if isinstance(p, dict) and p.get("url"):
+            out.append(PictureOption(url=str(p["url"]), label=str(p.get("label") or "")))
+    seen: set[str] = set()
+    return [o for o in out if not (o.url in seen or seen.add(o.url))]  # type: ignore[func-returns-value]
+
+
+@router.get(
+    "/titles/{title_id}/pictures", response_model=PicturesOut, dependencies=_read,
+    responses=pr(404),
+)  # fmt: skip
+async def title_pictures(title_id: str, request: Request) -> PicturesOut:
+    """The title's picture, and others to choose from instead (its sources' posters; an
+    artist's photos and album covers)."""
+    t = await _svc(request).get_title(title_id)
+    meta = t.meta or {}
+    return PicturesOut(current=poster_of(meta), automatic=meta.get("poster_url"),
+                       chosen=bool(meta.get(POSTER_CHOICE)),
+                       options=await _picture_options(request, t))  # fmt: skip
+
+
+@router.put(
+    "/titles/{title_id}/picture", response_model=TitleOut, dependencies=_write,
+    responses=pr(404, 422),
+)  # fmt: skip
+async def set_title_picture(
+    title_id: str, body: PictureIn, request: Request, response: Response, p: CurrentPrincipal
+) -> TitleOut:
+    """Show this picture for the title, kept when its details are refreshed; ``url`` null:
+    its sources' picture again."""
+    svc = _svc(request)
+    t = await svc.set_picture(title_id, body.url, actor=p.actor())
+    return await _one(svc, t, response)
+
+
 @router.post(
     "/titles/{title_id}/refresh",
     response_model=TitleOut,
@@ -485,6 +625,8 @@ class EpisodeOut(BaseModel):
     name: str | None
     air_date: date | None
     wanted: WantedOut
+    overview: str | None = Field(default=None, description="What happens in it")
+    still_url: str | None = Field(default=None, description="A frame from it")
 
 
 class SeasonOut(BaseModel):
@@ -517,6 +659,8 @@ async def list_episodes(title_id: str, request: Request) -> list[SeasonOut]:
                     name=ep.name,
                     air_date=ep.air_date,
                     wanted=WantedOut.model_validate(w),
+                    overview=ep.overview,
+                    still_url=ep.still_url,
                 )
                 for ep, w in rows
             ],

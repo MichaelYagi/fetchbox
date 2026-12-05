@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 
@@ -68,21 +68,30 @@ def _key(*parts: str) -> str:
 
 def _picture(d: dict[str, Any], field: str) -> str | None:
     url = d.get(field)
-    # Deezer's stand-in for "no picture": an image path with no id in it (".../artist//250x250")
-    ok = isinstance(url, str) and url.startswith("https://") and "//250x250" not in url[8:]
+    # Deezer's stand-in for "no picture": an image path with no id in it (".../artist//250x250",
+    # ".../artist//1000x1000-...")
+    ok = isinstance(url, str) and url.startswith("https://") and "//" not in url[8:]
     return url if ok else None
 
 
 class Deezer:
+    # tests: a fake Deezer for every client, so none reaches the internet
+    default_transport: ClassVar[httpx.AsyncBaseTransport | None] = None
+
     def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        self._http = httpx.AsyncClient(base_url=API, timeout=TIMEOUT, transport=transport)
+        self._http = httpx.AsyncClient(
+            base_url=API, timeout=TIMEOUT, transport=transport or self.default_transport
+        )
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
     async def _search(self, what: str, query: str, limit: int) -> list[dict[str, Any]]:
+        return await self._list(f"/search/{what}", {"q": query, "limit": limit})
+
+    async def _list(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         try:
-            r = await self._http.get(f"/search/{what}", params={"q": query, "limit": limit})
+            r = await self._http.get(path, params=params)
         except httpx.HTTPError as exc:
             raise DeezerError(f"Deezer unreachable: {type(exc).__name__}") from None
         if r.status_code >= 400:
@@ -159,3 +168,23 @@ class Deezer:
 
         got = await asyncio.gather(*(one(n) for n in dict.fromkeys(names)))
         return {n: p for n, p in got if p}
+
+    async def artist_photo(self, name: str, albums: list[str]) -> str | None:
+        """The artist's photo: of a Deezer artist of exactly that name who has one of
+        ``albums`` (MusicBrainz's titles of theirs), so a namesake's isn't taken; else None."""
+        want = _key(name)
+        titles = {_key(plain(a)) for a in albums if a}
+        try:
+            rows = await self._search("artist", name, 5)
+        except DeezerError:
+            return None
+        for x in rows:
+            if _key(str(x.get("name") or "")) != want or not x.get("id"):
+                continue
+            try:
+                theirs = await self._list(f"/artist/{int(x['id'])}/albums", {"limit": 100})
+            except (DeezerError, ValueError):
+                continue
+            if any(_key(plain(str(a.get("title") or ""))) in titles for a in theirs):
+                return _picture(x, "picture_xl") or _picture(x, "picture_big")
+        return None

@@ -45,6 +45,13 @@ NOTICES: list[tuple[str, str]] = [
     ("{name} leaves in {n} day", "{name} はあと {n} 日で削除されます"),
     ("{name} was removed", "{name} は削除されました"),
     ("{name} is back", "{name} が戻りました"),
+    ("{name} wasn't added: its source didn't answer for hours. Add it again later",
+     "{name} は追加されませんでした。情報元が何時間も応答しませんでした。あとでもう一度追加してください"),
+    ("{name} wasn't added: {why}", "{name} は追加されませんでした：{why}"),
+    ("{name} by {artist} isn't on MusicBrainz, so it wasn't added: search the indexers for it on Add",
+     "{artist} の {name} は MusicBrainz にないため追加されませんでした。「追加」でインデクサーを検索してください"),
+    ("{name} by {artist} wasn't added: MusicBrainz didn't answer for hours. Add it again later",
+     "{artist} の {name} は追加されませんでした。MusicBrainz が何時間も応答しませんでした。あとでもう一度追加してください"),
 ]  # fmt: skip
 
 # an email's or push's subject (Fetchbox: …), by the notice's kind; NOTICE_WORD for any other
@@ -52,6 +59,7 @@ SUBJECTS: dict[str, str] = {
     "approved": "承認されました", "declined": "却下されました", "available": "見られます",
     "leaving": "まもなく削除", "removed": "削除されました", "have_it": "すでにあります",
     "kept": "残します", "new_request": "新しいリクエスト", "keep_asked": "残すよう頼まれました",
+    "music_not_found": "追加できませんでした", "add_failed": "追加できませんでした", "music_failed": "追加できませんでした",
 }  # fmt: skip
 NOTICE_WORD = "お知らせ"
 

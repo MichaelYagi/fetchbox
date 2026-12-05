@@ -7,6 +7,8 @@
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
+	import Blurb from '#lib/Blurb.svelte';
+	import { addInBackground, follow, type Added } from '#lib/addInBackground.ts';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
 	import { statusOf } from '#lib/PosterCard.svelte';
 	import { loadTitles } from '#lib/libraryIndex.ts';
@@ -123,6 +125,7 @@
 		find: Record<string, string>; // what /music/song or /music/album is asked with
 		pick: S['PickOut'] | null;
 		problem: string | null;
+		missing?: boolean; // MusicBrainz answered: it doesn't have it (else busy: added later)
 		token: number; // which click (a lookup answering late is for an earlier one)
 	};
 	let pending = $state<
@@ -158,7 +161,32 @@
 				const p = pending;
 				if (p?.kind !== 'music' || p.release?.token !== token) return;
 				p.release.problem = err instanceof ApiError ? err.message : String(err);
+				p.release.missing = err instanceof ApiError && err.status === 404;
 			});
+	}
+	// Added while MusicBrainz is busy or still looking: done in the background (it appears
+	// under its artist once found; the bell says if it can't be)
+	async function addLater(r: Release, pick: S['PickOut'] | null) {
+		const name = `${r.name} · ${pick?.artist ?? r.artist}`;
+		const { job_id } = await post<S['WantLaterOut']>('/music/want-later', {
+			what: r.what,
+			find: r.find,
+			pick: pick ? { artist_mbid: pick.artist_mbid, album_mbid: pick.album_mbid, song: pick.recording && pick.title ? { recording: pick.recording, title: pick.title } : null } : null,
+			profile_id: profile,
+			search: searchNow,
+			...folderChoice('music'),
+			...ownChoice()
+		});
+		await finish(await follow(job_id, open), name);
+	}
+	const open = () => !!dialog?.open; // (closed: the add carries on, unwatched)
+	// How a background add went: added (its page), still going (said; the dialog closes),
+	// or refused by its source (why, in the dialog)
+	async function finish(done: Added, name: string, then?: (id: string) => Promise<unknown>) {
+		if ('titleId' in done) {
+			await then?.(done.titleId);
+			await goto(`/title/${done.titleId}`);
+		} else if ('failed' in done) error = new ApiError(0, done.failed || tx.couldnt_add(name));
 	}
 	const KIND_WORD: Record<string, string> = $derived({ album: tx.kw_album, ep: tx.kw_ep, single: tx.kw_single, live: tx.kw_live, compilation: tx.kw_compilation, other: tx.kw_release });
 	const minutes = (s: number | null | undefined) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
@@ -198,6 +226,25 @@
 			})
 			.catch(() => {});
 	});
+	// Music: what Wikipedia says about the artist and the album (or the song's release),
+	// once MusicBrainz has them; never waited for
+	let musicAbout = $state<S['AboutOut'] | null>(null);
+	const aboutKey = $derived.by(() => {
+		const p = pending;
+		if (p?.kind !== 'music') return '';
+		if (p.release) return p.release.pick ? `${p.release.pick.artist_mbid}|${p.release.pick.album_mbid}` : '';
+		return p.a.mbid ? `${p.a.mbid}|` : '';
+	});
+	$effect(() => {
+		const key = aboutKey;
+		musicAbout = null;
+		if (!key) return;
+		const [artist, album] = key.split('|');
+		get<S['AboutOut']>('/music/about', album ? { artist, album } : { artist })
+			.then((a) => aboutKey === key && (musicAbout = a))
+			.catch(() => {});
+	});
+	const inLang = (m: Record<string, S['AboutText']> | undefined | null) => m?.[i18n.lang] ?? m?.en ?? null;
 	// A scene opened large over everything (the Add dialog stays as it is behind it):
 	// ‹ › and the arrow keys step through the scenes; a click outside it or Esc closes it.
 	let viewing = $state<number | null>(null);
@@ -309,10 +356,10 @@
 		dialog?.close();
 		pending = null;
 	}
-	// Esc is Cancel: the same close (and, like Cancel, not while an add is running)
+	// Esc is Cancel: the same close (while it's adding too: the add carries on without it)
 	function cancelKey(e: Event) {
 		e.preventDefault();
-		if (adding === null && addingArtist === null) close();
+		close();
 	}
 	// Closing gives the focus back to the result box that opened the dialog, which then
 	// shows as highlighted (after a key, the browser shows focus): let it go
@@ -479,7 +526,7 @@
 		addingArtist = a.mbid;
 		error = null;
 		try {
-			const t = await post<Title>('/music/artists', {
+			const body = {
 				mbid: a.mbid,
 				profile_id: profile,
 				monitor_mode: artistMode,
@@ -487,8 +534,8 @@
 				search: searchNow,
 				...folderChoice('music'),
 				...ownChoice()
-			});
-			await goto(`/title/${t.id}`);
+			};
+			await finish(await addInBackground('/music/artists', body, a.name, open), a.name);
 		} catch (err) {
 			error = err instanceof ApiError ? err : new ApiError(0, String(err));
 		} finally {
@@ -497,21 +544,12 @@
 	}
 
 	async function addRelease(r: Release) {
-		const pick = r.pick;
-		if (!pick) return;
-		addingArtist = pick.artist_mbid;
+		addingArtist = r.pick?.artist_mbid ?? r.name;
 		error = null;
 		try {
-			const t = await post<Title>('/music/want', {
-				artist_mbid: pick.artist_mbid,
-				album_mbid: pick.album_mbid,
-				song: pick.recording && pick.title ? { recording: pick.recording, title: pick.title } : null,
-				profile_id: profile,
-				search: searchNow,
-				...folderChoice('music'),
-				...ownChoice()
-			});
-			await goto(`/title/${t.id}`);
+			// always through the background (followed a moment): the button never waits on
+			// MusicBrainz (an artist's whole catalogue is many of its requests)
+			await addLater(r, r.pick);
 		} catch (err) {
 			error = err instanceof ApiError ? err : new ApiError(0, String(err));
 		} finally {
@@ -525,7 +563,7 @@
 		adding = r.tmdb_id;
 		error = null;
 		try {
-			const t = await post<Title>('/titles', {
+			const body = {
 				kind,
 				tmdb_id: r.tmdb_id,
 				profile_id: profile,
@@ -539,11 +577,12 @@
 						? { monitor_episode: { season: Number(ep[1]), episode: Number(ep[2]) } }
 						: { monitor_mode: monitorMode }
 					: { minimum_availability: availability })
-			});
+			};
+			const name = `${local(r)?.name || r.name}${r.year ? ` (${r.year})` : ''}`;
 			// in Plex already: count the file in its folder now (if it's in one of Fetchbox's
 			// library folders), rather than at the next library check
-			if (inServer(kind, r.tmdb_id) || onDisk) await post(`/titles/${t.id}/rescan`, {}).catch(() => {});
-			await goto(`/title/${t.id}`);
+			const have = inServer(kind, r.tmdb_id) || !!onDisk;
+			await finish(await addInBackground('/titles', body, name, open), name, have ? (id) => post(`/titles/${id}/rescan`, {}).catch(() => {}) : undefined);
 		} catch (err) {
 			error = err instanceof ApiError ? err : new ApiError(0, String(err));
 		} finally {
@@ -823,15 +862,24 @@
 			{@const isMusic = pending.kind === 'music'}
 			{@const rel = pending.kind === 'music' ? pending.release : undefined}
 			{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${local(pending.r)?.name || pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
+			{@const sub = rel ? (rel.what === 'album' || rel.pick?.album_kind === 'single' ? inLang(musicAbout?.album) : null) : isMusic ? inLang(musicAbout?.artist) : null}
+			{@const overview = pending.kind !== 'music' ? local(pending.r)?.overview || pending.r.overview || '' : ''}
+			{@const artistAbout = rel ? inLang(musicAbout?.artist) : null}
 			<form method="dialog" class="stack" onsubmit={confirmAdd}>
+				<!-- what it is, and each description under the line it describes: the song's or
+				     album's (or the title's) under "Add …", the artist's under "… by them" -->
 				<div class="head">
 					{#if pending.kind !== 'music'}
-						<Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="56px" radius="6px" eager />
+						<span class="head-cover"><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="56px" radius="6px" eager /></span>
 					{:else if rel}
-						<Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager />
+						<span class="head-cover"><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager /></span>
+					{:else if (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo}
+						<!-- the artist: Deezer's photo from the search, else Wikimedia Commons' -->
+						<span class="head-cover"><Cover src={(pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo} name={pending.a.name} width="64px" ratio="1" radius="6px" eager /></span>
 					{/if}
-					<div>
+					<div class="head-text">
 						<h2 id="add-title">{tx.add(name)}</h2>
+						{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
 						<p class="muted small">
 							{#if rel}
 								{tx.by(rel.what === 'song' ? tx.what_song : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? tx.kw_album).replace(/^./, (c) => c.toUpperCase()), rel.pick?.artist ?? rel.artist, rel.what === 'album' && rel.pick?.year ? tx.year_dot(rel.pick.year) : '')}
@@ -839,6 +887,7 @@
 								{tx.nothing_is_added_or_downloaded_until(kindOf(pending.kind).label)}
 							{/if}
 						</p>
+						{#if artistAbout}<Blurb text={artistAbout.text} url={artistAbout.url} lines={2} small />{/if}
 						<!-- to be sure it's the right one before anything downloads -->
 						{#if rel}
 							{#if rel.pick}
@@ -865,20 +914,28 @@
 				<!-- a song or an album: what downloads (only that) -->
 				{#if rel}
 					{#if rel.problem}
-						<p class="notice error small">{rel.problem}</p>
+						<!-- (MusicBrainz busy, say: asked again when wanted) -->
+						{#if rel.missing}
+							<!-- not on MusicBrainz: what the indexers have for it instead -->
+							<p class="notice error small">{rel.problem} <button type="button" class="link small" onclick={() => { const q = `${rel.artist} ${rel.name}`; dialog?.close(); findIndexers(q); }}>{tx.search_the_indexers}</button></p>
+						{:else}
+							<!-- busy: Add still adds it (in the background), or ask again now -->
+							<p class="notice warn small">{rel.problem} {tx.add_anyway_later} <button type="button" class="link small" onclick={() => rel && askRelease({ what: rel.what, name: rel.name, artist: rel.artist, cover: rel.cover, find: rel.find })}>{tx.try_again}</button></p>
+						{/if}
 					{:else if !rel.pick}
 						<p class="muted small">{tx.finding_it_on_musicbrainz}</p>
 					{:else if rel.what === 'song'}
 						<p class="small about">
 							{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
 						</p>
+						<!-- a song from an album: that album's description here, not under the song -->
+						{#if rel.pick.album_kind !== 'single' && inLang(musicAbout?.album)}
+							{@const al = inLang(musicAbout?.album)}
+							{#if al}<Blurb text={al.text} url={al.url} lines={2} small />{/if}
+						{/if}
 					{:else}
 						<p class="small about">{tx.only_this_is_downloaded_not_the(KIND_WORD[rel.pick.album_kind] ?? 'album', rel.pick.artist)}</p>
 					{/if}
-				{/if}
-				<!-- what it's about: to be sure it's the right one (search results and Trending) -->
-				{#if pending.kind !== 'music' && (local(pending.r)?.overview || pending.r.overview)}
-					<p class="small about">{local(pending.r)?.overview || pending.r.overview}</p>
 				{/if}
 				{#if detail}<ReleaseDates {detail} />{/if}
 				{#if shots.length}
@@ -1016,13 +1073,13 @@
 
 				{#if error}<p class="notice error">{error.message}</p>{/if}
 				<div class="row end">
-					<button type="button" onclick={close} disabled={adding !== null || addingArtist !== null}>{tx.cancel}</button>
+					<button type="button" onclick={close}>{adding !== null || addingArtist !== null ? tx.close : tx.cancel}</button>
 					<button
 						class="primary"
-						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !rel.pick)}
+						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !!rel.missing)}
 					>
 						{#if adding !== null || addingArtist !== null}
-							{isMusic ? tx.adding_asking_mb : tx.adding_ellipsis}
+							{tx.adding_ellipsis}
 						{:else}
 							{tx.add_4}
 						{/if}
@@ -1153,10 +1210,42 @@
 			font-size: 1.5rem;
 		}
 	}
+	/* the cover beside what it is and what it's about; phones: beside its name only, the
+	   rest under both (a column beside the cover is too narrow there to read) */
 	.head {
-		display: flex;
-		gap: 1rem;
-		align-items: flex-start;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		column-gap: 1rem;
+		align-items: start;
+	}
+	.head-cover {
+		grid-column: 1;
+		grid-row: 1 / span 8;
+	}
+	.head-text {
+		display: contents;
+	}
+	.head-text > :global(*) {
+		grid-column: 2;
+		margin-bottom: 0.3rem;
+	}
+	/* no picture (an artist with no photo): the words take the whole width */
+	.head:not(:has(.head-cover)) {
+		column-gap: 0;
+	}
+	.head:not(:has(.head-cover)) .head-text > :global(*) {
+		grid-column: 1 / -1;
+	}
+	@media (max-width: 480px) {
+		.head-cover {
+			grid-row: 1;
+		}
+		.head-text > :global(:not(h2)) {
+			grid-column: 1 / -1;
+		}
+		.head h2 {
+			align-self: center;
+		}
 	}
 	.head h2 {
 		margin: 0 0 0.25rem;
@@ -1189,6 +1278,7 @@
 	}
 	.own {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr); /* (the Other box shrinks to fit a phone) */
 		gap: 0.4rem;
 		border: 0;
 		padding: 0;
@@ -1236,8 +1326,6 @@
 	}
 	.about {
 		margin: 0;
-		max-height: 7.5em;
-		overflow-y: auto;
 		line-height: 1.5;
 	}
 	.verify {
