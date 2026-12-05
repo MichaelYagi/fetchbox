@@ -42,6 +42,13 @@ NOTICES: list[tuple[str, str]] = [
     ("{name} leaves in {n} day", "{name} будет удалено через {n} дн."),
     ("{name} was removed", "{name} удалено"),
     ("{name} is back", "{name} снова здесь"),
+    ("{name} wasn't added: its source didn't answer for hours. Add it again later",
+     "{name} не добавлено: источник не отвечал несколько часов. Добавьте ещё раз позже"),
+    ("{name} wasn't added: {why}", "{name} не добавлено: {why}"),
+    ("{name} by {artist} isn't on MusicBrainz, so it wasn't added: search the indexers for it on Add",
+     "{name} ({artist}) нет в MusicBrainz, поэтому не добавлено: найдите в индексаторах на странице «Добавить»"),
+    ("{name} by {artist} wasn't added: MusicBrainz didn't answer for hours. Add it again later",
+     "{name} ({artist}) не добавлено: MusicBrainz не отвечал несколько часов. Добавьте ещё раз позже"),
 ]  # fmt: skip
 
 # an email's or push's subject (Fetchbox: …), by the notice's kind; NOTICE_WORD for any other
@@ -49,6 +56,7 @@ SUBJECTS: dict[str, str] = {
     "approved": "Одобрено", "declined": "Отклонено", "available": "Готово к просмотру",
     "leaving": "Скоро будет удалено", "removed": "Удалено", "have_it": "Уже есть",
     "kept": "Останется", "new_request": "Новый запрос", "keep_asked": "Просят оставить",
+    "music_not_found": "Не добавлено", "add_failed": "Не добавлено", "music_failed": "Не добавлено",
 }  # fmt: skip
 NOTICE_WORD = "Уведомление"
 

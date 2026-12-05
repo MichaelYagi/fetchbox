@@ -35,9 +35,15 @@ class OpenLibrary:
         return r.json()
 
     async def search(self, text: str) -> list[dict[str, Any]]:
-        d = await self._get("/search.json", q=text, limit=20,
-                            fields="key,title,author_name,first_publish_year,cover_i")  # fmt: skip
+        fields = ("key,title,author_name,first_publish_year,cover_i,edition_count,"
+                  "number_of_pages_median,first_sentence")  # fmt: skip
+        d = await self._get("/search.json", q=text, limit=20, fields=fields)
         return [x for x in d.get("docs") or [] if x.get("key", "").startswith("/works/")]
+
+    async def trending(self, period: str) -> list[dict[str, Any]]:
+        """Open Library's trending works (``daily``, ``weekly``), as search results are."""
+        d = await self._get(f"/trending/{period}.json", limit=40)
+        return [x for x in d.get("works") or [] if str(x.get("key", "")).startswith("/works/")]
 
     async def work(self, ref: str) -> dict[str, Any]:
         """A work and its first author's name."""

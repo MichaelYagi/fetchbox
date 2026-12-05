@@ -213,3 +213,115 @@ async def test_all_items_wanted_or_none(zines: Any, c: httpx.AsyncClient) -> Non
         "changed": 2}  # fmt: skip
     missing = await c.put("/plugins/titles/nope/monitored", json={"monitored": True})
     assert missing.status_code == 404
+
+
+async def test_items_words_and_covers_and_other_pictures(zines: Any, c: httpx.AsyncClient) -> None:
+    """Plugin API 1.5: an item's summary and cover show in its title's list; who made the
+    title and facts about it under its name; the kind's other pictures and its items'
+    covers are offered by Change picture."""
+    from fetchbox_plugin import Picture
+
+    ISSUES.append(Item("i4", 4, "Chapter Four", date(2012, 6, 1), overview="Prince Robot's "
+                       "trail.", poster_url="https://img.example/4.jpg"))  # fmt: skip
+    old = Zines.title
+
+    async def title(self: Any, ctx: Any, ref: str) -> TitleDetails:
+        d = await old(self, ctx, ref)
+        return TitleDetails(d.ref, d.name, d.year, d.overview, "https://img.example/saga.jpg",
+                            items=d.items, byline="Brian K. Vaughan, Fiona Staples",
+                            facts=["Image", "66 issues"],
+                            pictures=[Picture("https://img.example/v.jpg", "Variant")])  # fmt: skip
+
+    Zines.title = title  # type: ignore[method-assign]
+    try:
+        r = await c.post("/plugins/kinds/zines/titles", json={"ref": "saga"})
+        assert r.status_code == 201, r.text
+        tid = r.json()["id"]
+        t = (await c.get(f"/titles/{tid}")).json()  # who made it and facts, under its name
+        assert (t["byline"], t["facts"]) == (
+            "Brian K. Vaughan, Fiona Staples",
+            ["Image", "66 issues"],
+        )
+        items = {i["number"]: i for i in (await c.get(f"/plugins/titles/{tid}/items")).json()}
+        assert items[4.0]["overview"] == "Prince Robot's trail."
+        assert items[4.0]["poster_url"] == "https://img.example/4.jpg"
+        assert items[1.0]["overview"] is None and items[1.0]["poster_url"] is None
+        pics = (await c.get(f"/titles/{tid}/pictures")).json()
+        assert pics["automatic"] == "https://img.example/saga.jpg"
+        assert [(o["url"], o["label"]) for o in pics["options"]] == [
+            ("https://img.example/v.jpg", "Variant"),
+            ("https://img.example/4.jpg", "#4 Chapter Four"),
+        ]
+        r = await c.put(f"/titles/{tid}/picture", json={"url": "https://img.example/4.jpg"})
+        assert r.json()["poster_url"] == "https://img.example/4.jpg"
+        assert (await c.post(f"/plugins/titles/{tid}/refresh")).status_code == 200
+        assert (await c.get(f"/titles/{tid}")).json()["poster_url"] == "https://img.example/4.jpg"
+    finally:
+        Zines.title = old  # type: ignore[method-assign]
+        ISSUES.pop()
+
+
+async def test_a_search_results_maker_and_facts(zines: Any, c: httpx.AsyncClient) -> None:
+    """Plugin API 1.5: a search result's byline and facts, shown on its card."""
+    old = Zines.search
+
+    async def search(self: Any, ctx: Any, text: str) -> list[Hit]:
+        return [Hit("saga", "Saga", 2012, "Space opera.", None, byline="Brian K. Vaughan",
+                    facts=["Image", "66 issues"])]  # fmt: skip
+
+    Zines.search = search  # type: ignore[method-assign]
+    try:
+        [hit] = (await c.get("/plugins/kinds/zines/search", params={"q": "saga"})).json()
+        assert (hit["byline"], hit["facts"]) == ("Brian K. Vaughan", ["Image", "66 issues"])
+    finally:
+        Zines.search = old  # type: ignore[method-assign]
+
+
+async def test_a_plugin_kinds_title_in_the_background(zines: Any, c: httpx.AsyncClient) -> None:
+    """As every kind's: checked at once, then added by a job (its source asked there)."""
+    from tests.torrents import until
+
+    r = await c.post("/plugins/kinds/zines/titles", params={"background": "true", "name": "Saga"},
+                     json={"ref": "saga"})  # fmt: skip
+    assert r.status_code == 202, r.text
+    job_id = r.json()["job_id"]
+
+    async def done() -> bool:
+        return (await c.get(f"/jobs/{job_id}")).json()["status"] == "succeeded"
+
+    await until(done)
+    tid = (await c.get(f"/jobs/{job_id}")).json()["result"]["title_id"]
+    assert (await c.get(f"/titles/{tid}")).json()["name"] == "Saga"
+    again = await c.post("/plugins/kinds/zines/titles", params={"background": "true"},
+                         json={"ref": "saga"})  # fmt: skip
+    assert again.status_code == 409
+    none = await c.post("/plugins/kinds/nope/titles", params={"background": "true"},
+                        json={"ref": "saga"})  # fmt: skip
+    assert none.status_code == 404
+
+
+async def test_a_kinds_own_popular_list(zines: Any, c: httpx.AsyncClient) -> None:
+    """Plugin API 1.5: popular() is the kind's list beside Most downloaded, by its name."""
+    calls: list[str] = []
+
+    async def popular(self: Any, ctx: Any, window: str) -> list[Hit]:
+        calls.append(window)
+        return [Hit("saga", "Saga", 2012, "Space opera.", None, byline="Brian K. Vaughan")]
+
+    Zines.popular = popular  # type: ignore[method-assign]
+    Zines.popular_name, Zines.popular_source = "New this week", "Zine Vine"  # type: ignore[misc]
+    try:
+        r = await c.post("/plugins/kinds/zines/titles", json={"ref": "saga", "monitor": "none"})
+        tid = r.json()["id"]
+        got = (await c.get("/trending/popular", params={"kind": "zines", "window": "day"})).json()
+        assert (got["name"], got["source"]) == ("New this week", "Zine Vine")
+        [item] = got["items"]
+        assert item["hit"]["ref"] == "saga" and item["hit"]["byline"] == "Brian K. Vaughan"
+        assert item["title_id"] == tid  # (already in the library: its page)
+        assert calls == ["day"]
+    finally:
+        del Zines.popular
+        Zines.popular_name, Zines.popular_source = "", ""  # type: ignore[misc]
+    # a kind without one: none (Most downloaded only)
+    got = (await c.get("/trending/popular", params={"kind": "zines", "window": "week"})).json()
+    assert got["items"] == [] and got["name"] == ""

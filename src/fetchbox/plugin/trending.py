@@ -58,5 +58,6 @@ class PluginTrending:
             if year and h.year and abs(h.year - year) > 1:
                 continue
             return {"ref": h.ref, "name": h.name, "year": h.year, "overview": h.overview,
-                    "poster_url": h.poster_url}  # fmt: skip
+                    "poster_url": h.poster_url, "byline": getattr(h, "byline", "") or "",
+                    "facts": list(getattr(h, "facts", None) or [])}  # (API 1.5)  # fmt: skip
         return None

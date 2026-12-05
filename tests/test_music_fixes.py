@@ -53,7 +53,7 @@ def test_the_download_email_names_the_album() -> None:
     assert subject == "Downloaded Dune (2021)" and body == "Dune (2021)/Dune.mkv\nWEBDL-1080p"
 
 
-async def test_an_artist_added_for_an_album_shows_its_cover(
+async def test_an_artist_added_for_an_album_never_shows_its_cover(
     c: httpx.AsyncClient, server: Running
 ) -> None:
     music = server.app.state.music
@@ -62,4 +62,6 @@ async def test_an_artist_added_for_an_album_shows_its_cover(
                                           "search": False})  # fmt: skip
     assert r.status_code == 201, r.text
     t = (await c.get(f"/titles/{r.json()['id']}")).json()
-    assert t["poster_url"].endswith(f"/release-group/{DUMMY}/front-500")
+    # the artist's page is the artist's (their photo, fetched next): the album's cover is
+    # in their list of albums
+    assert "/release-group/" not in str(t["poster_url"])

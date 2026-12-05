@@ -40,6 +40,10 @@ def fake_mb(seen: list[httpx.Request] | None = None) -> httpx.MockTransport:
             return httpx.Response(200, json=_load("artist"))
         if p == "/release-group":
             return httpx.Response(200, json=_load("rgs"))
+        if p.startswith("/release-group/"):  # one, by its id (from the recorded list)
+            rgs = _load("rgs")["release-groups"]  # type: ignore[index]
+            g = next((g for g in rgs if g["id"] == p.rsplit("/", 1)[-1]), None)
+            return httpx.Response(200, json=g) if g else httpx.Response(404)
         if p == "/release":
             return httpx.Response(200, json=_load("rels"))
         return httpx.Response(404)
@@ -94,6 +98,18 @@ async def test_one_request_a_second_and_busy_retries() -> None:
     gaps = [b - a for a, b in itertools.pairwise(calls)]
     # spaced by the interval (Windows' timer is coarse: a little slack)
     assert len(calls) == 3 and all(g >= 0.15 for g in gaps), gaps
+
+    # busy every time: said plainly (never "HTTP 503"), after waiting as it asks
+    waits: list[float] = []
+
+    def overloaded(_r: httpx.Request) -> httpx.Response:
+        waits.append(time.monotonic())
+        return httpx.Response(503, headers={"Retry-After": "0.3"})
+
+    busy = MusicBrainzClient(transport=httpx.MockTransport(overloaded), interval=0)
+    with pytest.raises(MusicBrainzError, match="busy right now"):
+        await busy.artist(ARTIST)
+    assert len(waits) == 4 and all(b - a >= 0.25 for a, b in itertools.pairwise(waits))
 
     gone = MusicBrainzClient(
         transport=httpx.MockTransport(lambda r: httpx.Response(404)), interval=0

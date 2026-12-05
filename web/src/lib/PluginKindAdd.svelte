@@ -3,7 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S } from './api.ts';
 	import Cover from './Cover.svelte';
+	import Blurb from './Blurb.svelte';
 	import Trending from './Trending.svelte';
+	import ResultCard from './ResultCard.svelte';
+	import { addInBackground } from './addInBackground.ts';
+	import OtherDownload, { type OtherPick } from './OtherDownload.svelte';
 	import { statusOf } from './PosterCard.svelte';
 	import { loadTitles } from './libraryIndex.ts';
 
@@ -35,6 +39,8 @@
 
 	$effect(() => {
 		void kind.id;
+		findSeq++;
+		found = null;
 		hits = null;
 		searched = '';
 		error = '';
@@ -58,6 +64,10 @@
 		const mine = ++seq;
 		busy = true;
 		error = '';
+		findSeq++;
+		found = null;
+		finding = false;
+		findError = '';
 		try {
 			const got = await get<Hit[]>(`/plugins/kinds/${kind.id}/search`, { q: text });
 			if (mine !== seq) return;
@@ -70,15 +80,47 @@
 		}
 	}
 
+	// Not found, or not the one: the indexers searched for the words, as for every kind
+	let found = $state<S['FoundOut'] | null>(null);
+	let finding = $state(false);
+	let findError = $state('');
+	let otherPick = $state<OtherPick | null>(null);
+	let findSeq = 0;
+	async function findIndexers(text: string) {
+		const mine = ++findSeq;
+		finding = true;
+		findError = '';
+		found = null;
+		try {
+			const r = await get<S['FoundOut']>('/releases/find', { q: text, kind: kind.id });
+			if (mine === findSeq) found = r;
+		} catch (err) {
+			if (mine === findSeq) findError = err instanceof ApiError ? err.message : String(err);
+		} finally {
+			if (mine === findSeq) finding = false;
+		}
+	}
+	const people = (i: S['FoundItem']) =>
+		[i.downloading ? tx.n_downloading(i.downloading) : i.sharing ? tx.n_sharing(i.sharing) : '', [...new Set(i.qualities.map((t) => t.split('-').pop()))].slice(0, 2).join(' · ')]
+			.filter(Boolean)
+			.join(' · ');
+
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
 		if (!pending) return;
 		adding = true;
 		error = '';
 		try {
-			const t = await post<S['PluginTitleOut']>(`/plugins/kinds/${kind.id}/titles`, { ref: pending.ref, monitor });
-			dialog?.close();
-			goto(`/title/${t.id}`);
+			const name = `${pending.name}${pending.year ? ` (${pending.year})` : ''}`;
+			const done = await addInBackground(`/plugins/kinds/${kind.id}/titles`, { ref: pending.ref, monitor }, name, () => !!dialog?.open);
+			if ('failed' in done) {
+				error = done.failed || tx.couldnt_add(name);
+				return;
+			}
+			if ('titleId' in done) {
+				dialog?.close();
+				goto(`/title/${done.titleId}`);
+			}
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
 		} finally {
@@ -93,12 +135,6 @@
 			if (el instanceof HTMLElement && el.classList.contains('pick')) el.blur();
 		}, 0);
 	}
-	const pickKey = (e: KeyboardEvent, h: Hit) => {
-		if (e.key === 'Enter' || e.key === ' ') {
-			e.preventDefault();
-			pending = h;
-		}
-	};
 </script>
 
 <form class="card stack" onsubmit={search}>
@@ -129,37 +165,87 @@
 {#if hits !== null}
 	{#if hits.length === 0}
 		<p class="empty">{tx.nothing_found_for(searched)}</p>
+		{#if !found && !finding}
+			<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
+		{/if}
 	{:else}
+		<!-- the same cards as every kind's: its cover, name and year, who made it and facts,
+		     what it's about -->
 		<div class="results">
 			{#each hits as h (h.ref)}
-				{#if h.title_id}
-					<a class="card result pick" href="/title/{h.title_id}" aria-label="{h.name}: {status(h.title_id).label.replace('✓ ', '')}">
-						<Cover src={h.poster_url} name={h.name} width="72px" radius="6px" />
-						<div class="body">
-							<div class="spread"><strong>{h.name} {h.year ? `(${h.year})` : ''}</strong><span class="owned small {status(h.title_id).tone}">{status(h.title_id).label}</span></div>
-							<p class="muted small overview">{h.overview}</p>
-						</div>
-					</a>
-				{:else}
-					<div class="card result pick" class:chosen={pending?.ref === h.ref} role="button" tabindex="0"
-						aria-label={tx.add(h.name)} onclick={() => (pending = h)} onkeydown={(e) => pickKey(e, h)}>
-						<Cover src={h.poster_url} name={h.name} width="72px" radius="6px" />
-						<div class="body">
-							<strong>{h.name} {h.year ? `(${h.year})` : ''}</strong>
-							<p class="muted small overview">{h.overview}</p>
-						</div>
-					</div>
-				{/if}
+				<ResultCard
+					poster={h.poster_url}
+					name={h.name}
+					year={h.year}
+					detail={[h.byline, ...(h.facts ?? [])].filter(Boolean).join(' · ') || null}
+					status={h.title_id ? status(h.title_id) : null}
+					overview={h.overview}
+					href={h.title_id ? `/title/${h.title_id}` : null}
+					chosen={pending?.ref === h.ref}
+					onopen={() => (pending = h)}
+					label={h.title_id ? tx.card_open_title(h.name, status(h.title_id).label.replace('✓ ', '')) : tx.add(h.name)}
+				/>
 			{/each}
 		</div>
+		{#if !found && !finding}
+			<p class="find small muted">{tx.not_what_youre_looking_for} <button type="button" class="link small" onclick={() => findIndexers(searched)}>{tx.search_the_indexers}</button></p>
+		{/if}
 	{/if}
 {/if}
 
-<dialog bind:this={dialog} onclose={closed} oncancel={(e) => { e.preventDefault(); if (!adding) dialog?.close(); }} aria-labelledby="plugin-add-title">
+<!-- what the indexers have for it, as every kind's: one Fetchbox recognises is added as
+     usual, one it doesn't can be downloaded as it is -->
+{#if finding || found || findError}
+	<section class="found" aria-labelledby="plugin-found-title">
+		<h2 class="group" id="plugin-found-title">{tx.from_your_indexers}</h2>
+		{#if finding}
+			<p class="muted small">{tx.searching_the_indexers}</p>
+		{:else if findError}
+			<p class="notice error small">{findError}</p>
+		{:else if found}
+			{#if found.failures.length}
+				<p class="muted small">{tx.indexers_didnt_answer(found.failures.map((f) => f.indexer).join(', '))}</p>
+			{/if}
+			{#if !found.items.length}
+				<p class="empty">{tx.nothing_on_your_indexers_for(searched)}</p>
+			{:else}
+				<div class="results">
+					{#each found.items as i (i.key)}
+						{@const h = i.hit}
+						{@const mine = i.title_id ?? h?.title_id}
+						<ResultCard
+							poster={h?.poster_url ?? i.poster_url}
+							name={h?.name ?? i.name}
+							year={h?.year ?? i.year}
+							detail={i.detail}
+							status={mine ? status(mine) : h ? null : { label: tx.not_identified_download_only, tone: 'other' }}
+							stat={people(i)}
+							overview={h?.overview ?? ''}
+							href={mine ? `/title/${mine}` : null}
+							onopen={() => (h ? (pending = { ...h, byline: h.byline ?? '', facts: h.facts ?? [] }) : (otherPick = { name: i.name, load: async () => ({ folder: found?.folder ?? null, releases: i.offered }) }))}
+							label={mine ? tx.card_open_title(h?.name ?? i.name, status(mine).label.replace('✓ ', '')) : h ? tx.add(h.name) : tx.card_download(i.name)}
+						/>
+					{/each}
+				</div>
+			{/if}
+		{/if}
+	</section>
+{/if}
+<OtherDownload pick={otherPick} onclose={() => (otherPick = null)} />
+
+<dialog bind:this={dialog} onclose={closed} oncancel={(e) => { e.preventDefault(); dialog?.close(); }} aria-labelledby="plugin-add-title">
 	{#if pending}
 		<form class="stack" onsubmit={add}>
-			<h2 id="plugin-add-title">{tx.add_2(pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
-			<p class="muted small">{tx.nothing_is_added_or_downloaded_until(kind.name)}</p>
+			<!-- its cover beside what it is, its description under its name (as every kind's) -->
+			<div class="head">
+				<span class="head-cover"><Cover src={pending.poster_url} name={pending.name} width="56px" radius="6px" eager /></span>
+				<div class="head-text">
+					<h2 id="plugin-add-title">{tx.add_2(pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
+					{#if pending.byline || pending.facts?.length}<p class="small">{[pending.byline, ...(pending.facts ?? [])].filter(Boolean).join(' · ')}</p>{/if}
+					{#if pending.overview}<Blurb text={pending.overview} small />{/if}
+					<p class="muted small">{tx.nothing_is_added_or_downloaded_until(kind.name)}</p>
+				</div>
+			</div>
 			<label class="field">
 				{tx.download}
 				<select bind:value={monitor}>
@@ -170,7 +256,7 @@
 			</label>
 			{#if error}<p class="notice error small">{error}</p>{/if}
 			<div class="row end">
-				<button type="button" onclick={() => dialog?.close()} disabled={adding}>{tx.cancel}</button>
+				<button type="button" onclick={() => dialog?.close()}>{adding ? tx.close : tx.cancel}</button>
 				<button class="primary" disabled={adding}>{adding ? tx.adding_ellipsis : tx.add_plain}</button>
 			</div>
 		</form>
@@ -178,51 +264,50 @@
 </dialog>
 
 <style>
+	/* the cover beside what it is and what it's about; phones: beside its name only */
+	.head {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		column-gap: 1rem;
+		align-items: start;
+	}
+	.head-cover {
+		grid-column: 1;
+		grid-row: 1 / span 4;
+	}
+	.head-text {
+		display: contents;
+	}
+	.head-text > :global(*) {
+		grid-column: 2;
+		margin: 0 0 0.3rem;
+	}
+	.head h2 {
+		font-size: 1.15rem;
+	}
+	@media (max-width: 480px) {
+		.head-cover {
+			grid-row: 1;
+		}
+		.head-text > :global(:not(h2)) {
+			grid-column: 1 / -1;
+		}
+		.head h2 {
+			align-self: center;
+		}
+	}
 	.results {
 		display: grid;
 		gap: 0.75rem;
 		margin-top: 1rem;
 	}
-	.result {
-		display: flex;
-		gap: 1rem;
-		padding: 0.75rem;
-		color: inherit;
-		text-decoration: none;
-		cursor: pointer;
+	.find {
+		margin: 1rem 0 0;
 	}
-	.pick:hover,
-	.pick:focus-visible,
-	.pick.chosen {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-		box-shadow: 0 0 0 1px var(--accent);
-		outline: none;
-	}
-	.body {
-		flex: 1;
-		min-width: 0;
-	}
-	.owned {
-		padding: 0.15rem 0.55rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
+	h2.group {
+		margin: 1.4rem 0 -0.4rem;
+		font-size: 0.95rem;
 		color: var(--muted);
-		white-space: nowrap;
-	}
-	/* as the Library poster's chip */
-	.owned.acquired {
-		color: var(--ok);
-		border-color: currentColor;
-	}
-	.owned.missing {
-		color: var(--warn);
-		border-color: currentColor;
-	}
-	.owned.downloading,
-	.owned.upcoming {
-		color: var(--accent);
-		border-color: currentColor;
 	}
 	.field {
 		display: grid;

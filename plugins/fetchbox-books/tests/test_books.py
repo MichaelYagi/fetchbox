@@ -11,11 +11,13 @@ import httpx
 import pytest
 from fetchbox_books import Books, BooksPlugin
 
-from fetchbox_plugin import Item, Query, TitleDetails
+from fetchbox_plugin import Item, Picture, Query, TitleDetails
 from fetchbox_plugin.testing import check_parse, parse_cases
 
 DUNE = {"key": "/works/OL893415W", "title": "Dune", "author_name": ["Frank Herbert"],
-        "first_publish_year": 1965, "cover_i": 11481354}  # fmt: skip
+        "first_publish_year": 1965, "cover_i": 11481354, "edition_count": 216,
+        "number_of_pages_median": 604,
+        "first_sentence": ["In the week before their departure to Arrakis..."]}  # fmt: skip
 
 
 def openlibrary(req: httpx.Request) -> httpx.Response:
@@ -25,9 +27,12 @@ def openlibrary(req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"docs": [DUNE] if "dune" in q else []})
     if path == "/works/OL893415W.json":
         return httpx.Response(200, json={
-            "title": "Dune", "first_publish_date": "1965", "covers": [11481354],
+            "title": "Dune", "first_publish_date": "1965", "covers": [11481354, -1, 8231856],
             "description": {"type": "/type/text", "value": "Desert planet."},
+            "subjects": ["Science fiction", "Dune (Imaginary place)", "Fiction", "Deserts"],
             "authors": [{"author": {"key": "/authors/OL79034A"}}]})  # fmt: skip
+    if path in ("/trending/daily.json", "/trending/weekly.json"):
+        return httpx.Response(200, json={"works": [DUNE, {"key": "/authors/OL1A", "title": "x"}]})
     if path == "/authors/OL79034A.json":
         return httpx.Response(200, json={"name": "Frank Herbert"})
     return httpx.Response(404)
@@ -44,13 +49,19 @@ async def test_search_and_a_book(fetchbox_app: Any) -> None:
     ctx = app.ctx("books")
     [hit] = await kind.search(ctx, "dune")
     assert (hit.ref, hit.name, hit.year, hit.overview) == (
-        "OL893415W", "Dune", 1965, "by Frank Herbert")  # fmt: skip
+        "OL893415W", "Dune", 1965, "In the week before their departure to Arrakis...")  # fmt: skip
+    assert (hit.byline, hit.facts) == ("Frank Herbert", ["216 editions", "604 pages"])
     assert hit.poster_url == "https://covers.openlibrary.org/b/id/11481354-M.jpg"
     assert await kind.search(ctx, "nothing like it") == []
     t = await kind.title(ctx, hit.ref)
     assert (t.name, t.year, t.overview, t.extra["author"]) == (
         "Dune", 1965, "Desert planet.", "Frank Herbert")  # fmt: skip
     assert t.items == [Item("OL893415W", 1.0, "Dune", date(1965, 1, 1))]
+    assert (t.byline, t.facts) == (
+        "Frank Herbert", ["Science fiction", "Dune (Imaginary place)", "Fiction"])  # fmt: skip
+    # its other covers, to choose from (Change picture)
+    assert t.pictures == [
+        Picture("https://covers.openlibrary.org/b/id/8231856-M.jpg", "Open Library")]  # fmt: skip
     assert "fetchbox" in seen[0].headers["user-agent"].lower()
 
 
@@ -65,3 +76,14 @@ def test_naming_and_queries() -> None:
 @pytest.mark.parametrize(("name", "want"), parse_cases(Books, Path(__file__).parent / "cases.txt"))
 def test_parse(name: str, want: list[str]) -> None:
     check_parse(Books, name, want)
+
+
+async def test_popular_is_open_librarys_trending(fetchbox_app: Any) -> None:
+    app, seen = await _ctx(fetchbox_app)
+    kind = app.host.loaded["books"].kinds["books"]
+    assert (kind.popular_name, kind.popular_source) == ("Popular", "Open Library")
+    [dune] = await kind.popular(app.ctx("books"), "week")  # (works only: not an author)
+    assert (dune.ref, dune.name, dune.byline) == ("OL893415W", "Dune", "Frank Herbert")
+    assert seen[-1].url.path == "/trending/weekly.json"
+    await kind.popular(app.ctx("books"), "day")
+    assert seen[-1].url.path == "/trending/daily.json"

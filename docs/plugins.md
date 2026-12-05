@@ -15,7 +15,7 @@ version's file names), with pytest for the test kit:
 ```sh
 python -m venv .venv && . .venv/bin/activate
 R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.13.3
-pip install "$R/fetchbox_plugin_api-1.4.0-py3-none-any.whl" \
+pip install "$R/fetchbox_plugin_api-1.5.0-py3-none-any.whl" \
             "$R/fetchbox-0.13.3-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 
 fetchbox plugin new hello             # fetchbox-hello/: an add-on that already works
@@ -122,6 +122,8 @@ class Subtitles(Addon):
 - **`@chooser(label, apply="method", on="title" | "group" | "item")`** (API 1.2, Fetchbox 0.10.31) is a button that opens a list to choose from: `async def m(self, ctx, item) -> Choices`. Fetchbox shows it in a dialog, with a checkbox per row and your `filters` (tags) and groups as filter chips; the rows ticked go to the `apply` method, `async def a(self, ctx, item, ids)`, run as a job like an action. `Choices(columns, items, filters=[], intro="", note="", confirm="Download", empty="")`; each `Choice(id, cells, tags=[], group="", mark="")` (`mark`: "Downloaded").
 - **`min_fetchbox = "0.10.4"`** on your `Plugin` says which Fetchbox it needs at least; an older one refuses it and says so.
 - **`translations = {"ja": {"Find missing subtitles": "ない字幕を探す", "{n} added": "{n} 件追加"}}`** on your `Plugin` (API 1.4, Fetchbox 0.11.0) gives your words in other languages, for people who read Fetchbox in one: each English text exactly as your plugin shows it (settings' titles and help, buttons, panels, table headings, messages), with `{name}` standing for a value. Fetchbox shows the translation where the text matches, and your English everywhere else; joined texts (`"English: added · French: waiting"`) are matched piece by piece. An older Fetchbox ignores it.
+- **Words and pictures** (API 1.5, Fetchbox 0.14.0), all optional: a `Hit` and `TitleDetails` can say who made it (`byline="Frank Herbert"`) and short `facts` (`["Image", "72 issues"]`), shown with it on the Add page and under its name in the library; an `Item` can have an `overview` and a `poster_url` (an issue's summary and cover, in its title's list); `TitleDetails.pictures` (`Picture(url, label)`) are offered by *Change picture*, with its items' covers. An older Fetchbox ignores them.
+- **Its own list on the Add page** (API 1.5, Fetchbox 0.14.0): `async popular(ctx, window)` returns search results (`Hit`s) for what's popular now, shown beside Most downloaded under `popular_name` (`"Popular"`, `"New this week"`), credited to `popular_source`; `popular_windows = False` when it's the same today and this week. A kind without it shows Most downloaded only.
 - **`@every(days=, hours=, minutes=)`** is a schedule, run at most every 5 minutes. It's listed with your plugin's name; people can change its interval or run it now.
 - Each job has a 10 minute time limit. A job may return a dict: it's kept as the job's result.
 - `self.settings` is your add-on's validated settings.

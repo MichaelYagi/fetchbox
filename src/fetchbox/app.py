@@ -214,6 +214,11 @@ def create_app(
         music = MusicService(db, bus, jobs, media)
         music.register_jobs(state.scheduler)
         app.state.music = music
+        from fetchbox.modules.media.adding import Adds
+
+        adds = Adds(jobs, media, music)  # adding any kind of title in the background
+        adds.register()
+        app.state.adds = adds
         sources = SourcesService(db, bus, box, provider_registry)
         await sources.sync_definitions(seed=settings.seed_indexers)
         app.state.sources = sources
@@ -363,6 +368,8 @@ def create_app(
 
         app.state.plugin_host = plugin_host  # (its running plugins' words: /plugins/translations)
         app.state.plugin_titles = PluginTitles(plugin_host, storage)
+        adds.plugins = app.state.plugin_titles
+        app.state.popular.plugins = app.state.plugin_titles
         from fetchbox.plugin.pipeline import SEARCH_MISSING, PluginPipeline
 
         pipeline = PluginPipeline(
@@ -418,6 +425,8 @@ def create_app(
             discovery=discovery,
         )  # fmt: skip
         app.state.requests = requests
+        music.notify = requests.notify  # (a song added in the background that couldn't be)
+        adds.notify = requests.notify
         from fetchbox.modules.compat.service import Compat
 
         app.state.compat = Compat(db)

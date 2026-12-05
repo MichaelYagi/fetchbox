@@ -18,6 +18,7 @@ from fetchbox.core.db import Database
 from fetchbox.modules.compat.models import CompatId
 from fetchbox.modules.library.models import MediaFile, MediaFileItem
 from fetchbox.modules.media.models import Episode, Season, Title, WantedItem
+from fetchbox.modules.media.service import poster_of
 from fetchbox.modules.storage.models import Destination
 
 
@@ -140,7 +141,7 @@ class Compat:
     # ---- as Sonarr says them ---------------------------------------------------------------
 
     def _images(self, t: Title) -> list[dict[str, Any]]:
-        poster = (t.meta or {}).get("poster_url")
+        poster = poster_of(t.meta)
         return [{"coverType": "poster", "url": poster, "remoteUrl": poster}] if poster else []
 
     async def file_json(

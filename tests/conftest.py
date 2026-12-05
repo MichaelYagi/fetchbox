@@ -54,12 +54,18 @@ class Running:
 def _no_internet_for_metadata() -> Iterator[None]:
     """Without a TMDB key Fetchbox asks TVmaze and Wikidata: in tests, a fake of them (a
     test can still give discovery its own transport)."""
+    from fetchbox.providers.metadata.deezer import Deezer
     from fetchbox.providers.metadata.open import OpenProvider
     from tests.fake_open import FakeOpen
 
     OpenProvider.default_transport = FakeOpen().transport
+    # Deezer (artists' photos, looked up after an artist is added): knows no one
+    Deezer.default_transport = httpx.MockTransport(
+        lambda _r: httpx.Response(200, json={"data": []})
+    )
     yield
     OpenProvider.default_transport = None
+    Deezer.default_transport = None
 
 
 @asynccontextmanager

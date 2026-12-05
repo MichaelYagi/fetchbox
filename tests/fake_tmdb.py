@@ -78,6 +78,7 @@ class FakeTmdb:
                     "name": f"Ep {e}",
                     "air_date": f"2022-0{n}-1{e % 10}",
                     **({"still_path": f"/s{n}e{e}.jpg"} if e == 1 else {}),
+                    **({"overview": "Mark leads a team of office workers."} if e == 1 else {}),
                 }
                 for e in range(1, (9 if n == 1 else 10) + 1)
             ]

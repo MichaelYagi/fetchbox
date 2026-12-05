@@ -105,6 +105,8 @@ class MovieDetail(TitleSummary, Extras):
     translated_titles: list[str] = []
     # Wide scene images (TMDB backdrops), best first; empty when there are none
     backdrop_urls: list[str] = []
+    # Other posters to choose from (TMDB's), best first; empty when there are none
+    poster_urls: list[str] = []
 
 
 class EpisodeDetail(BaseModel):
@@ -114,6 +116,7 @@ class EpisodeDetail(BaseModel):
     air_date: date | None = None
     runtime: int | None = None
     still_url: str | None = None  # a frame from the episode
+    overview: str = ""  # what happens in it
 
 
 class SeasonDetail(BaseModel):
@@ -137,6 +140,7 @@ class SeriesDetail(TitleSummary, Extras):
     # its title in other languages (TMDB's translations): what a release there is called
     translated_titles: list[str] = []
     backdrop_urls: list[str] = []
+    poster_urls: list[str] = []
     seasons: list[SeasonDetail] = []
 
 

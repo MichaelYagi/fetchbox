@@ -7,7 +7,7 @@ same /titles and /wanted endpoints as movies and series. Each album is one wante
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -16,9 +16,21 @@ from fetchbox.core.db import utcnow
 from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.media.adding import BACKGROUND, NAME, QUEUED_RESPONSE, queued
 from fetchbox.modules.media.music import MusicService
-from fetchbox.modules.media.router import TitleOut, WantedOut, _folder, _one, own_folder
+from fetchbox.modules.media.router import (
+    AboutText,
+    TitleOut,
+    WantedOut,
+    _folder,
+    _one,
+    _user,
+    about_out,
+    own_folder,
+)
 from fetchbox.modules.releases.rules import default_profile_id
+from fetchbox.providers.metadata import MetadataError
+from fetchbox.providers.metadata.musicbrainz import MusicBrainzError
 
 router = APIRouter(tags=["music"])
 _read = [Depends(require("media:read"))]
@@ -65,6 +77,30 @@ async def search_artists(
     ]
 
 
+class AboutOut(BaseModel):
+    artist: dict[str, AboutText] = Field(description="The artist's, by language")
+    album: dict[str, AboutText] = Field(description="The album's, by language")
+    photo: str | None = Field(description="The artist's picture on Wikimedia Commons")
+
+
+@router.get("/music/about", response_model=AboutOut, dependencies=_read, responses=pr(409))
+async def music_about(
+    request: Request,
+    artist: str | None = Query(default=None, min_length=36, max_length=36,
+                               description="MusicBrainz artist id"),
+    album: str | None = Query(default=None, min_length=36, max_length=36,
+                              description="MusicBrainz release group id"),
+) -> AboutOut:  # fmt: skip
+    """What Wikipedia says about an artist and an album, by language (Add's dialog: one not
+    in the library yet)."""
+    try:
+        got = await _music(request).about(artist, album)
+    except (MusicBrainzError, MetadataError) as exc:
+        raise ProblemError(409, "Conflict", exc.message) from None
+    return AboutOut(artist=about_out(got["artist"]), album=about_out(got["album"]),
+                    photo=got["photo"])  # fmt: skip
+
+
 class ArtistIn(BaseModel):
     mbid: str = Field(min_length=36, max_length=36, description="MusicBrainz artist id")
     profile_id: str | None = Field(
@@ -101,11 +137,12 @@ class ArtistIn(BaseModel):
     status_code=201,
     response_model=TitleOut,
     dependencies=_write,
-    responses=pr(409, 422),
+    responses={**pr(409, 422), **QUEUED_RESPONSE},
 )
 async def add_artist(
-    body: ArtistIn, request: Request, response: Response, p: CurrentPrincipal
-) -> TitleOut:
+    body: ArtistIn, request: Request, response: Response, p: CurrentPrincipal,
+    background: bool = BACKGROUND, name: str | None = NAME,
+) -> Any:  # fmt: skip
     """Add an artist with all their albums; the chosen kinds are wanted per the mode."""
     music = _music(request)
     cfg = request.app.state.config.current
@@ -117,6 +154,20 @@ async def add_artist(
         raise ProblemError(422, "Validation Failed", "no quality profile for music")
     search = rules.search_on_add if body.search is None else body.search
     later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
+    if background:
+        args: dict[str, Any] = {
+            "mbid": body.mbid, "profile_id": profile_id, "monitor_mode": body.monitor_mode,
+            "album_kinds": list(body.album_kinds if body.album_kinds is not None
+                                else rules.album_kinds),
+            "search_after": later.isoformat() if later else None,
+            "title_folder": own_folder(body.title_folder),
+        }  # fmt: skip
+        adds = request.app.state.adds
+        await adds.check("artist", args)
+        resolve = _folder(request, "music", body.folder, p)
+        args["destination_id"] = await resolve() if resolve else None
+        return queued(await adds.queue("artist", args, name=name or body.mbid, actor=p.actor(),
+                                       user=_user(p)))  # fmt: skip
     t = await music.add_artist(
         body.mbid,
         profile_id=profile_id,
@@ -154,6 +205,9 @@ class AlbumOut(BaseModel):
     songs: list[str] | None = Field(
         default=None, description="Only these songs of it are wanted (added on their own)"
     )
+    about: dict[str, AboutText] = Field(
+        default={}, description="What Wikipedia says about it, by language; empty where none"
+    )
 
 
 @router.get(
@@ -181,6 +235,7 @@ async def list_albums(title_id: str, request: Request) -> list[AlbumOut]:
                 for t in tracks
             ],
             songs=[str(x.get("title") or "") for x in a.songs] if a.songs else None,
+            about=about_out((a.meta or {}).get("about")),
         )
         for a, w, tracks in await _music(request).albums(title_id)
     ]
@@ -363,6 +418,36 @@ async def find_album(
     )  # fmt: skip
 
 
+class FindIn(BaseModel):
+    title: str | None = Field(default=None, max_length=500, description="The song's or album's")
+    artist: str | None = Field(default=None, max_length=500)
+    isrc: str | None = Field(default=None, max_length=20, description="A song's code (Deezer's)")
+    mbid: str | None = Field(default=None, min_length=36, max_length=36,
+                             description="An album's MusicBrainz id, when known")  # fmt: skip
+
+
+class PickIn(BaseModel):
+    artist_mbid: str = Field(min_length=36, max_length=36)
+    album_mbid: str = Field(min_length=36, max_length=36)
+    song: SongIn | None = None
+
+
+class WantLaterIn(BaseModel):
+    what: Literal["song", "album"]
+    find: FindIn = Field(description="How to find it on MusicBrainz (as /music/song, /music/album)")
+    pick: PickIn | None = Field(default=None, description="Already found: what /music/want takes")
+    profile_id: str | None = None
+    search: bool | None = Field(
+        default=None, description="Search once added; empty: the Download rules'"
+    )
+    folder: str | None = Field(default=None, max_length=4000)
+    title_folder: str | None = Field(default=None, max_length=255)
+
+
+class WantLaterOut(BaseModel):
+    job_id: str = Field(description="The job adding it (Activity shows it)")
+
+
 class SongIn(BaseModel):
     recording: str = Field(min_length=36, max_length=36)
     title: str = Field(min_length=1, max_length=500)
@@ -405,3 +490,43 @@ async def want_music(
     )  # fmt: skip
     response.status_code = 201
     return await _one(request.app.state.media, t, response)
+
+
+@router.post(
+    "/music/want-later", status_code=202, response_model=WantLaterOut, dependencies=_write,
+    responses=pr(422),
+)  # fmt: skip
+async def want_music_later(
+    body: WantLaterIn, request: Request, p: CurrentPrincipal
+) -> WantLaterOut:
+    """Add a song or an album as /music/want does, once MusicBrainz answers: for when it's
+    busy or down. Tried again and again in the background (for hours); the song appears
+    under its artist once added. One MusicBrainz doesn't have, or that couldn't be added in
+    the end, is said in the bell of who added it."""
+    f = body.find
+    if not (body.pick or (body.what == "song" and f.title and f.artist)
+            or (body.what == "album" and (f.mbid or (f.title and f.artist)))):  # fmt: skip
+        raise ProblemError(422, "Validation Failed", "what to find: a title and artist, or an id")
+    cfg = request.app.state.config.current
+    profile_id = body.profile_id or await default_profile_id(
+        request.app.state.profiles, cfg.rules, "music"
+    )
+    if profile_id is None:
+        raise ProblemError(422, "Validation Failed", "no quality profile for music")
+    search = cfg.rules.music.search_on_add if body.search is None else body.search
+    later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
+    adds = request.app.state.adds
+    args: dict[str, Any] = {
+        "what": body.what, "find": f.model_dump(),
+        "pick": body.pick.model_dump() if body.pick else None,
+        "profile_id": profile_id, "search_after": later.isoformat() if later else None,
+        "title_folder": own_folder(body.title_folder),
+        # (one job for the same song or album, added twice before it's done)
+        "key": "|".join(str(x or "") for x in (body.what, f.title, f.artist, f.mbid)),
+    }  # fmt: skip
+    await adds.check("release", args)
+    resolve = _folder(request, "music", body.folder, p)
+    args["destination_id"] = await resolve() if resolve else None
+    name = " by ".join(x for x in (f.title, f.artist) if x) or "it"
+    return WantLaterOut(job_id=await adds.queue("release", args, name=name, actor=p.actor(),
+                                                user=_user(p)))  # fmt: skip

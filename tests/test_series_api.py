@@ -100,6 +100,10 @@ async def test_add_series_with_episodes(c: httpx.AsyncClient, fakes: Fakes) -> N
     ]  # fmt: skip
     ep = seasons[1]["episodes"][0]
     assert ep["name"] == "Ep 1" and ep["air_date"] == "2022-01-11"
+    # what happens in it, and a frame from it (none where TMDB has none)
+    assert ep["overview"] == "Mark leads a team of office workers."
+    assert ep["still_url"].endswith("/s1e1.jpg")
+    assert seasons[1]["episodes"][1]["overview"] is None
     assert ep["wanted"]["state"] == "missing" and ep["wanted"]["episode_id"] == ep["id"]
 
     # wanted rows say which episode they are

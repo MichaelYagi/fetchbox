@@ -1,6 +1,64 @@
 {
  "components": {
   "schemas": {
+   "AboutOut": {
+    "properties": {
+     "album": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AboutText"
+      },
+      "description": "The album's, by language",
+      "title": "Album",
+      "type": "object"
+     },
+     "artist": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AboutText"
+      },
+      "description": "The artist's, by language",
+      "title": "Artist",
+      "type": "object"
+     },
+     "photo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The artist's picture on Wikimedia Commons",
+      "title": "Photo"
+     }
+    },
+    "required": [
+     "artist",
+     "album",
+     "photo"
+    ],
+    "title": "AboutOut",
+    "type": "object"
+   },
+   "AboutText": {
+    "properties": {
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "url": {
+      "description": "The Wikipedia article it's from (its text is CC BY-SA)",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "url"
+    ],
+    "title": "AboutText",
+    "type": "object"
+   },
    "AccountOut": {
     "properties": {
      "enabled": {
@@ -254,6 +312,15 @@
    },
    "AlbumOut": {
     "properties": {
+     "about": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AboutText"
+      },
+      "default": {},
+      "description": "What Wikipedia says about it, by language; empty where none",
+      "title": "About",
+      "type": "object"
+     },
      "cover_url": {
       "anyOf": [
        {
@@ -3082,6 +3149,11 @@
       "title": "Number",
       "type": "integer"
      },
+     "overview": {
+      "default": "",
+      "title": "Overview",
+      "type": "string"
+     },
      "runtime": {
       "anyOf": [
        {
@@ -3159,6 +3231,30 @@
      "number": {
       "title": "Number",
       "type": "integer"
+     },
+     "overview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What happens in it",
+      "title": "Overview"
+     },
+     "still_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A frame from it",
+      "title": "Still Url"
      },
      "wanted": {
       "$ref": "#/components/schemas/WantedOut"
@@ -3531,6 +3627,64 @@
      "imported_at"
     ],
     "title": "FileOut",
+    "type": "object"
+   },
+   "FindIn": {
+    "properties": {
+     "artist": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Artist"
+     },
+     "isrc": {
+      "anyOf": [
+       {
+        "maxLength": 20,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A song's code (Deezer's)",
+      "title": "Isrc"
+     },
+     "mbid": {
+      "anyOf": [
+       {
+        "maxLength": 36,
+        "minLength": 36,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An album's MusicBrainz id, when known",
+      "title": "Mbid"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The song's or album's",
+      "title": "Title"
+     }
+    },
+    "title": "FindIn",
     "type": "object"
    },
    "FolderChangeOut": {
@@ -4629,6 +4783,21 @@
    },
    "HitOut": {
     "properties": {
+     "byline": {
+      "default": "",
+      "description": "Who made it (API 1.5): an author, a series' creators",
+      "title": "Byline",
+      "type": "string"
+     },
+     "facts": {
+      "default": [],
+      "description": "Short facts about it (API 1.5): \"Image\", \"72 issues\"",
+      "items": {
+       "type": "string"
+      },
+      "title": "Facts",
+      "type": "array"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -7237,6 +7406,14 @@
       ],
       "title": "Poster Url"
      },
+     "poster_urls": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Poster Urls",
+      "type": "array"
+     },
      "rating": {
       "anyOf": [
        {
@@ -8507,6 +8684,38 @@
     "title": "PermissionOut",
     "type": "object"
    },
+   "PickIn": {
+    "properties": {
+     "album_mbid": {
+      "maxLength": 36,
+      "minLength": 36,
+      "title": "Album Mbid",
+      "type": "string"
+     },
+     "artist_mbid": {
+      "maxLength": 36,
+      "minLength": 36,
+      "title": "Artist Mbid",
+      "type": "string"
+     },
+     "song": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SongIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "artist_mbid",
+     "album_mbid"
+    ],
+    "title": "PickIn",
+    "type": "object"
+   },
    "PickOut": {
     "description": "A song or album found on MusicBrainz: what adding it downloads.",
     "properties": {
@@ -8602,6 +8811,94 @@
      "have"
     ],
     "title": "PickOut",
+    "type": "object"
+   },
+   "PictureIn": {
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "pattern": "^https?://\\S+$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An image's address (http or https); null: its sources' picture again",
+      "title": "Url"
+     }
+    },
+    "title": "PictureIn",
+    "type": "object"
+   },
+   "PictureOption": {
+    "properties": {
+     "label": {
+      "description": "Where it's from: TMDB, Deezer, Wikimedia Commons, or the name of the artist's album it's the cover of",
+      "title": "Label",
+      "type": "string"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "label"
+    ],
+    "title": "PictureOption",
+    "type": "object"
+   },
+   "PicturesOut": {
+    "properties": {
+     "automatic": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its sources' picture: shown when none is chosen",
+      "title": "Automatic"
+     },
+     "chosen": {
+      "description": "A picture was chosen for it (Change picture)",
+      "title": "Chosen",
+      "type": "boolean"
+     },
+     "current": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The picture shown now",
+      "title": "Current"
+     },
+     "options": {
+      "description": "Pictures to choose from, best first",
+      "items": {
+       "$ref": "#/components/schemas/PictureOption"
+      },
+      "title": "Options",
+      "type": "array"
+     }
+    },
+    "required": [
+     "current",
+     "automatic",
+     "chosen",
+     "options"
+    ],
+    "title": "PicturesOut",
     "type": "object"
    },
    "PinIn": {
@@ -8711,6 +9008,30 @@
        }
       ],
       "title": "Number"
+     },
+     "overview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What it's about, from its kind (API 1.5)",
+      "title": "Overview"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its cover, from its kind (API 1.5)",
+      "title": "Poster Url"
      },
      "quality": {
       "anyOf": [
@@ -9193,6 +9514,17 @@
       "description": "Music: the album",
       "title": "Detail"
      },
+     "hit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingHit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin's kind: its search result"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -9272,6 +9604,12 @@
      },
      "kind": {
       "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "description": "A plugin kind's list's name (\"New this week\")",
+      "title": "Name",
       "type": "string"
      },
      "note": {
@@ -9902,6 +10240,20 @@
      "default_size"
     ],
     "title": "QualityOut",
+    "type": "object"
+   },
+   "QueuedOut": {
+    "properties": {
+     "job_id": {
+      "description": "The job adding it (GET /jobs/{id}: its result says added, and the title's id, or why not)",
+      "title": "Job Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "QueuedOut",
     "type": "object"
    },
    "ReadOut": {
@@ -11740,6 +12092,14 @@
       ],
       "title": "Poster Url"
      },
+     "poster_urls": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Poster Urls",
+      "type": "array"
+     },
      "rating": {
       "anyOf": [
        {
@@ -13185,6 +13545,15 @@
    },
    "TitleOut": {
     "properties": {
+     "about": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AboutText"
+      },
+      "default": {},
+      "description": "Music: what Wikipedia says about the artist, by language (en, ja, ...); empty where it has no article",
+      "title": "About",
+      "type": "object"
+     },
      "added_at": {
       "format": "date-time",
       "title": "Added At",
@@ -13228,6 +13597,12 @@
       "description": "Movies: when automatic search starts (null: now)",
       "title": "Available From"
      },
+     "byline": {
+      "default": "",
+      "description": "Who made it: a book's author, a series' creators (plugin kinds, API 1.5)",
+      "title": "Byline",
+      "type": "string"
+     },
      "destination_id": {
       "anyOf": [
        {
@@ -13266,6 +13641,15 @@
       "readOnly": true,
       "title": "Etag",
       "type": "string"
+     },
+     "facts": {
+      "default": [],
+      "description": "Short facts about it: \"Image\", \"72 issues\"",
+      "items": {
+       "type": "string"
+      },
+      "title": "Facts",
+      "type": "array"
      },
      "genres": {
       "default": [],
@@ -14201,6 +14585,21 @@
    "TrendingHit": {
     "description": "A plugin kind's title, as its search gives it (Add for that kind takes it).",
     "properties": {
+     "byline": {
+      "default": "",
+      "description": "Who made it (plugin API 1.5)",
+      "title": "Byline",
+      "type": "string"
+     },
+     "facts": {
+      "default": [],
+      "description": "Short facts about it (plugin API 1.5)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Facts",
+      "type": "array"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -14451,6 +14850,18 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "popular": {
+      "default": "",
+      "description": "A plugin kind's own list beside Most downloaded, by its name (\"New this week\"); empty: none (movies, TV and music always have Popular)",
+      "title": "Popular",
+      "type": "string"
+     },
+     "popular_windows": {
+      "default": true,
+      "description": "Its list differs today and this week",
+      "title": "Popular Windows",
+      "type": "boolean"
      }
     },
     "required": [
@@ -15375,6 +15786,100 @@
      "album_mbid"
     ],
     "title": "WantIn",
+    "type": "object"
+   },
+   "WantLaterIn": {
+    "properties": {
+     "find": {
+      "$ref": "#/components/schemas/FindIn",
+      "description": "How to find it on MusicBrainz (as /music/song, /music/album)"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder"
+     },
+     "pick": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PickIn"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already found: what /music/want takes"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Id"
+     },
+     "search": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Search once added; empty: the Download rules'",
+      "title": "Search"
+     },
+     "title_folder": {
+      "anyOf": [
+       {
+        "maxLength": 255,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Folder"
+     },
+     "what": {
+      "enum": [
+       "song",
+       "album"
+      ],
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "required": [
+     "what",
+     "find"
+    ],
+    "title": "WantLaterIn",
+    "type": "object"
+   },
+   "WantLaterOut": {
+    "properties": {
+     "job_id": {
+      "description": "The job adding it (Activity shows it)",
+      "title": "Job Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "WantLaterOut",
     "type": "object"
    },
    "WantedOut": {
@@ -24804,6 +25309,102 @@
     ]
    }
   },
+  "/api/v1/music/about": {
+   "get": {
+    "description": "What Wikipedia says about an artist and an album, by language (Add's dialog: one not\nin the library yet).",
+    "operationId": "music_about_api_v1_music_about_get",
+    "parameters": [
+     {
+      "description": "MusicBrainz artist id",
+      "in": "query",
+      "name": "artist",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 36,
+         "minLength": 36,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "MusicBrainz artist id",
+       "title": "Artist"
+      }
+     },
+     {
+      "description": "MusicBrainz release group id",
+      "in": "query",
+      "name": "album",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 36,
+         "minLength": 36,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "MusicBrainz release group id",
+       "title": "Album"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AboutOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music About",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/album": {
    "get": {
     "description": "An album on MusicBrainz: by its id (Trending's), or its name and artist (a search's).",
@@ -24928,6 +25529,39 @@
    "post": {
     "description": "Add an artist with all their albums; the chosen kinds are wanted per the mode.",
     "operationId": "add_artist_api_v1_music_artists_post",
+    "parameters": [
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
+      }
+     },
+     {
+      "description": "What to call it in the bell, if it can't be added in the background",
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "What to call it in the bell, if it can't be added in the background",
+       "title": "Name"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -24948,6 +25582,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
      },
      "409": {
       "content": {
@@ -25282,6 +25926,60 @@
      }
     ],
     "summary": "Want Music",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/want-later": {
+   "post": {
+    "description": "Add a song or an album as /music/want does, once MusicBrainz answers: for when it's\nbusy or down. Tried again and again in the background (for hours); the song appears\nunder its artist once added. One MusicBrainz doesn't have, or that couldn't be added in\nthe end, is said in the bell of who added it.",
+    "operationId": "want_music_later_api_v1_music_want_later_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WantLaterIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WantLaterOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Want Music Later",
     "tags": [
      "music"
     ]
@@ -26348,6 +27046,37 @@
        "title": "Kind",
        "type": "string"
       }
+     },
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
+      }
+     },
+     {
+      "description": "What to call it in the bell, if it can't be added in the background",
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "What to call it in the bell, if it can't be added in the background",
+       "title": "Name"
+      }
      }
     ],
     "requestBody": {
@@ -26370,6 +27099,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
      },
      "404": {
       "content": {
@@ -31245,6 +31984,39 @@
    "post": {
     "description": "Add a movie or series by TMDB id with a quality profile. A movie gets one wanted\nitem; a series one per episode, monitored per `monitor_mode` (specials never).",
     "operationId": "add_title_api_v1_titles_post",
+    "parameters": [
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
+      }
+     },
+     {
+      "description": "What to call it in the bell, if it can't be added in the background",
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "What to call it in the bell, if it can't be added in the background",
+       "title": "Name"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -31265,6 +32037,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
      },
      "404": {
       "content": {
@@ -32107,6 +32889,147 @@
      }
     ],
     "summary": "Title History",
+    "tags": [
+     "media"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/picture": {
+   "put": {
+    "description": "Show this picture for the title, kept when its details are refreshed; ``url`` null:\nits sources' picture again.",
+    "operationId": "set_title_picture_api_v1_titles__title_id__picture_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PictureIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TitleOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Set Title Picture",
+    "tags": [
+     "media"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/pictures": {
+   "get": {
+    "description": "The title's picture, and others to choose from instead (its sources' posters; an\nartist's photos and album covers).",
+    "operationId": "title_pictures_api_v1_titles__title_id__pictures_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicturesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Pictures",
     "tags": [
      "media"
     ]

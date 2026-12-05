@@ -11,6 +11,8 @@
 	import { ownProfiles } from '#lib/kinds.ts';
 	import ReleasesTable from '#lib/ReleasesTable.svelte';
 	import Cover from '#lib/Cover.svelte';
+	import PictureChooser from '#lib/PictureChooser.svelte';
+	import Blurb from '#lib/Blurb.svelte';
 	import CastList from '#lib/CastList.svelte';
 	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
@@ -173,6 +175,9 @@
 		e.wanted.state === 'acquired' ? watchAt?.episodes?.[`${season}:${e.number}`] : undefined;
 	// The ⋯ menu: closes once something in it is chosen
 	let menuOpen = $state(false);
+	let picking = $state(false); // Change picture
+	// an artist: what Wikipedia says, in the reader's language where it has an article
+	const about = $derived(title?.kind === 'music' ? (title.about?.[i18n.lang] ?? title.about?.en ?? null) : null);
 	// …opening leftwards when there's no room for it on the right (a phone)
 	$effect(() => {
 		if (!menuOpen) return;
@@ -786,6 +791,9 @@
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
 					<h1>{local?.name ?? titleName(title)} <span class="muted year">{title.year ?? ''}</span></h1>
+					<!-- who made it and facts about it (a series' creators and publisher, a book's
+					     author and subjects), as its kind says -->
+					{#if title.byline || title.facts?.length}<p class="byline">{#if title.byline}<strong>{title.byline}</strong>{/if}{#if title.facts?.length}<span class="muted">{(title.byline ? ' · ' : '') + title.facts.join(' · ')}</span>{/if}</p>{/if}
 					{#if local?.tagline ?? extra.tagline}<p class="tagline">{local?.tagline ?? extra.tagline}</p>{/if}
 					<!-- certification, rating, runtime, TMDB: spaced apart, no dots between -->
 					<div class="row muted small facts">
@@ -822,7 +830,10 @@
 						{/each}
 					</div>
 				{/if}
-				{#if local?.overview ?? title.overview}<p class="overview">{local?.overview ?? title.overview}</p>{/if}
+				<!-- what it's about, under its name: an artist's from Wikipedia (its licence asks
+				     for the link); every kind's alike, its first lines and More -->
+				{#if about}<Blurb text={about.text} url={about.url} lines={4} />
+				{:else if local?.overview ?? title.overview}<Blurb text={local?.overview ?? title.overview} lines={4} />{/if}
 				{#if folder}
 					<!-- the title's folder, as this system sees it; Change moves it -->
 					<div class="small where">
@@ -901,6 +912,7 @@
 								{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
@@ -959,6 +971,7 @@
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.musicbrainz}</a>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
@@ -1000,6 +1013,7 @@
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
@@ -1035,6 +1049,7 @@
 							<div class="menu" role="menu">
 								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
 							</div>
 							{/if}
@@ -1083,79 +1098,71 @@
 					</button>
 				</h2>
 				{#if kindOpen(g.kind, g.items)}
-					<div class="albums">
+					<!-- a list: each album with its details and what Wikipedia says; one opens in place -->
+					<ul class="album-list">
 						{#each g.items as a (a.id)}
-							<div class="album-tile" class:unmonitored={!a.wanted.monitored} class:selected={!!openAlbum[a.id]}>
-								<button class="cover-btn" onclick={() => toggleAlbum(a)} aria-expanded={!!openAlbum[a.id]} title={a.name}>
-									<!-- the name on its colour first; the cover fades in over it (see Cover) -->
-									<span class="art"><Cover src={a.cover_url} name={a.name} fill radius="0" /></span>
-									<span class="a-name">{a.name}</span>
-								</button>
-								<span class="a-meta small">
-									<!-- some songs wanted, not all of it: that, instead of its year -->
-									{#if a.songs && a.wanted.monitored}<span class="muted nowrap" title={tx.only(a.songs.join(', '), a.release_date?.slice(0, 4) ?? '')}>{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{:else}<span class="muted">{a.release_date?.slice(0, 4) ?? '—'}</span>{/if}
-									{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">{tx.not_monitored}</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title={tx.monitored} aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
-								</span>
-							</div>
-						{/each}
-					</div>
-					{#each g.items.filter((x) => openAlbum[x.id]) as a (a.id)}
-						<div class="card album" class:unmonitored={!a.wanted.monitored}>
-							<div class="album-head">
-								<span class="cover cover-box"><Cover src={a.cover_url} name={a.name} fill radius="4px" /></span>
-								<div class="grow">
-									<button class="link" onclick={() => toggleAlbum(a)} aria-expanded={!!openAlbum[a.id]}>
-										<strong>{a.name}</strong>
+							{@const ab = a.about?.[i18n.lang] ?? a.about?.en ?? null}
+							{@const isOpen = !!openAlbum[a.id]}
+							<li class="album-row" class:unmonitored={!a.wanted.monitored} class:selected={isOpen}>
+								<div class="album-line">
+									<button class="album-main" onclick={() => toggleAlbum(a)} aria-expanded={isOpen}>
+										<!-- the name on its colour first; the cover fades in over it (see Cover) -->
+										<span class="art"><Cover src={a.cover_url} name={a.name} fill radius="0" /></span>
+										<span class="a-text">
+											<span class="a-name">{a.name}</span>
+											<span class="small muted">
+												<!-- some songs wanted, not all of it: that, beside its year -->
+												{a.release_date?.slice(0, 4) ?? tx.no_date}{#if a.songs && a.wanted.monitored} · <span title={tx.only(a.songs.join(', '), a.release_date?.slice(0, 4) ?? '')}>{a.songs.length === 1 ? '1 song' : `${a.songs.length} songs`}</span>{/if}{a.tracks.length ? tx.tracks_len(a.tracks.length, albumLen(a)) : ''}
+											</span>
+											{#if ab && !isOpen}<span class="a-about small">{ab.text}</span>{/if}
+										</span>
 									</button>
-									<div class="muted small">
-										{a.release_date ?? tx.no_date}{a.tracks.length ? tx.tracks_len(a.tracks.length, albumLen(a)) : ''}
-									</div>
-									{#if a.songs && a.wanted.monitored}
-										<div class="small">
-											{tx.only_the_rest_isn_t_downloaded(a.songs.join(', '))}
-											<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>{tx.get_the_whole(a.kind === 'single' ? 'single' : 'album')}</button>
+									<span class="a-state small">
+										{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">{tx.not_monitored}</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
+										<input type="checkbox" title={tx.monitored} aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+									</span>
+								</div>
+								{#if isOpen}
+									<div class="album-open">
+										{#if ab}<Blurb text={ab.text} url={ab.url} lines={6} small />{/if}
+										{#if a.songs && a.wanted.monitored}
+											<div class="small">
+												{tx.only_the_rest_isn_t_downloaded(a.songs.join(', '))}
+												<button class="link small" onclick={() => wantWhole(a)} disabled={!!busy}>{tx.get_the_whole(a.kind === 'single' ? 'single' : 'album')}</button>
+											</div>
+										{/if}
+										<div class="row">
+											<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>{tx.search}</button>
+											<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>{tx.choose_a_release}</button>
+											{#if editions[a.id]?.length}
+												<label class="inline small edition">
+													{tx.edition}
+													<select value={a.edition_mbid ?? ''} onchange={(e) => chooseEdition(a, e.currentTarget.value)} disabled={!!busy}>
+														{#each editions[a.id] as e (e.mbid)}<option value={e.mbid} selected={e.mbid === a.edition_mbid}>{editionLabel(e)}</option>{/each}
+													</select>
+												</label>
+											{/if}
 										</div>
-									{/if}
-								</div>
-								<div class="row">
-									{#if a.wanted.state === 'missing' && !a.wanted.monitored}
-										<span class="muted small">{tx.not_monitored}</span>
-									{:else if a.wanted.state === 'missing' && !released(a)}
-										<span class="muted small">{notOut(a.release_date)}</span>
-									{:else}<Badge state={a.wanted.state} />{/if}
-									<input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
-									<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>{tx.search}</button>
-									<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>{tx.choose_a_release}</button>
-								</div>
-							</div>
-							{#if openAlbum[a.id]}
-								{#if editions[a.id]?.length}
-									<label class="inline small edition">
-										{tx.edition}
-										<select value={a.edition_mbid ?? ''} onchange={(e) => chooseEdition(a, e.currentTarget.value)} disabled={!!busy}>
-											{#each editions[a.id] as e (e.mbid)}<option value={e.mbid} selected={e.mbid === a.edition_mbid}>{editionLabel(e)}</option>{/each}
-										</select>
-									</label>
+										{#if a.tracks.length}
+											<table class="tracks">
+												<tbody>
+													{#each a.tracks as t (t.id)}
+														<tr class:other={!!a.songs && a.wanted.monitored && !a.songs.some((x) => x.toLowerCase() === t.name.toLowerCase())}>
+															<td class="num muted">{a.tracks.some((x) => x.disc > 1) ? `${t.disc}-` : ''}{t.number}</td>
+															<td>{t.name}</td>
+															<td class="muted small">{fmtLen(t.length_ms)}</td>
+														</tr>
+													{/each}
+												</tbody>
+											</table>
+										{:else}
+											<p class="muted small">{tx.the_track_list_is_fetched_from}</p>
+										{/if}
+									</div>
 								{/if}
-								{#if a.tracks.length}
-									<table class="tracks">
-										<tbody>
-											{#each a.tracks as t (t.id)}
-												<tr class:other={!!a.songs && a.wanted.monitored && !a.songs.some((x) => x.toLowerCase() === t.name.toLowerCase())}>
-													<td class="num muted">{a.tracks.some((x) => x.disc > 1) ? `${t.disc}-` : ''}{t.number}</td>
-													<td>{t.name}</td>
-													<td class="muted small">{fmtLen(t.length_ms)}</td>
-												</tr>
-											{/each}
-										</tbody>
-									</table>
-								{:else}
-									<p class="muted small">{tx.the_track_list_is_fetched_from}</p>
-								{/if}
-							{/if}
-						</div>
-					{/each}
+							</li>
+						{/each}
+					</ul>
 				{/if}
 			{/each}
 		{/if}
@@ -1184,7 +1191,19 @@
 							<tr class:unmonitored={!i.monitored}>
 								<td class="num muted">{i.number ?? ''}</td>
 								<!-- (phones: the state under the name, as an episode's; its own column goes) -->
-								<td>{i.name ?? `#${i.number ?? ''}`}<span class="phone-state">{@render itemState(i)}</span></td>
+								<td>
+									<!-- its cover and what it's about, when its kind says (an issue's) -->
+									{#if i.poster_url || i.overview}
+										<div class="item-line">
+											{#if i.poster_url}<span class="item-art"><Cover src={i.poster_url} name={i.name ?? `#${i.number ?? ''}`} fill radius="3px" /></span>{/if}
+											<span class="a-text">
+												<span>{i.name ?? `#${i.number ?? ''}`}</span>
+												{#if i.overview}<span class="item-about"><Blurb text={i.overview} lines={2} small /></span>{/if}
+												<span class="phone-state">{@render itemState(i)}</span>
+											</span>
+										</div>
+									{:else}{i.name ?? `#${i.number ?? ''}`}<span class="phone-state">{@render itemState(i)}</span>{/if}
+								</td>
 								<td class="muted small date">{i.released ?? ''}</td>
 								<td class="state">{@render itemState(i)}</td>
 								<td><input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
@@ -1194,6 +1213,8 @@
 								</td>
 								<td class="rest"></td>
 							</tr>
+							<!-- phones: what it's about on its own line under it, the full width -->
+							{#if i.overview}<tr class="phone-about" class:unmonitored={!i.monitored}><td colspan="7"><Blurb text={i.overview} lines={3} small /></td></tr>{/if}
 						{/each}
 					</tbody>
 				</table>
@@ -1276,7 +1297,9 @@
 														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><img class="still" src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></a>
 														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
 													{/if}
-													<span>{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
+													<span class="ep-text">{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
+														<!-- what happens in it: its first lines, More for the rest -->
+														{#if e.overview}<span class="item-about"><Blurb text={e.overview} lines={2} small /></span>{/if}
 														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}</span>
 													</span>
 												</span>
@@ -1294,6 +1317,8 @@
 											</td>
 											<td class="rest"></td>
 										</tr>
+										<!-- phones: what happens in it on its own line under it, the full width -->
+										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
 									{/each}
 								</tbody>
 							{/if}
@@ -1371,6 +1396,14 @@
 		{/if}
 		</Section>
 	{/if}
+	<PictureChooser
+		title={picking && title ? title : null}
+		onclose={() => (picking = false)}
+		onchanged={(t) => {
+			title = t;
+			if (local) local = { ...local, poster_url: null }; // (the one chosen, in every language)
+		}}
+	/>
 </main>
 
 <!-- Notices float at the bottom, over the page, without moving it: what an action did
@@ -1721,70 +1754,146 @@
 	tr.ep.upcoming .still {
 		opacity: 0.5;
 	}
-	/* albums: an artwork grid; the one chosen opens below it */
-	.albums {
+	/* albums: a list, each with its cover, details and what Wikipedia says; one opens in
+	   place (its description in full, actions, edition and tracks) */
+	.album-list {
+		list-style: none;
+		margin: 0 0 0.75rem;
+		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-		gap: 1rem;
-		margin-bottom: 0.75rem;
+		gap: 0.4rem;
 	}
-	.album-tile {
-		display: grid;
-		gap: 0.3rem;
+	.album-row {
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
 		min-width: 0;
 	}
-	.album-tile.unmonitored .art {
-		opacity: 0.55;
+	.album-row.selected {
+		border-color: var(--accent);
 	}
-	.cover-btn {
-		display: grid;
-		gap: 0.35rem;
+	.album-row.unmonitored .art,
+	.album-row.unmonitored .a-name {
+		opacity: 0.6;
+	}
+	.album-line {
+		display: flex;
+		align-items: flex-start; /* the cover at the top, as in every other list */
+		gap: 0.5rem;
+		padding: 0.45rem 0.6rem 0.45rem 0.45rem;
+	}
+	.album-main {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.75rem;
+		flex: 1;
+		min-width: 0;
 		padding: 0;
 		border: 0;
 		background: none;
 		color: var(--text);
 		text-align: left;
-		cursor: pointer;
-		font: inherit;
+		white-space: normal;
 	}
-	.cover-btn .art {
+	.album-main:hover:not(:disabled),
+	.album-main:active {
+		background: none;
+	}
+	.album-main:hover .a-name,
+	.album-main:focus-visible .a-name {
+		color: var(--accent);
+	}
+	.album-main .art {
 		position: relative;
 		display: block;
-		aspect-ratio: 1;
-		border-radius: var(--radius);
+		flex: none;
+		width: 56px;
+		height: 56px;
+		border-radius: 4px;
 		overflow: hidden;
 		background-color: var(--surface-2);
 		border: 1px solid var(--border);
 	}
-	.cover-box {
-		position: relative;
-		display: block;
-		overflow: hidden;
-	}
-	.cover-btn:hover,
-	.cover-btn:active,
-	.cover-btn:focus {
-		background: none;
-	}
-	.cover-btn:hover .art,
-	.cover-btn:focus-visible .art,
-	.album-tile.selected .art {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+	.a-text {
+		display: grid;
+		gap: 0.1rem;
+		min-width: 0;
 	}
 	.a-name {
 		font-weight: 600;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		overflow-wrap: anywhere;
 	}
-	.a-meta {
+	/* its description's first two lines */
+	.a-about {
+		color: var(--muted);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.a-state {
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
+		flex: none;
 	}
-	.a-meta input {
-		margin-left: auto;
+	/* phones: an item's name and cover only (its words would be a word a line there) */
+	.phone-about {
+		display: none;
+	}
+	/* phones: an item's words on their own line under it (beside its name they'd be a word
+	   a line), the row above it without its line */
+	@media (max-width: 480px) {
+		.item-about {
+			display: none;
+		}
+		.phone-about {
+			display: table-row;
+		}
+		.phone-about td {
+			padding-top: 0;
+			color: var(--muted);
+		}
+		tr:has(+ .phone-about) > td {
+			border-bottom: none;
+		}
+	}
+	/* a plugin kind's item: its cover at the top, beside its name and what it's about */
+	.item-line {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.6rem;
+		min-width: 0;
+	}
+	.item-art {
+		position: relative;
+		display: block;
+		flex: none;
+		width: 40px;
+		aspect-ratio: 2 / 3;
+		border-radius: 3px;
+		overflow: hidden;
+		background-color: var(--surface-2);
+	}
+	.album-open {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr); /* (a long edition or track never widens it) */
+		gap: 0.6rem;
+		padding: 0 0.75rem 0.75rem;
+		min-width: 0;
+	}
+	/* phones: the state goes under the name, so the name keeps the width */
+	@media (max-width: 480px) {
+		.album-line {
+			flex-wrap: wrap;
+		}
+		.album-main {
+			flex-basis: 100%;
+		}
+		.a-state {
+			margin-left: calc(56px + 0.75rem);
+		}
 	}
 	/* history: a timeline */
 	.timeline {
@@ -1851,8 +1960,16 @@
 	}
 	.ep-name {
 		display: flex;
-		align-items: center;
+		align-items: flex-start; /* the still at the top, as every list's picture */
 		gap: 0.6rem;
+	}
+	.ep-text {
+		display: grid;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.item-about {
+		color: var(--muted);
 	}
 	.still {
 		width: 136px;
@@ -1943,9 +2060,8 @@
 	h1 {
 		margin: 0 0 0.25rem;
 	}
-	.overview {
-		margin: 0;
-		max-width: 60ch;
+	.byline {
+		margin: 0 0 0.5rem;
 	}
 	.inline {
 		display: flex;
@@ -1956,33 +2072,8 @@
 	.inline > select {
 		min-width: 0;
 	}
-	.album {
-		margin-bottom: 0.5rem;
-		padding: 0.6rem 0.75rem;
-	}
-	.album.unmonitored {
-		opacity: 0.7;
-	}
-	.album-head {
-		display: flex;
-		gap: 0.75rem;
-		align-items: center;
-		flex-wrap: wrap;
-	}
-	.cover {
-		width: 56px;
-		height: 56px;
-		border-radius: 4px;
-		object-fit: cover;
-		background: var(--surface-2);
-		flex: none;
-	}
-	.album .grow {
-		flex: 1;
-		min-width: 10rem;
-	}
 	.edition {
-		margin: 0.5rem 0;
+		margin: 0;
 	}
 	.tracks {
 		width: 100%;

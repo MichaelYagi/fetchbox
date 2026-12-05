@@ -199,7 +199,7 @@ async def test_a_plugins_kind() -> None:
     assert p.parse("comics", "Something Else 001") is None
     assert (await p.find("comics", "Saga", 2012)) == {
         "ref": "4050-1", "name": "Saga", "year": 2012, "overview": "",
-        "poster_url": "http://x/saga.jpg"}  # fmt: skip
+        "poster_url": "http://x/saga.jpg", "byline": "", "facts": []}  # fmt: skip
     assert await p.find("comics", "Saga", 1990) is None  # another year: not this one
 
 

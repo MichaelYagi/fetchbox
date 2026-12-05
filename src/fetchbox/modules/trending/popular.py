@@ -7,6 +7,7 @@ Plugins' kinds have none: their sources say nothing about popularity."""
 
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger(__name__)
 KEEP_SECONDS = 3600.0
+PLUGIN_SECONDS = 30  # a plugin's popular() that takes longer is stopped
+PLUGIN_ITEMS = 40
 
 
 @dataclass
@@ -42,22 +45,51 @@ class PopularLists:
         self.discovery = discovery
         self.media = media
         self.transport: Any = None  # tests: fake Trakt / ListenBrainz
+        self.plugins: Any = None  # plugin kinds' titles (their popular(); set when plugins are on)
         self._kept: dict[tuple[str, str], tuple[float, Popular]] = {}
 
     async def owned(self, kind: str) -> dict[str, str]:
-        """What's in the library already: {tmdb id or artist mbid: title id}."""
+        """What's in the library already: {tmdb id, artist mbid or a plugin kind's ref:
+        title id}."""
         out: dict[str, str] = {}
         for t in await self.media.all_titles():
             if t.kind != kind:
                 continue
-            ref = str(t.tmdb_id) if kind in ("movie", "series") and t.tmdb_id else t.mbid
+            ref = (str(t.tmdb_id) if kind in ("movie", "series") and t.tmdb_id
+                   else t.mbid if kind == "music" else (t.meta or {}).get("ref"))  # fmt: skip
             if ref:
                 out[str(ref)] = t.id
         return out
 
+    def plugin_list(self, kind: str) -> str:
+        """A plugin kind's popular list's name ("New this week"); empty: it has none."""
+        if self.plugins is None:
+            return ""
+        try:
+            k, _ = self.plugins.kind(kind)
+        except Exception:
+            return ""
+        return str(getattr(k, "popular_name", "") or "")
+
+    def plugin_windows(self, kind: str) -> bool:
+        """A plugin kind's popular list differs today and this week."""
+        try:
+            k, _ = self.plugins.kind(kind)
+        except Exception:
+            return True
+        return bool(getattr(k, "popular_windows", True))
+
     async def get(self, kind: str, window: Literal["day", "week"]) -> Popular:
         if kind not in ("movie", "series", "music"):
-            return Popular("", "")
+            if not self.plugin_list(kind):
+                return Popular("", "")
+            key = (kind, window)
+            if (hit := self._kept.get(key)) and time.monotonic() - hit[0] < KEEP_SECONDS:
+                return hit[1]
+            got = await self._plugin(kind, window)
+            if got.items:
+                self._kept[key] = (time.monotonic(), got)
+            return got
         key = (kind, window if kind != "music" else "week")
         if (hit := self._kept.get(key)) and time.monotonic() - hit[0] < KEEP_SECONDS:
             return hit[1]
@@ -96,6 +128,16 @@ class PopularLists:
              "stat": f"{_count(r['people'])} {verb}" if r["people"] else None}
             for r in rows
         ])  # fmt: skip
+
+    async def _plugin(self, kind: str, window: str) -> Popular:
+        k, got = self.plugins.kind(kind)
+        source = str(getattr(k, "popular_source", "") or k.name)
+        try:
+            async with asyncio.timeout(PLUGIN_SECONDS):
+                hits = list(await k.popular(got.ctx, window))
+        except Exception as exc:  # (a plugin's failing: said, not raised)
+            return Popular(source, f"{source}: {exc or type(exc).__name__}")
+        return Popular(source, items=[{"hit": h, "stat": None} for h in hits[:PLUGIN_ITEMS]])
 
     async def _music(self) -> Popular:
         lb = ListenBrainz(transport=self.transport)

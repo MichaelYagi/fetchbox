@@ -32,9 +32,10 @@ so it keeps working across Fetchbox versions within API 1.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any, ClassVar
 
-from fetchbox_comics.comicvine import VOLUME, ComicVine, _date, _year
+from fetchbox_comics.comicvine import VOLUME, ComicVine, _date, _plain, _year
 from fetchbox_comics.names import parse
 from fetchbox_plugin import (
     Field,
@@ -51,6 +52,35 @@ from fetchbox_plugin import (
     Settings,
     TitleDetails,
 )
+
+# Plugin API 1.5 (Fetchbox 0.14.0) gives items an overview and a cover; an older Fetchbox's
+# Item has neither, so they're only given where it has them
+NEW_API = "overview" in getattr(Item, "__dataclass_fields__", {})
+SERIES_WORDS = 3000  # a series' description kept (its page shows the first lines, More the rest)
+ISSUE_WORDS = 2000  # an issue's
+CREATORS = 3  # the people named under a series' name: those on most of its issues
+
+
+def _facts(v: dict[str, Any]) -> list[str]:
+    """A series' publisher and how many issues it has."""
+    count = v.get("count_of_issues")
+    publisher = (v.get("publisher") or {}).get("name")
+    return [x for x in (publisher, f"{count} issues" if count else None) if x]
+
+
+def _creators(v: dict[str, Any]) -> str:
+    """Who made the series: the people on most of its issues (ComicVine counts them)."""
+    people = [p for p in v.get("people") or [] if isinstance(p, dict) and p.get("name")]
+
+    def issues(p: dict[str, Any]) -> int:
+        try:
+            return int(p.get("count") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    people.sort(key=issues, reverse=True)
+    return ", ".join(str(p["name"]) for p in people[:CREATORS])
+
 
 # Fetchbox: the indexer categories searched for this kind (Newznab/Torznab: Books > Comics).
 # Indexers that don't carry the category return nothing for it.
@@ -115,14 +145,42 @@ class Comics(MediaKind):
         the plugin's own id for the series; Fetchbox gives it back to title()."""
         out = []
         for r in await self._cv(ctx).search(text):
-            count = r.get("count_of_issues")
-            publisher = (r.get("publisher") or {}).get("name")
-            about = " · ".join(x for x in (publisher, f"{count} issues" if count else None) if x)
+            facts = _facts(r)
+            about = _plain(r.get("deck") or r.get("description"), 400)
+            more: dict[str, Any] = {"facts": facts} if NEW_API else {}
+            if not NEW_API:  # (an older Fetchbox shows no facts: they stand in for the words)
+                about = about or " · ".join(facts)
             out.append(Hit(
                 ref=f"{VOLUME}-{r['id']}", name=str(r.get("name") or ""), year=_year(r.get("start_year")),  # noqa: E501
-                overview=str(r.get("deck") or about), poster_url=(r.get("image") or {}).get("medium_url"),  # noqa: E501
+                overview=about, poster_url=(r.get("image") or {}).get("medium_url"), **more,
             ))  # fmt: skip
         return out
+
+    # (API 1.5) the Add page's list beside Most downloaded: ComicVine has no popularity
+    # (its site's Popular isn't in its API), so the week's new issues, by series
+    popular_name = "New this week"
+    popular_source = "ComicVine"
+    popular_windows = False  # (the week's, whichever is asked)
+
+    async def popular(self, ctx: Any, window: str) -> list[Hit]:
+        """The series with an issue out in the last week (newest first), each once."""
+        today = date.today()
+        seen: dict[int, Hit] = {}
+        for i in await self._cv(ctx).new_issues(today - timedelta(days=7), today):
+            v = i["volume"]
+            if v["id"] in seen:
+                continue
+            n = i.get("issue_number")
+            out = _date(i.get("store_date"))
+            facts = [x for x in (f"#{n}" if n else None,
+                                 f"out {out:%b} {out.day}" if out else None) if x]  # fmt: skip
+            seen[v["id"]] = Hit(
+                ref=f"{VOLUME}-{v['id']}", name=str(v.get("name") or ""),
+                overview=_plain(i.get("deck") or i.get("description"), 400),
+                poster_url=(i.get("image") or {}).get("medium_url"),
+                **({"facts": facts} if NEW_API else {}),
+            )  # fmt: skip
+        return list(seen.values())
 
     async def title(self, ctx: Any, ref: str) -> TitleDetails:
         """Fetchbox: 2. a series' details and issues, when it's added and on Refresh.
@@ -135,15 +193,23 @@ class Comics(MediaKind):
         items = []
         for i in await cv.issues(int(ref.rsplit("-", 1)[-1])):
             n = _number(i.get("issue_number"))
+            # (API 1.5: an issue's summary and cover; an older Fetchbox has no such fields)
+            words = {}
+            if NEW_API:
+                words = {"overview": _plain(i.get("description") or i.get("deck"), ISSUE_WORDS),
+                         "poster_url": (i.get("image") or {}).get("medium_url")}  # fmt: skip
             items.append(Item(
                 ref=str(i["id"]), number=n, name=i.get("name"),
-                released=_date(i.get("store_date")) or _date(i.get("cover_date")),
+                released=_date(i.get("store_date")) or _date(i.get("cover_date")), **words,
             ))  # fmt: skip
         items.sort(key=lambda it: (it.number is None, it.number or 0))
+        # (API 1.5: its creators and facts, shown under its name)
+        more: dict[str, Any] = {"byline": _creators(v), "facts": _facts(v)} if NEW_API else {}
         return TitleDetails(
             ref=ref, name=str(v.get("name") or ""), year=_year(v.get("start_year")),
-            overview=str(v.get("deck") or ""), poster_url=(v.get("image") or {}).get("medium_url"),
-            items=items, extra={"publisher": (v.get("publisher") or {}).get("name")},
+            overview=_plain(v.get("description"), SERIES_WORDS) or str(v.get("deck") or ""),
+            poster_url=(v.get("image") or {}).get("medium_url"),
+            items=items, extra={"publisher": (v.get("publisher") or {}).get("name")}, **more,
         )  # fmt: skip
 
     def queries(self, title: TitleDetails, items: list[Item]) -> list[Query]:

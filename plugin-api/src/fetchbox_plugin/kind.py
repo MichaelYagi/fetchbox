@@ -59,6 +59,10 @@ class Hit:
     year: int | None = None
     overview: str = ""
     poster_url: str | None = None
+    # (API 1.5) who made it ("Frank Herbert"; "Brian K. Vaughan, Fiona Staples") and
+    # short facts about it ("Image", "72 issues"), shown with it; an older Fetchbox ignores them
+    byline: str = ""
+    facts: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,10 @@ class Item:
     name: str | None = None
     released: date | None = None  # None: not announced; in the future: not searched yet
     group: str | None = None  # the ref of the Group it's in
+    # (API 1.5) what it's about, plain text, and its cover: shown in the title's list of
+    # items (an issue's summary and cover); an older Fetchbox ignores them
+    overview: str = ""
+    poster_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +87,15 @@ class Group:
     ref: str
     number: float | None = None
     name: str | None = None
+
+
+@dataclass(frozen=True)
+class Picture:
+    """(API 1.5) Another picture of a title, offered by Change picture: a cover of another
+    edition, an issue's cover. ``label`` says which ("#61", "2004 edition")."""
+
+    url: str
+    label: str = ""
 
 
 @dataclass(frozen=True)
@@ -94,6 +111,12 @@ class TitleDetails:
     groups: list[Group] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
     extra: dict[str, Any] = field(default_factory=dict)  # yours: given back to name_tokens
+    # (API 1.5) who made it and short facts about it, shown under its name in the library
+    byline: str = ""
+    facts: list[str] = field(default_factory=list)
+    # (API 1.5) other pictures of it to choose from (Change picture), best first; its
+    # items' covers are offered too. An older Fetchbox ignores them
+    pictures: list[Picture] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -189,6 +212,11 @@ class MediaKind:
     naming: ClassVar[Naming]
     settings_model: ClassVar[type[Settings] | None] = None
     categories: ClassVar[tuple[int, ...]] = ()  # indexer categories searched by default
+    # (API 1.5) popular(): its list's name on the Add page ("Popular", "New this week") and
+    # where it's from ("Open Library"); empty: the kind has none (only Most downloaded)
+    popular_name: ClassVar[str] = ""
+    popular_source: ClassVar[str] = ""
+    popular_windows: ClassVar[bool] = True  # False: the same list today and this week
 
     settings: Any = None  # the validated settings, set by Fetchbox before any method runs
 
@@ -207,6 +235,11 @@ class MediaKind:
     async def title(self, ctx: Context, ref: str) -> TitleDetails:
         """2. A title's groups and items, with numbers, names and release dates."""
         raise NotImplementedError
+
+    async def popular(self, ctx: Context, window: Literal["day", "week"]) -> list[Hit]:
+        """(API 1.5, optional) What's popular now, today or this week, as search results:
+        the Add page's list beside Most downloaded, named ``popular_name``. Default: none."""
+        return []
 
     def queries(self, title: TitleDetails, items: list[Item]) -> list[Query]:
         """3. What to ask indexers for these wanted items. Default: "<title> <number>" each."""

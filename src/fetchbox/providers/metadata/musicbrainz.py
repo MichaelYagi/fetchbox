@@ -10,10 +10,12 @@ is retried after a pause. No key is needed.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 
@@ -35,10 +37,42 @@ def cover_url(release_group_id: str, size: int = 250) -> str:
     return f"{COVERS}/{release_group_id}/front-{size}"
 
 
+def wikidata_of(e: dict[str, Any]) -> str | None:
+    """The Wikidata item an artist or album links to (asked for with ``inc=url-rels``)."""
+    for r in e.get("relations") or []:
+        url = str((r.get("url") or {}).get("resource") or "")
+        if r.get("type") == "wikidata" and (m := re.search(r"/(Q\d+)$", url)):
+            return m.group(1)
+    return None
+
+
+def commons_image(e: dict[str, Any]) -> str | None:
+    """An artist's picture on Wikimedia Commons, as MusicBrainz links it: the file's name."""
+    for r in e.get("relations") or []:
+        url = str((r.get("url") or {}).get("resource") or "")
+        m = re.search(r"commons\.wikimedia\.org/wiki/File:(.+)$", url)
+        if r.get("type") == "image" and m:
+            return unquote(m.group(1)).replace("_", " ")
+    return None
+
+
+BUSY = "MusicBrainz is busy right now: try again in a minute"
+MAX_WAIT = 10.0  # seconds waited between tries at most, whatever it asks
+
+
+def _retry_after(r: httpx.Response, default: float) -> float:
+    """How long MusicBrainz asks to wait (its Retry-After), within reason."""
+    try:
+        return min(max(float(r.headers.get("Retry-After", "")), default), MAX_WAIT)
+    except ValueError:
+        return default
+
+
 class MusicBrainzError(Exception):
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, missing: bool = False) -> None:
         super().__init__(message)
         self.message = message
+        self.missing = missing  # it answered: it has no such thing (else busy, down, ...)
 
 
 def _date(raw: str | None) -> date | None:
@@ -74,6 +108,7 @@ class AlbumResult:
     secondary_types: list[str]  # Compilation, Live, Remix, Soundtrack, ...
     release_date: date | None
     disambiguation: str = ""
+    wikidata: str | None = None  # its Wikidata item ("Q1146914"): its Wikipedia article
 
     @property
     def kind(self) -> str:
@@ -158,11 +193,13 @@ class MusicBrainzClient:
                     ) from None
                 finally:
                     MusicBrainzClient._last = time.monotonic()
-            if r.status_code == 503 and attempt < RETRIES - 1:  # too fast / busy: back off
-                await asyncio.sleep(self.interval * (2**attempt))
+            if r.status_code == 503:  # too fast, or its servers busy: back off, as asked
+                if attempt == RETRIES - 1:
+                    break
+                await asyncio.sleep(_retry_after(r, self.interval * (2**attempt)))
                 continue
             if r.status_code == 404:
-                raise MusicBrainzError("MusicBrainz doesn't know this")
+                raise MusicBrainzError("MusicBrainz doesn't know this", missing=True)
             if r.status_code >= 400:
                 raise MusicBrainzError(f"MusicBrainz returned HTTP {r.status_code}")
             try:
@@ -170,7 +207,7 @@ class MusicBrainzClient:
             except ValueError:
                 raise MusicBrainzError("MusicBrainz sent an unexpected reply") from None
             return data
-        raise MusicBrainzError("MusicBrainz is busy: try again in a minute")
+        raise MusicBrainzError(BUSY)
 
     # ---- artists ------------------------------------------------------------------------------
 
@@ -194,6 +231,15 @@ class MusicBrainzClient:
 
     async def artist(self, artist_id: str) -> ArtistResult:
         return self._artist(await self._get(f"/artist/{artist_id}"))
+
+    async def artist_links(self, artist_id: str) -> tuple[str | None, str | None]:
+        """The artist's Wikidata item and picture on Wikimedia Commons, where linked."""
+        d = await self._get(f"/artist/{artist_id}", inc="url-rels")
+        return wikidata_of(d), commons_image(d)
+
+    async def album_wikidata(self, album_id: str) -> str | None:
+        """An album's (release group's) Wikidata item, where linked."""
+        return wikidata_of(await self._get(f"/release-group/{album_id}", inc="url-rels"))
 
     # ---- albums -------------------------------------------------------------------------------
 
@@ -255,7 +301,9 @@ class MusicBrainzClient:
         out: list[AlbumResult] = []
         offset = 0
         while True:
-            d = await self._get("/release-group", artist=artist_id, limit=100, offset=offset)
+            d = await self._get(
+                "/release-group", artist=artist_id, limit=100, offset=offset, inc="url-rels"
+            )
             groups = d.get("release-groups") or []
             for g in groups:
                 out.append(
@@ -266,6 +314,7 @@ class MusicBrainzClient:
                         secondary_types=list(g.get("secondary-types") or []),
                         release_date=_date(g.get("first-release-date")),
                         disambiguation=g.get("disambiguation") or "",
+                        wikidata=wikidata_of(g),
                     )
                 )
             offset += len(groups)
@@ -326,8 +375,6 @@ class SongPick:
 
 
 def _same(a: str, b: str) -> bool:
-    import re
-
     def k(x: str) -> str:
         return re.sub(r"[^a-z0-9]+", "", x.casefold())
 
@@ -342,6 +389,7 @@ def _group(g: dict[str, Any]) -> AlbumResult:
         secondary_types=list(g.get("secondary-types") or []),
         release_date=_date(g.get("first-release-date")),
         disambiguation=g.get("disambiguation") or "",
+        wikidata=wikidata_of(g),
     )
 
 

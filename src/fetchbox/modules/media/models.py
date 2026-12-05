@@ -120,6 +120,9 @@ class Episode(IdMixin, Base):
     absolute_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     air_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     name: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # what happens in it, and a frame from it (TMDB's, TVmaze's): None where they have none
+    overview: Mapped[str | None] = mapped_column(Text, nullable=True)
+    still_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
     __table_args__ = (UniqueConstraint("season_id", "number", name="uq_episode_season_id_number"),)
 
@@ -179,6 +182,9 @@ class PluginItem(IdMixin, Base):
     name: Mapped[str | None] = mapped_column(String(500), nullable=True)
     released: Mapped[date | None] = mapped_column(Date, nullable=True)
     group_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # what it's about and its cover, from its kind (plugin API 1.5): None where it has none
+    overview: Mapped[str | None] = mapped_column(Text, nullable=True)
+    poster_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
     __table_args__ = (UniqueConstraint("title_id", "ref", name="uq_plugin_item_title_id_ref"),)
 

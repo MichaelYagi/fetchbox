@@ -7,7 +7,9 @@ and per-host rate limits), passed in from Comics' methods.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from html import unescape
 from typing import Any
 
 API = "https://comicvine.gamespot.com/api"
@@ -25,6 +27,23 @@ def _date(v: Any) -> date | None:
         return date.fromisoformat(str(v)[:10]) if v else None
     except ValueError:
         return None
+
+
+def _plain(html: Any, limit: int = 600) -> str:
+    """ComicVine's summary (HTML) as plain text: its first paragraphs, at most ``limit``
+    characters, cut at a word; not its tables (the list of covers and their creators) or
+    their headings; nothing when it says nothing (".")."""
+    html = re.sub(r"<(table|figure)\b.*?</\1>", "", str(html or ""), flags=re.I | re.S)
+    html = re.sub(r"<h\d[^>]*>[^<]*(list of covers|covers? and (their )?creators)[^<]*</h\d>",
+                  "", html, flags=re.I)  # fmt: skip
+    text = re.sub(r"<(br|/p|/h\d|/li)[^>]*>", "\n", html, flags=re.I)
+    text = unescape(re.sub(r"<[^>]+>", "", text))
+    text = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n\n", text)).strip()
+    if not re.search(r"\w{2}", text):
+        return ""
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return text
 
 
 def _year(v: Any) -> int | None:
@@ -71,16 +90,26 @@ class ComicVine:
         """Series ("volumes") by name, only the fields the Add page shows."""
         body = await self._get(
             "/search/", query=text, resources="volume", limit=20,
-            field_list="id,name,start_year,image,deck,count_of_issues,publisher",
+            field_list="id,name,start_year,image,deck,description,count_of_issues,publisher",
         )  # fmt: skip
         return [r for r in body.get("results") or [] if isinstance(r.get("id"), int)]
 
     async def volume(self, ref: str) -> dict[str, Any]:
         """One series by its ref ("4050-49901")."""
         body = await self._get(
-            f"/volume/{ref}/", field_list="id,name,start_year,deck,image,publisher"
+            f"/volume/{ref}/",
+            field_list="id,name,start_year,deck,description,image,publisher,people,count_of_issues",
         )
         return dict(body.get("results") or {})
+
+    async def new_issues(self, since: date, until: date) -> list[dict[str, Any]]:
+        """Issues on sale between the two dates, newest first (with their series)."""
+        body = await self._get(
+            "/issues/", filter=f"store_date:{since.isoformat()}|{until.isoformat()}",
+            sort="store_date:desc", limit=PAGE,
+            field_list="id,issue_number,name,store_date,image,deck,description,volume",
+        )  # fmt: skip
+        return [r for r in body.get("results") or [] if (r.get("volume") or {}).get("id")]
 
     async def issues(self, volume_id: int) -> list[dict[str, Any]]:
         """Every issue of a series, a page (100) at a time; a long run is several requests,
@@ -89,7 +118,7 @@ class ComicVine:
         while True:
             body = await self._get(
                 "/issues/", filter=f"volume:{volume_id}", limit=PAGE, offset=len(out),
-                field_list="id,issue_number,name,cover_date,store_date",
+                field_list="id,issue_number,name,cover_date,store_date,deck,description,image",
             )  # fmt: skip
             page = body.get("results") or []
             out += page

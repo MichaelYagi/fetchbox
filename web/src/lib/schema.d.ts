@@ -1904,6 +1904,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music About
+         * @description What Wikipedia says about an artist and an album, by language (Add's dialog: one not
+         *     in the library yet).
+         */
+        get: operations["music_about_api_v1_music_about_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/album": {
         parameters: {
             query?: never;
@@ -2020,6 +2041,29 @@ export interface paths {
          *     added first, wanting nothing more, when new). The artist is returned.
          */
         post: operations["want_music_api_v1_music_want_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/want-later": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Want Music Later
+         * @description Add a song or an album as /music/want does, once MusicBrainz answers: for when it's
+         *     busy or down. Tried again and again in the background (for hours); the song appears
+         *     under its artist once added. One MusicBrainz doesn't have, or that couldn't be added in
+         *     the end, is said in the bell of who added it.
+         */
+        post: operations["want_music_later_api_v1_music_want_later_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3696,6 +3740,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Title Picture
+         * @description Show this picture for the title, kept when its details are refreshed; ``url`` null:
+         *     its sources' picture again.
+         */
+        put: operations["set_title_picture_api_v1_titles__title_id__picture_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{title_id}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Title Pictures
+         * @description The title's picture, and others to choose from instead (its sources' posters; an
+         *     artist's photos and album covers).
+         */
+        get: operations["title_pictures_api_v1_titles__title_id__pictures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}/refresh": {
         parameters: {
             query?: never;
@@ -4530,6 +4616,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AboutOut */
+        AboutOut: {
+            /**
+             * Album
+             * @description The album's, by language
+             */
+            album: {
+                [key: string]: components["schemas"]["AboutText"];
+            };
+            /**
+             * Artist
+             * @description The artist's, by language
+             */
+            artist: {
+                [key: string]: components["schemas"]["AboutText"];
+            };
+            /**
+             * Photo
+             * @description The artist's picture on Wikimedia Commons
+             */
+            photo: string | null;
+        };
+        /** AboutText */
+        AboutText: {
+            /** Text */
+            text: string;
+            /**
+             * Url
+             * @description The Wikipedia article it's from (its text is CC BY-SA)
+             */
+            url: string;
+        };
         /** AccountOut */
         AccountOut: {
             /** Enabled */
@@ -4626,6 +4744,14 @@ export interface components {
         };
         /** AlbumOut */
         AlbumOut: {
+            /**
+             * About
+             * @description What Wikipedia says about it, by language; empty where none
+             * @default {}
+             */
+            about: {
+                [key: string]: components["schemas"]["AboutText"];
+            };
             /** Cover Url */
             cover_url: string | null;
             /**
@@ -5677,6 +5803,11 @@ export interface components {
             name?: string | null;
             /** Number */
             number: number;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
             /** Runtime */
             runtime?: number | null;
             /** Season */
@@ -5696,6 +5827,16 @@ export interface components {
             name: string | null;
             /** Number */
             number: number;
+            /**
+             * Overview
+             * @description What happens in it
+             */
+            overview?: string | null;
+            /**
+             * Still Url
+             * @description A frame from it
+             */
+            still_url?: string | null;
             wanted: components["schemas"]["WantedOut"];
         };
         /** EpisodeRef */
@@ -5820,6 +5961,26 @@ export interface components {
             size: number;
             /** Wanted Item Ids */
             wanted_item_ids: string[];
+        };
+        /** FindIn */
+        FindIn: {
+            /** Artist */
+            artist?: string | null;
+            /**
+             * Isrc
+             * @description A song's code (Deezer's)
+             */
+            isrc?: string | null;
+            /**
+             * Mbid
+             * @description An album's MusicBrainz id, when known
+             */
+            mbid?: string | null;
+            /**
+             * Title
+             * @description The song's or album's
+             */
+            title?: string | null;
         };
         /** FolderChangeOut */
         FolderChangeOut: {
@@ -6254,6 +6415,18 @@ export interface components {
         };
         /** HitOut */
         HitOut: {
+            /**
+             * Byline
+             * @description Who made it (API 1.5): an author, a series' creators
+             * @default
+             */
+            byline: string;
+            /**
+             * Facts
+             * @description Short facts about it (API 1.5): "Image", "72 issues"
+             * @default []
+             */
+            facts: string[];
             /** Name */
             name: string;
             /** Overview */
@@ -7379,6 +7552,11 @@ export interface components {
             physical_date?: string | null;
             /** Poster Url */
             poster_url?: string | null;
+            /**
+             * Poster Urls
+             * @default []
+             */
+            poster_urls: string[];
             /** Rating */
             rating?: number | null;
             /** Release Date */
@@ -7922,6 +8100,14 @@ export interface components {
             /** Words */
             words: string;
         };
+        /** PickIn */
+        PickIn: {
+            /** Album Mbid */
+            album_mbid: string;
+            /** Artist Mbid */
+            artist_mbid: string;
+            song?: components["schemas"]["SongIn"] | null;
+        };
         /**
          * PickOut
          * @description A song or album found on MusicBrainz: what adding it downloads.
@@ -7962,6 +8148,47 @@ export interface components {
             title: string | null;
             /** Year */
             year: number | null;
+        };
+        /** PictureIn */
+        PictureIn: {
+            /**
+             * Url
+             * @description An image's address (http or https); null: its sources' picture again
+             */
+            url?: string | null;
+        };
+        /** PictureOption */
+        PictureOption: {
+            /**
+             * Label
+             * @description Where it's from: TMDB, Deezer, Wikimedia Commons, or the name of the artist's album it's the cover of
+             */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /** PicturesOut */
+        PicturesOut: {
+            /**
+             * Automatic
+             * @description Its sources' picture: shown when none is chosen
+             */
+            automatic: string | null;
+            /**
+             * Chosen
+             * @description A picture was chosen for it (Change picture)
+             */
+            chosen: boolean;
+            /**
+             * Current
+             * @description The picture shown now
+             */
+            current: string | null;
+            /**
+             * Options
+             * @description Pictures to choose from, best first
+             */
+            options: components["schemas"]["PictureOption"][];
         };
         /** PinIn */
         PinIn: {
@@ -8008,6 +8235,16 @@ export interface components {
             name: string | null;
             /** Number */
             number: number | null;
+            /**
+             * Overview
+             * @description What it's about, from its kind (API 1.5)
+             */
+            overview?: string | null;
+            /**
+             * Poster Url
+             * @description Its cover, from its kind (API 1.5)
+             */
+            poster_url?: string | null;
             /**
              * Quality
              * @description Its file's quality, when it has one
@@ -8202,6 +8439,8 @@ export interface components {
              * @description Music: the album
              */
             detail?: string | null;
+            /** @description A plugin's kind: its search result */
+            hit?: components["schemas"]["TrendingHit"] | null;
             /** Name */
             name: string;
             /** Poster Url */
@@ -8227,6 +8466,12 @@ export interface components {
             items: components["schemas"]["PopularItem"][];
             /** Kind */
             kind: string;
+            /**
+             * Name
+             * @description A plugin kind's list's name ("New this week")
+             * @default
+             */
+            name: string;
             /**
              * Note
              * @description What to set up for a list, or why it's empty
@@ -8518,6 +8763,14 @@ export interface components {
             name: string;
             /** Resolution */
             resolution: number | null;
+        };
+        /** QueuedOut */
+        QueuedOut: {
+            /**
+             * Job Id
+             * @description The job adding it (GET /jobs/{id}: its result says added, and the title's id, or why not)
+             */
+            job_id: string;
         };
         /** ReadOut */
         ReadOut: {
@@ -9257,6 +9510,11 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url?: string | null;
+            /**
+             * Poster Urls
+             * @default []
+             */
+            poster_urls: string[];
             /** Rating */
             rating?: number | null;
             /** Runtime */
@@ -9854,6 +10112,14 @@ export interface components {
         /** TitleOut */
         TitleOut: {
             /**
+             * About
+             * @description Music: what Wikipedia says about the artist, by language (en, ja, ...); empty where it has no article
+             * @default {}
+             */
+            about: {
+                [key: string]: components["schemas"]["AboutText"];
+            };
+            /**
              * Added At
              * Format: date-time
              */
@@ -9876,6 +10142,12 @@ export interface components {
              * @description Movies: when automatic search starts (null: now)
              */
             available_from?: string | null;
+            /**
+             * Byline
+             * @description Who made it: a book's author, a series' creators (plugin kinds, API 1.5)
+             * @default
+             */
+            byline: string;
             /** Destination Id */
             destination_id: string | null;
             /** Digital Date */
@@ -9884,6 +10156,12 @@ export interface components {
             episodes?: components["schemas"]["SeriesStats"] | null;
             /** Etag */
             readonly etag: string;
+            /**
+             * Facts
+             * @description Short facts about it: "Image", "72 issues"
+             * @default []
+             */
+            facts: string[];
             /**
              * Genres
              * @default []
@@ -10200,6 +10478,18 @@ export interface components {
          * @description A plugin kind's title, as its search gives it (Add for that kind takes it).
          */
         TrendingHit: {
+            /**
+             * Byline
+             * @description Who made it (plugin API 1.5)
+             * @default
+             */
+            byline: string;
+            /**
+             * Facts
+             * @description Short facts about it (plugin API 1.5)
+             * @default []
+             */
+            facts: string[];
             /** Name */
             name: string;
             /** Overview */
@@ -10305,6 +10595,18 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Popular
+             * @description A plugin kind's own list beside Most downloaded, by its name ("New this week"); empty: none (movies, TV and music always have Popular)
+             * @default
+             */
+            popular: string;
+            /**
+             * Popular Windows
+             * @description Its list differs today and this week
+             * @default true
+             */
+            popular_windows: boolean;
         };
         /** TrendingOut */
         TrendingOut: {
@@ -10669,6 +10971,37 @@ export interface components {
             song?: components["schemas"]["SongIn"] | null;
             /** Title Folder */
             title_folder?: string | null;
+        };
+        /** WantLaterIn */
+        WantLaterIn: {
+            /** @description How to find it on MusicBrainz (as /music/song, /music/album) */
+            find: components["schemas"]["FindIn"];
+            /** Folder */
+            folder?: string | null;
+            /** @description Already found: what /music/want takes */
+            pick?: components["schemas"]["PickIn"] | null;
+            /** Profile Id */
+            profile_id?: string | null;
+            /**
+             * Search
+             * @description Search once added; empty: the Download rules'
+             */
+            search?: boolean | null;
+            /** Title Folder */
+            title_folder?: string | null;
+            /**
+             * What
+             * @enum {string}
+             */
+            what: "song" | "album";
+        };
+        /** WantLaterOut */
+        WantLaterOut: {
+            /**
+             * Job Id
+             * @description The job adding it (Activity shows it)
+             */
+            job_id: string;
         };
         /** WantedOut */
         WantedOut: {
@@ -16098,6 +16431,50 @@ export interface operations {
             };
         };
     };
+    music_about_api_v1_music_about_get: {
+        parameters: {
+            query?: {
+                /** @description MusicBrainz artist id */
+                artist?: string | null;
+                /** @description MusicBrainz release group id */
+                album?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AboutOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     find_album_api_v1_music_album_get: {
         parameters: {
             query?: {
@@ -16154,7 +16531,12 @@ export interface operations {
     };
     add_artist_api_v1_music_artists_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+                /** @description What to call it in the bell, if it can't be added in the background */
+                name?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16172,6 +16554,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleOut"];
+                };
+            };
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
                 };
             };
             /** @description Conflict */
@@ -16351,6 +16742,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    want_music_later_api_v1_music_want_later_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantLaterIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantLaterOut"];
                 };
             };
             /** @description Unprocessable Content */
@@ -17017,7 +17442,12 @@ export interface operations {
     };
     add_title_api_v1_plugins_kinds__kind__titles_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+                /** @description What to call it in the bell, if it can't be added in the background */
+                name?: string | null;
+            };
             header?: never;
             path: {
                 kind: string;
@@ -17037,6 +17467,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginTitleOut"];
+                };
+            };
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
                 };
             };
             /** @description Not Found */
@@ -19865,7 +20304,12 @@ export interface operations {
     };
     add_title_api_v1_titles_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+                /** @description What to call it in the bell, if it can't be added in the background */
+                name?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19883,6 +20327,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleOut"];
+                };
+            };
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
                 };
             };
             /** @description Not Found */
@@ -20394,6 +20847,93 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    set_title_picture_api_v1_titles__title_id__picture_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    title_pictures_api_v1_titles__title_id__pictures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicturesOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

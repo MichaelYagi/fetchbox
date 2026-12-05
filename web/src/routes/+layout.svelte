@@ -217,7 +217,7 @@
 					class="dl"
 					class:idle={inFlight.length === 0}
 					href="/queue"
-					title={inFlight.map((d) => `${d.name}: ${Math.floor(d.progress * 100)}%`).join('\n') || tx.nothing_downloading}
+					title={inFlight.length ? [summary, ...inFlight.map((d) => `${d.name}: ${Math.floor(d.progress * 100)}%`)].join('\n') : tx.nothing_downloading}
 				>
 					<span class="arrow" aria-hidden="true">↓</span>
 					<span class="label">{summary}</span>
@@ -378,6 +378,20 @@
 	}
 	.dl .count {
 		display: none;
+	}
+	/* While downloads run: the arrow and how many (the words, "3 downloading, 8 waiting",
+	   in its tooltip), so the bar stays one line beside the menu */
+	.dl:not(.idle) .label {
+		display: none;
+	}
+	.dl:not(.idle) .count {
+		display: inline;
+	}
+	/* narrower screens: the bar without its figures (the tooltip has each download's) */
+	@media (max-width: 1279px) {
+		.dl .muted {
+			display: none;
+		}
 	}
 	/* Phones: the status beside "Fetchbox" on the first line, the menu under them; the
 	   downloads link is just its arrow (and how many, while any are going) */

@@ -32,6 +32,31 @@ def _groups(details: TitleDetails) -> list[dict[str, Any]]:
     return [{"ref": g.ref, "number": g.number, "name": g.name} for g in details.groups]
 
 
+def _pictures(details: TitleDetails) -> list[dict[str, str]]:
+    """Other pictures of it to choose from (Change picture): the kind's, then its items'
+    covers (newest first), each once."""
+    out: dict[str, str] = {}
+    for p in details.pictures:
+        if p.url and p.url != details.poster_url:
+            out.setdefault(p.url, p.label)
+    covered = [i for i in details.items if i.poster_url and i.poster_url != details.poster_url]
+    covered.sort(key=lambda i: (i.released is None, i.released or date.min), reverse=True)
+    for i in covered:
+        label = " ".join(x for x in (f"#{i.number:g}" if i.number is not None else "",
+                                     i.name or "") if x)  # fmt: skip
+        out.setdefault(str(i.poster_url), label)
+    return [{"url": u, "label": lb} for u, lb in list(out.items())[:MAX_PICTURES]]
+
+
+def _made(details: TitleDetails) -> dict[str, Any]:
+    """Who made it and facts about it (API 1.5; none from a kind that doesn't say)."""
+    return {"byline": getattr(details, "byline", "") or "",
+            "facts": list(getattr(details, "facts", None) or [])}  # fmt: skip
+
+
+ITEM_TEXT = 2000  # an item's overview kept, at most
+MAX_PICTURES = 40  # a title's other pictures kept
+
 LOOKUP_SECONDS = 30  # a kind's search or title() that takes longer is stopped
 MONITOR = ("all", "future", "none")
 
@@ -122,7 +147,8 @@ class PluginTitles:
                 year=details.year, profile_id=profile, monitor_mode=monitor,
                 meta={"ref": ref, "plugin": got.ctx.plugin_id, "overview": details.overview,
                       "poster_url": details.poster_url, "extra": details.extra,
-                      "groups": _groups(details)},
+                      "groups": _groups(details), "pictures": _pictures(details),
+                      **_made(details)},
             )  # fmt: skip
             s.add(title)
             await s.flush()
@@ -144,7 +170,8 @@ class PluginTitles:
             row.name, row.year = details.name or row.name, details.year or row.year
             row.meta = {**(row.meta or {}), "overview": details.overview,
                         "poster_url": details.poster_url, "extra": details.extra,
-                        "groups": _groups(details)}  # fmt: skip
+                        "groups": _groups(details), "pictures": _pictures(details),
+                        **_made(details)}  # fmt: skip
             await self._items(s, row, details, row.monitor_mode)
             await s.commit()
             await s.refresh(row)
@@ -175,6 +202,8 @@ class PluginTitles:
                 it.released,
                 it.group,
             )
+            row.overview = (it.overview or "").strip()[:ITEM_TEXT] or None
+            row.poster_url = it.poster_url or None
 
     async def _existing(self, kind_id: str, ref: str) -> Title | None:
         async with self.db.sessionmaker() as s:
@@ -208,7 +237,7 @@ class PluginTitles:
         out = [
             {"id": w.id, "ref": p.ref, "number": p.number, "name": p.name, "released": p.released,
              "state": w.state, "monitored": w.monitored, "version": w.version,
-             "quality": files.get(w.id)}
+             "quality": files.get(w.id), "overview": p.overview, "poster_url": p.poster_url}
             for p, w in rows
         ]  # fmt: skip
         out.sort(key=lambda x: (x["number"] is None, x["number"] or 0, x["released"] or date.min))

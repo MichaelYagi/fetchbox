@@ -482,7 +482,7 @@ class OpenProvider(MetadataProvider):
             by_season.setdefault(ep["season"], []).append(EpisodeDetail(
                 season=ep["season"], number=ep["number"], name=ep.get("name"),
                 air_date=_date(ep.get("airdate")), runtime=ep.get("runtime"),
-                still_url=_image(ep.get("image")),
+                still_url=_image(ep.get("image")), overview=_text(ep.get("summary")),
             ))  # fmt: skip
         seasons = []
         for n in sorted(by_season):

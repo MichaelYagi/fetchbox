@@ -7,7 +7,7 @@ it on. Plugins run with Fetchbox's full access, so install only ones you trust. 
 your own, see [Writing Fetchbox plugins](plugins.md).
 
 **Updates:** when Fetchbox's latest release carries a newer version of one you have,
-Settings > Plugins says so on its card (*0.3.0 available*) with an **Update** button: it
+Settings > Plugins says so on its card (*0.4.0 available*) with an **Update** button: it
 replaces the old one, keeps its settings and stays on or off as it was. (This uses
 Fetchbox's own update check: with that off, update by installing the new address.)
 
@@ -48,7 +48,7 @@ volume counts for its issues.
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.3.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.4.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Books
@@ -61,7 +61,7 @@ skipped.
 
 - **Needs:** no key; indexers that carry ebooks (the Books categories, 7020 EBook and 7000).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.3.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.4.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-books`](../plugins/fetchbox-books)
 
 ## Copying the file instead
@@ -78,7 +78,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.3.0-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.4.0-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and
