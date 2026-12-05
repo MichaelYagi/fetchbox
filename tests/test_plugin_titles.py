@@ -325,3 +325,33 @@ async def test_a_kinds_own_popular_list(zines: Any, c: httpx.AsyncClient) -> Non
     # a kind without one: none (Most downloaded only)
     got = (await c.get("/trending/popular", params={"kind": "zines", "window": "week"})).json()
     assert got["items"] == [] and got["name"] == ""
+
+
+async def test_not_this_for_every_kind(zines: Any, c: httpx.AsyncClient, server: Running) -> None:
+    """ "Not this? Choose the title" for a plugin kind's card (its search result) and for
+    music's (an album, found on MusicBrainz by its name and artist), as for movies."""
+    trending = server.app.state.trending
+    hit = {"ref": "saga", "name": "Saga", "year": 2012, "poster_url": None,
+           "byline": "Brian K. Vaughan", "facts": ["Image"]}  # fmt: skip
+    r = await c.post("/trending/match", json={"kind": "zines", "key": "saga|", "hit": hit})
+    assert r.status_code == 204, r.text
+    found = (await trending.matches("zines", ["saga|"]))["saga|"]
+    assert found["hit"]["ref"] == "saga" and found["chosen"] is True
+    # none of these: not identified, kept
+    await c.post("/trending/match", json={"kind": "zines", "key": "saga|"})
+    assert not (await trending.matches("zines", ["saga|"])).get("saga|")
+
+    from types import SimpleNamespace as N
+
+    async def find_album(**kw: Any) -> Any:
+        assert kw == {"title": "Dummy", "artist": "Portishead"}
+        return (N(id="a1", name="Portishead", sort_name="Portishead", type="Group",
+                  country="GB", disambiguation="", begin_year=1991),
+                N(id="g1", title="Dummy", release_date=None))  # fmt: skip
+
+    server.app.state.music.find_album = find_album
+    album = {"title": "Dummy", "artist": "Portishead"}
+    r = await c.post("/trending/match", json={"kind": "music", "key": "dummy|", "album": album})
+    assert r.status_code == 204, r.text
+    found = (await trending.matches("music", ["dummy|"]))["dummy|"]
+    assert (found["artist"]["mbid"], found["album"]["mbid"]) == ("a1", "g1")

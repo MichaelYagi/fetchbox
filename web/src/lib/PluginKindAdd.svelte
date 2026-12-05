@@ -8,6 +8,7 @@
 	import ResultCard from './ResultCard.svelte';
 	import { addInBackground } from './addInBackground.ts';
 	import OtherDownload, { type OtherPick } from './OtherDownload.svelte';
+	import ChooseTitle, { type ChoosePick } from './ChooseTitle.svelte';
 	import { statusOf } from './PosterCard.svelte';
 	import { loadTitles } from './libraryIndex.ts';
 
@@ -85,6 +86,7 @@
 	let finding = $state(false);
 	let findError = $state('');
 	let otherPick = $state<OtherPick | null>(null);
+	let choosing = $state<ChoosePick | null>(null); // "Not this?" on an indexer result
 	let findSeq = 0;
 	async function findIndexers(text: string) {
 		const mine = ++findSeq;
@@ -155,6 +157,7 @@
 		onpick={(i) => {
 			if (i.hit) pending = i.hit;
 		}}
+		ondownload={(p) => (otherPick = p)}
 		onsearch={(text) => {
 			q = text;
 			search();
@@ -223,6 +226,7 @@
 							overview={h?.overview ?? ''}
 							href={mine ? `/title/${mine}` : null}
 							onopen={() => (h ? (pending = { ...h, byline: h.byline ?? '', facts: h.facts ?? [] }) : (otherPick = { name: i.name, load: async () => ({ folder: found?.folder ?? null, releases: i.offered }) }))}
+							action={{ label: h ? tx.not_this : tx.choose_the_title, run: () => (choosing = { kind: kind.id, key: i.key, name: h ? i.search : i.name, search: i.search, matched: !!h }) }}
 							label={mine ? tx.card_open_title(h?.name ?? i.name, status(mine).label.replace('✓ ', '')) : h ? tx.add(h.name) : tx.card_download(i.name)}
 						/>
 					{/each}
@@ -232,6 +236,7 @@
 	</section>
 {/if}
 <OtherDownload pick={otherPick} onclose={() => (otherPick = null)} />
+<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
 
 <dialog bind:this={dialog} onclose={closed} oncancel={(e) => { e.preventDefault(); dialog?.close(); }} aria-labelledby="plugin-add-title">
 	{#if pending}

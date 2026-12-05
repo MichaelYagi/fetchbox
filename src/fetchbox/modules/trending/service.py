@@ -102,13 +102,14 @@ class Group:
         return self.leechers + self.seeders + self.grabs
 
 
-MATCHER = 11  # 2: indexers' ids, TMDB's other names, one-word names need their year;
+MATCHER = 12  # 2: indexers' ids, TMDB's other names, one-word names need their year;
 # 3: names in two scripts, bracketed episodes, a film's subtitle; 4: every name the
 # releases use, names in their own script, a show's season year; 5: another name in brackets;
 # 6: a daily show by its host's name; 7: TMDB's times sign read as x;
 # 8: the fit of names (score.py) instead of rules for each way of naming; 9: what's
 # out over what isn't yet; 10: TMDB's translated titles, and guesses kept;
-# 11: a film's year a year apart on TMDB
+# 11: a film's year a year apart on TMDB; 12: a plugin kind's newest of a name (no year
+# said), and its names' fit
 
 
 def _is_match(found: Any) -> bool:
@@ -690,14 +691,18 @@ class TrendingService:
             for g in ranked
         ]
 
-    async def choose(self, kind: str, key: str, summary: TitleSummary | None) -> None:
-        """What a title is, chosen by hand: the one picked, or none (not identified). Kept
-        for that name: reading again, and matching again, leave it."""
-        found: dict[str, Any] = (
-            {"summary": summary.model_dump(mode="json"), "chosen": True}
-            if summary is not None
-            else {"matcher": MATCHER, "chosen": True}
-        )
+    async def choose(
+        self, kind: str, key: str, summary: TitleSummary | dict[str, Any] | None
+    ) -> None:
+        """What a title is, chosen by hand: the one picked (a movie's or show's summary; a
+        music album's or a plugin kind's match as matching keeps it), or none (not
+        identified). Kept for that name: reading again, and matching again, leave it."""
+        if isinstance(summary, TitleSummary):
+            found: dict[str, Any] = {"summary": summary.model_dump(mode="json"), "chosen": True}
+        elif summary:
+            found = {**summary, "chosen": True}
+        else:
+            found = {"matcher": MATCHER, "chosen": True}
         async with self.db.sessionmaker() as s:
             row = (
                 await s.execute(

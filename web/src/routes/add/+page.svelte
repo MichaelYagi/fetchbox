@@ -844,9 +844,7 @@
 									titled
 										? pickIf(adding === null && !!profile, () => pickTitle({ ...i, episode: /^S\d+E\d+$/.test(i.detail ?? '') ? i.detail : null }))
 										: (otherPick = { name: i.name, load: async () => ({ folder: fromIndexers?.folder ?? null, releases: i.offered }) })}
-								action={i.kind === 'movie' || i.kind === 'series'
-									? { label: titled ? tx.not_this : i.guesses?.[0] ? tx.maybe_title(i.guesses[0].name, i.guesses[0].year) : tx.choose_the_title, run: () => (choosing = { kind: i.kind as 'movie' | 'series', key: i.key, name: titled ? i.search : i.name, search: i.search, matched: titled, guesses: titled ? [] : i.guesses }) }
-									: null}
+								action={{ label: titled ? tx.not_this : i.guesses?.[0] ? tx.maybe_title(i.guesses[0].name, i.guesses[0].year) : tx.choose_the_title, run: () => (choosing = { kind: i.kind, key: i.key, name: titled ? i.search : i.name, search: i.search, matched: titled, guesses: titled ? [] : i.guesses }) }}
 								label={mine ? tx.card_open_title(name, status(mine).label.replace('✓ ', '')) : titled ? tx.card_add(name) : tx.card_download(i.name)}
 							/>
 						{/each}
