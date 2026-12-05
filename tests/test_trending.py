@@ -710,3 +710,30 @@ async def test_a_films_year_a_year_off_still_finds_it() -> None:
     svc.discovery = Stub()
     hit = await svc._by_name("movie", Group("k", "Tony Diario Di Un Giovane Cuoco", 2025))
     assert hit is not None and hit.tmdb_id == 1329016
+
+
+async def test_of_two_films_of_the_name_the_one_of_its_year() -> None:
+    """Two films of one name a year apart (a 2025 film, its 2026 remake): the release's
+    year picks, whichever TMDB lists first; a year apart only when there's no exact one."""
+    from fetchbox.modules.trending.service import Group, TrendingService
+    from fetchbox.providers.metadata import TitleSummary
+
+    remake = {"tmdb_id": 2, "name": "The Long Night Home", "year": 2026}
+    original = {"tmdb_id": 1, "name": "The Long Night Home", "year": 2025}
+
+    class Stub:
+        def __init__(self, films: list[dict[str, Any]]) -> None:
+            self.films = films
+
+        async def search(self, q: str, kind: str, year: int | None) -> list[Any]:
+            return [TitleSummary(kind=kind, **f) for f in self.films]  # type: ignore[arg-type]
+
+    svc = object.__new__(TrendingService)
+    svc.discovery = Stub([remake, original])
+    hit = await svc._by_name("movie", Group("k", "The Long Night Home", 2025))
+    assert hit is not None and hit.tmdb_id == 1
+    hit = await svc._by_name("movie", Group("k", "The Long Night Home", 2026))
+    assert hit is not None and hit.tmdb_id == 2
+    svc.discovery = Stub([remake])  # only a year apart: still found
+    hit = await svc._by_name("movie", Group("k", "The Long Night Home", 2025))
+    assert hit is not None and hit.tmdb_id == 2

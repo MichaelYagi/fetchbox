@@ -525,7 +525,7 @@ class TrendingService:
                 hits = await self.discovery.search(q, video, None)
             named = [h for h in hits if same_name([h.name, h.original_name or ""]) and year_ok(h)]
             if named:
-                if g.year and video == "series":  # of two of the name: the closer start
+                if g.year:  # of two of the name: its year (a show: the closer start)
                     named.sort(key=lambda h: abs((h.year or g.year or 0) - (g.year or 0)))
                 return named[0] if not one_word or len(named) == 1 else None
             for h in hits:
