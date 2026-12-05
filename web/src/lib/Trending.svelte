@@ -1,11 +1,18 @@
 <script lang="ts" module>
 	import { get as getOnce, type S as T } from './api.ts';
 	// the media types Most downloaded reads (a plugin's kind without indexer categories
-	// isn't one): asked once per page load
+	// isn't one): asked once per page load, and again for a kind it didn't have (a plugin
+	// installed or turned on since)
 	let kindsOnce: Promise<T['TrendingKind'][]> | null = null;
-	function downloadKinds(): Promise<T['TrendingKind'][]> {
-		kindsOnce ??= getOnce<T['TrendingKind'][]>('/trending/kinds').catch(() => []);
-		return kindsOnce;
+	function downloadKinds(kind?: string): Promise<T['TrendingKind'][]> {
+		const ask = () => getOnce<T['TrendingKind'][]>('/trending/kinds').catch(() => []);
+		kindsOnce ??= ask();
+		if (!kind) return kindsOnce;
+		return kindsOnce.then((ks) => {
+			if (ks.some((x) => x.id === kind)) return ks;
+			kindsOnce = ask();
+			return kindsOnce;
+		});
 	}
 </script>
 
@@ -92,7 +99,7 @@
 	let kindInfo = $state<S['TrendingKind'] | null>(null); // a plugin kind's own list, if any
 	$effect(() => {
 		const k = kind;
-		downloadKinds().then((ks) => {
+		downloadKinds(k).then((ks) => {
 			if (k !== kind) return;
 			kindInfo = ks.find((x) => x.id === k) ?? null;
 			readsDownloads = !!kindInfo;
@@ -236,9 +243,10 @@
 			rating: i.summary?.rating,
 			tmdb: i.summary?.tmdb_id,
 			unidentified: i.unidentified,
+			// "Not this?" (or "Choose the title"), for every kind
 			choose:
-				!requesting && (i.kind === 'movie' || i.kind === 'series') && (i.summary || i.unidentified)
-					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!i.summary, guesses: i.guesses }
+				!requesting && (i.summary || i.artist || i.hit || i.unidentified)
+					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!(i.summary || i.artist || i.hit), guesses: i.guesses }
 					: null
 		}));
 	});

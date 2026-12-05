@@ -737,3 +737,22 @@ async def test_of_two_films_of_the_name_the_one_of_its_year() -> None:
     svc.discovery = Stub([remake])  # only a year apart: still found
     hit = await svc._by_name("movie", Group("k", "The Long Night Home", 2025))
     assert hit is not None and hit.tmdb_id == 2
+
+
+def test_a_plugin_kinds_release_is_which_title() -> None:
+    """Comics' (any plugin kind's) names: the very name, its year, else the newest of the
+    name (what's out this week is of the running series); else the best fit of names."""
+    from types import SimpleNamespace as H
+
+    from fetchbox.plugin.trending import pick
+
+    dracula = [H(ref="1974", name="Dracula", year=1974), H(ref="2025", name="Dracula", year=2025),
+               H(ref="1993", name="Dracula", year=1993)]  # fmt: skip
+    assert pick("Dracula", None, dracula).ref == "2025"  # no year: the newest
+    assert pick("Dracula", 1974, dracula).ref == "1974"  # its year
+    assert pick("Dracula", 1975, dracula).ref == "1974"  # a year apart
+    assert pick("Dracula", 2010, dracula) is None  # none near its year
+    # not the very name: the best fit, by a clear margin
+    batman = [H(ref="a", name="Absolute Batman", year=2024), H(ref="b", name="Batman", year=2016)]
+    assert pick("Absolute Batman Annual", 2025, batman).ref == "a"
+    assert pick("Superman", 2025, batman) is None

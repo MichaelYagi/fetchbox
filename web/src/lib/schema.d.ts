@@ -5265,6 +5265,42 @@ export interface components {
              */
             item: string;
         };
+        /** ChosenAlbum */
+        ChosenAlbum: {
+            /** Artist */
+            artist: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ChosenHit
+         * @description A plugin kind's search result, as its search gave it.
+         */
+        ChosenHit: {
+            /**
+             * Byline
+             * @default
+             */
+            byline: string;
+            /**
+             * Facts
+             * @default []
+             */
+            facts: string[];
+            /** Name */
+            name: string;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Ref */
+            ref: string;
+            /** Year */
+            year?: number | null;
+        };
         /** ClientIn */
         ClientIn: {
             /**
@@ -10457,6 +10493,10 @@ export interface components {
         };
         /** TrendingChoiceIn */
         TrendingChoiceIn: {
+            /** @description Music: the album it is (looked up on MusicBrainz by its name and artist) */
+            album?: components["schemas"]["ChosenAlbum"] | null;
+            /** @description A plugin kind: its search result it is */
+            hit?: components["schemas"]["ChosenHit"] | null;
             /**
              * Key
              * @description The card's key
@@ -10464,14 +10504,14 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @enum {string}
+             * @description movie, series, music, a plugin kind
              */
-            kind: "movie" | "series";
+            kind: string;
             /**
              * Tmdb Id
-             * @description The title it is; null: none (not identified)
+             * @description Movies, TV: the title it is
              */
-            tmdb_id: number | null;
+            tmdb_id?: number | null;
         };
         /**
          * TrendingHit

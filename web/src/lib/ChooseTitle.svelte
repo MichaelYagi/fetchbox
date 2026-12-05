@@ -2,18 +2,22 @@
 	import type { S } from './api.ts';
 	// A card Fetchbox matched to the wrong title, or couldn't match: which title it is
 	export type ChoosePick = {
-		kind: 'movie' | 'series';
+		kind: string; // movie, series, music, a plugin's kind
 		key: string; // the card's (its releases' name)
 		name: string; // as the releases write it
 		search: string; // what to search for first
 		matched: boolean; // it shows a title now ("None of these" undoes that)
-		guesses?: S['TitleSummary'][]; // not identified: what it may be, closest first
+		guesses?: S['TitleSummary'][]; // not identified: what it may be, closest first (movies, TV)
 	};
+	// a title to choose, whatever its kind: what's shown, and what choosing it sends
+	type Option = { id: string; name: string; sub: string; cover: string | null; send: Record<string, unknown> };
 </script>
 
 <script lang="ts">
 	// "Not this? Choose the title": search, pick the title it is (or none). Fetchbox keeps
-	// the choice for releases with that name; matching again doesn't change it.
+	// the choice for releases with that name; matching again doesn't change it. Each kind
+	// searches its own source: TMDB for movies and TV, albums for music, a plugin's kind
+	// its plugin's search.
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, post } from './api.ts';
 	import Cover from './Cover.svelte';
@@ -22,9 +26,19 @@
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let q = $state('');
-	let results = $state<S['TitleSummary'][] | null>(null);
+	let results = $state<Option[] | null>(null);
 	let busy = $state(false);
 	let error = $state('');
+	const square = $derived(pick?.kind === 'music');
+
+	const ofSummary = (r: S['TitleSummary']): Option => ({
+		id: `tmdb:${r.tmdb_id}`,
+		name: r.name,
+		sub: [r.year, r.original_name && r.original_name !== r.name ? r.original_name : ''].filter(Boolean).join(' · '),
+		cover: r.poster_url ?? null,
+		send: { tmdb_id: r.tmdb_id }
+	});
+	const guesses = $derived((pick?.guesses ?? []).map(ofSummary));
 
 	$effect(() => {
 		const p = pick;
@@ -36,6 +50,30 @@
 		if (!p.guesses?.length) void find(); // (its guesses first: search when asked)
 	});
 
+	async function search(kind: string, text: string): Promise<Option[]> {
+		if (kind === 'movie' || kind === 'series') {
+			return (await get<S['TitleSummary'][]>('/discovery/search', { q: text, kind })).map(ofSummary);
+		}
+		if (kind === 'music') {
+			const f = await get<S['MusicFound']>('/music/find', { q: text });
+			return f.albums.map((a, n) => ({
+				id: `album:${n}:${a.title}|${a.artist}`,
+				name: a.title,
+				sub: [a.artist, a.kind].filter(Boolean).join(' · '),
+				cover: a.cover ?? null,
+				send: { album: { title: a.title, artist: a.artist } }
+			}));
+		}
+		const hits = await get<S['HitOut'][]>(`/plugins/kinds/${kind}/search`, { q: text });
+		return hits.map((h) => ({
+			id: `hit:${h.ref}`,
+			name: h.name,
+			sub: [h.year, h.byline, ...(h.facts ?? [])].filter(Boolean).join(' · '),
+			cover: h.poster_url ?? null,
+			send: { hit: { ref: h.ref, name: h.name, year: h.year, overview: h.overview, poster_url: h.poster_url, byline: h.byline ?? '', facts: h.facts ?? [] } }
+		}));
+	}
+
 	async function find(e?: SubmitEvent) {
 		e?.preventDefault();
 		const p = pick;
@@ -43,7 +81,7 @@
 		busy = true;
 		error = '';
 		try {
-			const r = await get<S['TitleSummary'][]>('/discovery/search', { q: q.trim(), kind: p.kind });
+			const r = await search(p.kind, q.trim());
 			if (pick === p) results = r;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -52,13 +90,13 @@
 		}
 	}
 
-	async function choose(tmdb: number | null) {
+	async function choose(o: Option | null) {
 		const p = pick;
 		if (!p) return;
 		busy = true;
 		error = '';
 		try {
-			await post('/trending/match', { kind: p.kind, key: p.key, tmdb_id: tmdb });
+			await post('/trending/match', { kind: p.kind, key: p.key, ...(o?.send ?? {}) });
 			onchosen();
 			dialog?.close();
 		} catch (err) {
@@ -92,17 +130,17 @@
 				<button disabled={busy || !q.trim()}>{tx.search}</button>
 			</form>
 			{#if error}<p class="notice error small">{error}</p>{/if}
-			{#if pick.guesses?.length}
+			{#if guesses.length}
 				<div class="stack tight">
 					<p class="small muted">{tx.possible_matches}</p>
 					<ul class="choices">
-						{#each pick.guesses as r, n (r.tmdb_id)}
+						{#each guesses as r, n (r.id)}
 							<li>{@render choice(r, n === 0)}</li>
 						{/each}
 					</ul>
 				</div>
 			{/if}
-			{#if results === null && pick.guesses?.length}
+			{#if results === null && guesses.length}
 				<!-- (searched when asked) -->
 			{:else if results === null}
 				<p class="muted small">{tx.loading}</p>
@@ -110,13 +148,13 @@
 				<p class="muted small">{tx.nothing_found_for(q)}</p>
 			{:else}
 				<ul class="choices">
-					{#each results.slice(0, 8) as r (r.tmdb_id)}
+					{#each results.slice(0, 8) as r (r.id)}
 						<li>{@render choice(r, false)}</li>
 					{/each}
 				</ul>
 			{/if}
 			<div class="row end">
-				{#if pick.matched || pick.guesses?.length}
+				{#if pick.matched || guesses.length}
 					<!-- not it: shows no title, and its guess isn't offered again -->
 					<button type="button" onclick={() => choose(null)} disabled={busy}>{tx.none_of_these}</button>
 				{/if}
@@ -126,14 +164,14 @@
 	{/if}
 </dialog>
 
-{#snippet choice(r: S['TitleSummary'], likely: boolean)}
-	<button type="button" class="choice" onclick={() => choose(r.tmdb_id)} disabled={busy}>
-		<Cover src={r.poster_url} name={r.name} width="40px" radius="4px" />
+{#snippet choice(r: Option, likely: boolean)}
+	<button type="button" class="choice" onclick={() => choose(r)} disabled={busy}>
+		<Cover src={r.cover} name={r.name} width="40px" ratio={square ? '1' : undefined} radius="4px" />
 		<span class="what">
 			<strong>{r.name}</strong>
 			<span class="small muted">
 				{#if likely}<span class="likely">{tx.likely}</span>{/if}
-				{[r.year, r.original_name && r.original_name !== r.name ? r.original_name : ''].filter(Boolean).join(' · ')}
+				{r.sub}
 			</span>
 		</span>
 	</button>

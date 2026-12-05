@@ -10,6 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from fetchbox.core.errors import ProblemError
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.releases.offered import OfferedOut, offered
 from fetchbox.modules.releases.service import ReleasesService
@@ -148,23 +149,63 @@ async def trending_releases(
     )
 
 
+class ChosenAlbum(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    artist: str = Field(min_length=1, max_length=500)
+
+
+class ChosenHit(BaseModel):
+    """A plugin kind's search result, as its search gave it."""
+
+    ref: str = Field(min_length=1, max_length=300)
+    name: str = Field(min_length=1, max_length=500)
+    year: int | None = None
+    overview: str = Field("", max_length=5000)
+    poster_url: str | None = Field(None, max_length=2000)
+    byline: str = Field("", max_length=500)
+    facts: list[str] = Field([], max_length=10)
+
+
 class TrendingChoiceIn(BaseModel):
-    kind: Literal["movie", "series"]
+    kind: str = Field(
+        min_length=1, max_length=40, description="movie, series, music, a plugin kind"
+    )
     key: str = Field(min_length=1, max_length=300, description="The card's key")
-    tmdb_id: int | None = Field(description="The title it is; null: none (not identified)")
+    tmdb_id: int | None = Field(None, description="Movies, TV: the title it is")
+    album: ChosenAlbum | None = Field(None, description="Music: the album it is (looked up on "
+                                      "MusicBrainz by its name and artist)")  # fmt: skip
+    hit: ChosenHit | None = Field(None, description="A plugin kind: its search result it is")
+    # (none of them: none, not identified)
 
 
 @router.post("/match", status_code=204, dependencies=_write)
 async def choose_title(body: TrendingChoiceIn, request: Request) -> Response:
     """ "Not this? Choose the title": what a Most downloaded card (or an indexer search's)
     is, chosen by hand. Kept for that name; matching again doesn't change it."""
-    summary = None
-    if body.tmdb_id is not None:
+    chosen: TitleSummary | dict[str, Any] | None = None
+    if body.kind in ("movie", "series") and body.tmdb_id is not None:
         discovery = request.app.state.discovery
         d = await (discovery.movie(body.tmdb_id) if body.kind == "movie"
                    else discovery.series(body.tmdb_id))  # fmt: skip
-        summary = summary_of(d)
-    await _svc(request).choose(body.kind, body.key, summary)
+        chosen = summary_of(d)
+    elif body.kind == "music" and body.album is not None:
+        got = await request.app.state.music.find_album(title=body.album.title,
+                                                       artist=body.album.artist)  # fmt: skip
+        if got is None:
+            raise ProblemError(404, "Not Found", f"{body.album.title} by {body.album.artist} "
+                               "isn't on MusicBrainz")  # fmt: skip
+        a, g = got
+        chosen = {
+            "artist": {"mbid": a.id, "name": a.name, "sort_name": a.sort_name, "type": a.type,
+                       "country": a.country, "disambiguation": a.disambiguation,
+                       "begin_year": a.begin_year},
+            "album": {"mbid": g.id, "name": g.title,
+                      "year": g.release_date.year if g.release_date else None},
+            "cover_url": f"https://coverartarchive.org/release-group/{g.id}/front-250",
+        }  # fmt: skip
+    elif body.hit is not None:
+        chosen = {"hit": body.hit.model_dump()}
+    await _svc(request).choose(body.kind, body.key, chosen)
     return Response(status_code=204)
 
 
@@ -285,13 +326,13 @@ async def most_downloaded(
     groups = (await svc.groups(kind, window))[: max(limit, MATCH_TOP)]
     found = await svc.matches(kind, [g.key for g in groups])
     owned = await svc.owned(kind)
-    tried = await svc.tried(kind, [g.key for g in groups]) if kind in ("movie", "series") else set()
+    tried = await svc.tried(kind, [g.key for g in groups]) if kind != "music" else set()
     download = p.has("releases:write")  # (a requester can't download: not shown to them)
     items = []
     for g in groups:
         m: dict[str, Any] = found.get(g.key) or {}
-        if not m and kind not in ("movie", "series"):
-            continue  # music and plugins' kinds: only what was confirmed (names are a guess)
+        if not m and kind == "music":
+            continue  # music: only what was confirmed (an artist's name alone is a guess)
         if not m and (g.key not in tried or not download):
             continue  # not tried yet: shown once it is; not found: download only
         items.append(trending_item(g, m, owned, unidentified=not m, kind=kind))

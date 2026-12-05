@@ -1774,6 +1774,95 @@
     "title": "ChooseIn",
     "type": "object"
    },
+   "ChosenAlbum": {
+    "properties": {
+     "artist": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Artist",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "artist"
+    ],
+    "title": "ChosenAlbum",
+    "type": "object"
+   },
+   "ChosenHit": {
+    "description": "A plugin kind's search result, as its search gave it.",
+    "properties": {
+     "byline": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Byline",
+      "type": "string"
+     },
+     "facts": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Facts",
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "overview": {
+      "default": "",
+      "maxLength": 5000,
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "ref": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Ref",
+      "type": "string"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "ref",
+     "name"
+    ],
+    "title": "ChosenHit",
+    "type": "object"
+   },
    "ClientIn": {
     "properties": {
      "enabled": {
@@ -14546,6 +14635,28 @@
    },
    "TrendingChoiceIn": {
     "properties": {
+     "album": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ChosenAlbum"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the album it is (looked up on MusicBrainz by its name and artist)"
+     },
+     "hit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ChosenHit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin kind: its search result it is"
+     },
      "key": {
       "description": "The card's key",
       "maxLength": 300,
@@ -14554,10 +14665,9 @@
       "type": "string"
      },
      "kind": {
-      "enum": [
-       "movie",
-       "series"
-      ],
+      "description": "movie, series, music, a plugin kind",
+      "maxLength": 40,
+      "minLength": 1,
       "title": "Kind",
       "type": "string"
      },
@@ -14570,14 +14680,13 @@
         "type": "null"
        }
       ],
-      "description": "The title it is; null: none (not identified)",
+      "description": "Movies, TV: the title it is",
       "title": "Tmdb Id"
      }
     },
     "required": [
      "kind",
-     "key",
-     "tmdb_id"
+     "key"
     ],
     "title": "TrendingChoiceIn",
     "type": "object"
