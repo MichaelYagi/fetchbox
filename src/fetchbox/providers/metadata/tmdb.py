@@ -139,6 +139,21 @@ def _tv_certification(block: Any) -> str | None:
     return None
 
 
+def _translated_titles(block: Any, *exclude: str | None) -> list[str]:
+    """Its title in each language TMDB's people translated it into ("Tony - Diario di un
+    giovane cuoco"), once each."""
+    rows = (block or {}).get("translations") if isinstance(block, dict) else None
+    seen = {e for e in exclude if e}
+    out: list[str] = []
+    for r in rows or []:
+        data = r.get("data") if isinstance(r, dict) else None
+        t = ((data or {}).get("title") or (data or {}).get("name") or "").strip()
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out
+
+
 def _alt_titles(block: Any, *exclude: str | None) -> list[str]:
     """``alternative_titles`` is {"titles": [...]} for movies, {"results": [...]} for TV."""
     if not isinstance(block, dict):
@@ -280,7 +295,7 @@ class TmdbProvider(MetadataProvider):
     async def get_movie(self, ext_id: str) -> MovieDetail:
         r = await self._get(
             f"/movie/{int(ext_id)}",
-            append_to_response="alternative_titles,release_dates,images,credits,videos",
+            append_to_response="alternative_titles,translations,release_dates,images,credits,videos",
             include_image_language=self._image_languages(),
         )
         dates = _release_dates(r.get("release_dates"))
@@ -296,6 +311,9 @@ class TmdbProvider(MetadataProvider):
             physical_date=dates.get(5),
             genres=[g["name"] for g in r.get("genres", []) if g.get("name")],
             alt_titles=_alt_titles(r.get("alternative_titles"), base.name, base.original_name),
+            translated_titles=_translated_titles(
+                r.get("translations"), base.name, base.original_name
+            ),
             backdrop_urls=_backdrops(r.get("images")),
             **await self._with_imdb(_extras(r, _movie_certification(r.get("release_dates")))),
         )
@@ -304,7 +322,9 @@ class TmdbProvider(MetadataProvider):
         tv_id = int(ext_id)
         r = await self._get(
             f"/tv/{tv_id}",
-            append_to_response="alternative_titles,external_ids,images,credits,videos,content_ratings",
+            append_to_response=(
+                "alternative_titles,translations,external_ids,images,credits,videos,content_ratings"
+            ),
             include_image_language=self._image_languages(),
         )
         base = self._summary("series", r)
@@ -325,6 +345,9 @@ class TmdbProvider(MetadataProvider):
             runtime=min(runtimes) if runtimes else None,
             genres=[g["name"] for g in r.get("genres", []) if g.get("name")],
             alt_titles=_alt_titles(r.get("alternative_titles"), base.name, base.original_name),
+            translated_titles=_translated_titles(
+                r.get("translations"), base.name, base.original_name
+            ),
             backdrop_urls=_backdrops(r.get("images")),
             seasons=list(seasons),
             **await self._with_imdb(_extras(r, _tv_certification(r.get("content_ratings")))),

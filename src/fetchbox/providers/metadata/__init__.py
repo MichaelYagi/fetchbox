@@ -101,6 +101,8 @@ class MovieDetail(TitleSummary, Extras):
     physical_date: date | None = None
     genres: list[str] = []
     alt_titles: list[str] = []
+    # its title in other languages (TMDB's translations): what a release there is called
+    translated_titles: list[str] = []
     # Wide scene images (TMDB backdrops), best first; empty when there are none
     backdrop_urls: list[str] = []
 
@@ -132,6 +134,8 @@ class SeriesDetail(TitleSummary, Extras):
     runtime: int | None = None  # typical episode runtime, minutes
     genres: list[str] = []
     alt_titles: list[str] = []
+    # its title in other languages (TMDB's translations): what a release there is called
+    translated_titles: list[str] = []
     backdrop_urls: list[str] = []
     seasons: list[SeasonDetail] = []
 

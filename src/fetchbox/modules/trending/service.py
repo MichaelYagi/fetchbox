@@ -31,6 +31,7 @@ from fetchbox.modules.releases.parser import latin, names_in, normalize_title
 from fetchbox.modules.trending.models import TrendingMatch, TrendingRelease
 from fetchbox.modules.trending.names import Read, read_music, read_video
 from fetchbox.modules.trending.score import best as best_fit
+from fetchbox.modules.trending.score import fit
 from fetchbox.providers.indexers import IndexerError, ReleaseCandidate
 from fetchbox.providers.metadata import TitleSummary, summary_of
 
@@ -55,6 +56,7 @@ FIND_UNLINKED = 2  # releases read before their links were kept: looked for by n
 LIVE_MATCHES = 8  # an indexer search's busiest titles not matched yet: matched as it's shown
 ALT_CHECKS = 3  # search hits whose other names (TMDB's alternative titles) are checked
 LABELS = 3  # a group's names tried: its own and its releases' commonest others
+GUESSES = 3  # an unidentified title's guesses, at most
 QUERIES = 8  # searches at most, per title
 WINDOWS = {"day": timedelta(days=1), "week": timedelta(days=7)}
 
@@ -100,12 +102,18 @@ class Group:
         return self.leechers + self.seeders + self.grabs
 
 
-MATCHER = 9  # 2: indexers' ids, TMDB's other names, one-word names need their year;
+MATCHER = 11  # 2: indexers' ids, TMDB's other names, one-word names need their year;
 # 3: names in two scripts, bracketed episodes, a film's subtitle; 4: every name the
 # releases use, names in their own script, a show's season year; 5: another name in brackets;
 # 6: a daily show by its host's name; 7: TMDB's times sign read as x;
 # 8: the fit of names (score.py) instead of rules for each way of naming; 9: what's
-# out over what isn't yet
+# out over what isn't yet; 10: TMDB's translated titles, and guesses kept;
+# 11: a film's year a year apart on TMDB
+
+
+def _is_match(found: Any) -> bool:
+    """What a lookup found is a title (not just guesses at one)."""
+    return isinstance(found, dict) and any(k in found for k in ("summary", "artist", "hit"))
 
 
 def _chosen(m: TrendingMatch) -> bool:
@@ -372,7 +380,7 @@ class TrendingService:
         for g in todo:
             found = await self._try(kind, g)
             if found is not False:
-                matched += found is not None
+                matched += _is_match(found)
         return matched
 
     async def _try(self, kind: str, g: Group) -> dict[str, Any] | Literal[False] | None:
@@ -399,17 +407,24 @@ class TrendingService:
                     )
                 )
             ).scalar_one_or_none() or TrendingMatch(kind=kind, key=g.key)
-            # (an unmatched one notes it was tried by this matcher: see _before_ids)
-            row.matched, row.tried_at = found is not None, utcnow()
-            row.found = found if found is not None else {"matcher": MATCHER}
+            # (an unmatched one notes it was tried by this matcher: see _before_ids; and
+            # keeps its guesses, if any)
+            matched = _is_match(found)
+            row.matched, row.tried_at = matched, utcnow()
+            row.found = found if matched else {**(found or {}), "matcher": MATCHER}
             s.add(row)
             await s.commit()
 
     async def _find(self, kind: str, g: Group) -> dict[str, Any] | None:
         if kind in ("movie", "series"):
             video: Literal["movie", "series"] = "movie" if kind == "movie" else "series"
-            title = await self._by_ids(video, g) or await self._by_name(video, g)
-            return {"summary": title.model_dump(mode="json")} if title else None
+            guesses: list[TitleSummary] = []
+            title = await self._by_ids(video, g) or await self._by_name(video, g, guesses)
+            if title:
+                return {"summary": title.model_dump(mode="json")}
+            if guesses:  # not identified, but close: "Maybe Tony (2025)?"
+                return {"guesses": [h.model_dump(mode="json") for h in guesses]}
+            return None
         if kind == "music":
             album_name = g.details.most_common(1)[0][0] if g.details else ""
             mb = self.music.client()
@@ -457,7 +472,9 @@ class TrendingService:
                 return hit
         return None
 
-    async def _by_name(self, video: Literal["movie", "series"], g: Group) -> TitleSummary | None:
+    async def _by_name(
+        self, video: Literal["movie", "series"], g: Group, guesses: list[TitleSummary] | None = None
+    ) -> TitleSummary | None:
         """By its name. First exactly: the title, its original title or one of TMDB's other
         names for it (Kokurojo is The Samurai and the Prisoner); a one-word name needs its
         year and a single title of that name. Then, of what was found, the title its name
@@ -502,6 +519,10 @@ class TrendingService:
         asked: set[int] = set()  # whose other names were asked for
         for q in queries:
             hits = await self.discovery.search(q, video, g.year if video == "movie" else None)
+            if not hits and video == "movie" and g.year:
+                # TMDB has it a year apart (a festival year, another country's release):
+                # without the year, and the year check still holds it to one apart
+                hits = await self.discovery.search(q, video, None)
             named = [h for h in hits if same_name([h.name, h.original_name or ""]) and year_ok(h)]
             if named:
                 if g.year and video == "series":  # of two of the name: the closer start
@@ -520,7 +541,7 @@ class TrendingService:
                                else self.discovery.series(h.tmdb_id))  # fmt: skip
                 except Exception:
                     continue
-                alts = list(d.alt_titles or [])
+                alts = [*(d.alt_titles or []), *(getattr(d, "translated_titles", None) or [])]
                 pool[h.tmdb_id] = (h, [h.name, h.original_name or "", *alts])
                 if same_name(alts):
                     return h
@@ -530,8 +551,17 @@ class TrendingService:
             found = [(h, n) for h, n in found if h.year]
         if fitting := best_fit(latin_names, found):
             return fitting
-        if video == "series" and any(_DATE.fullmatch(d) for d in g.details):
-            return await self._daily(g, latin_names)
+        daily_show = video == "series" and any(_DATE.fullmatch(d) for d in g.details)
+        if daily_show and (daily := await self._daily(g, latin_names)):
+            return daily
+        if guesses is not None:  # unsure: what was found for its names, the closest first
+
+            def closeness(h: TitleSummary, names: list[str]) -> float:
+                return max((f for r in latin_names for t in names if t
+                            and (f := fit(r, t)) is not None), default=0.0)  # fmt: skip
+
+            ranked = sorted(found, key=lambda x: -closeness(*x))
+            guesses += [h for h, _ in ranked[:GUESSES]]
         return None
 
     async def _daily(self, g: Group, names: list[str]) -> TitleSummary | None:
@@ -653,7 +683,7 @@ class TrendingService:
         for g, hit in zip(todo, hits, strict=True):
             if hit is not False:
                 await self._remember(kinds[g.key], g, hit)
-            if hit:
+            if isinstance(hit, dict) and _is_match(hit):
                 found[g.key] = hit
         return [
             (g, sorted(members[g.key], key=busy, reverse=True), found.get(g.key), kinds[g.key])
@@ -701,6 +731,28 @@ class TrendingService:
                     )
                 ).scalars()
             )
+
+    async def guesses(self, kind: str, keys: list[str]) -> dict[str, list[TitleSummary]]:
+        """What Fetchbox guessed the titles it couldn't identify are (closest first)."""
+        if not keys:
+            return {}
+        async with self.db.sessionmaker() as s:
+            rows = (
+                await s.execute(
+                    select(TrendingMatch).where(
+                        TrendingMatch.kind == kind,
+                        TrendingMatch.key.in_(keys),
+                        TrendingMatch.matched.is_(False),
+                    )
+                )
+            ).scalars()
+            out: dict[str, list[TitleSummary]] = {}
+            for m in rows:
+                found = m.found or {}
+                if found.get("chosen") or not found.get("guesses"):
+                    continue  # ("None of these": not asked again)
+                out[m.key] = [TitleSummary.model_validate(h) for h in found["guesses"]]
+            return out
 
     async def matches(self, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
         if not keys:

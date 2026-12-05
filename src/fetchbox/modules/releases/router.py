@@ -135,6 +135,13 @@ async def find_releases(
         items.append(
             FoundItem(**item.model_dump(), offered=[offered(svc, c, kind) for c in members])
         )
+    for gk in {i.kind for i in items if i.unidentified}:
+        maybe = await trending.guesses(
+            gk, [i.key for i in items if i.unidentified and i.kind == gk]
+        )
+        for i in items:
+            if i.kind == gk:
+                i.guesses = maybe.get(i.key, [])
     return FoundOut(
         indexers_searched=n,
         failures=[FailureOut(indexer=f.source_name, error=f.error) for f in failures],
