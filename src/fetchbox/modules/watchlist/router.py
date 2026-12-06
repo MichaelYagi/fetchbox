@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.core.state import State
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.media.adding import BACKGROUND, NAME, QUEUED_RESPONSE, queued
 from fetchbox.modules.watchlist.models import PlexAccount, TraktUser
 from fetchbox.modules.watchlist.service import SYNC_JOB, WatchlistService
 
@@ -184,10 +185,18 @@ async def list_items(
 
 @router.post(
     "/items/{item_id}/approve", response_model=ItemOut, dependencies=_write,
-    responses=pr(404, 409),
+    responses={**pr(404, 409), **QUEUED_RESPONSE},
 )  # fmt: skip
-async def approve(item_id: str, request: Request, p: CurrentPrincipal) -> ItemOut:
-    """Add a waiting (or skipped) title to the library and search for it."""
+async def approve(
+    item_id: str, request: Request, p: CurrentPrincipal, background: bool = BACKGROUND,
+    name: str | None = NAME,
+) -> Any:  # fmt: skip
+    """Add a waiting (or skipped) title to the library and search for it. ``background``:
+    added as a job (202, its id), as adding any title can be."""
+    if background:
+        return queued(await request.app.state.adds.queue(
+            "watchlist", {"item_id": item_id}, name=name or item_id, actor=p.actor(),
+            user=str(p.id) if p.type == "user" else None))  # fmt: skip
     return ItemOut(**await _svc(request).approve(item_id, actor=p.actor()))
 
 

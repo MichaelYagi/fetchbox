@@ -111,6 +111,20 @@ class PluginTitles:
                 502, "Bad Gateway", f"{k.name}: {exc}", slug="plugin-failed"
             ) from None
 
+    async def _summary(self, kind_id: str, ref: str) -> TitleDetails | None:
+        """The kind's summary() (API 1.6): None when it has none, or it fails (then title())."""
+        k, got = self.kind(kind_id)
+        quick = getattr(k, "summary", None)
+        if quick is None:
+            return None
+        try:
+            async with asyncio.timeout(LOOKUP_SECONDS):
+                found = await quick(got.ctx, ref)
+        except Exception as exc:
+            log.info("plugin.summary_failed", kind=kind_id, error=str(exc))
+            return None
+        return found if isinstance(found, TitleDetails) else None
+
     async def _details(self, kind_id: str, ref: str) -> TitleDetails:
         k, got = self.kind(kind_id)
         try:
@@ -127,7 +141,18 @@ class PluginTitles:
 
     # ---- adding and refreshing ---------------------------------------------------------------
 
-    async def add(self, kind_id: str, ref: str, *, monitor: str = "all", actor: Actor) -> Title:
+    async def add(
+        self,
+        kind_id: str,
+        ref: str,
+        *,
+        monitor: str = "all",
+        actor: Actor,
+        items_later: bool = False,
+    ) -> Title:
+        """The title and its items, wanted per ``monitor``. ``items_later``: from the kind's
+        summary() when it has one (its page opens at once), marked ``items_pending`` in
+        its details, for its items to be read next (refresh)."""
         if monitor not in MONITOR:
             raise ProblemError(
                 422,
@@ -138,7 +163,9 @@ class PluginTitles:
         k, got = self.kind(kind_id)
         if await self._existing(kind_id, ref) is not None:
             raise ConflictError(f"{k.name}: that title is already in the library")
-        details = await self._details(kind_id, ref)
+        details = await self._summary(kind_id, ref) if items_later else None
+        pending = details is not None
+        details = details or await self._details(kind_id, ref)
         await self.folder(kind_id)
         async with self.db.sessionmaker() as s:
             profile = await s.scalar(select(QualityProfile.id).limit(1))
@@ -148,7 +175,7 @@ class PluginTitles:
                 meta={"ref": ref, "plugin": got.ctx.plugin_id, "overview": details.overview,
                       "poster_url": details.poster_url, "extra": details.extra,
                       "groups": _groups(details), "pictures": _pictures(details),
-                      **_made(details)},
+                      **_made(details), "items_pending": pending},
             )  # fmt: skip
             s.add(title)
             await s.flush()
@@ -171,7 +198,7 @@ class PluginTitles:
             row.meta = {**(row.meta or {}), "overview": details.overview,
                         "poster_url": details.poster_url, "extra": details.extra,
                         "groups": _groups(details), "pictures": _pictures(details),
-                        **_made(details)}  # fmt: skip
+                        **_made(details), "items_pending": False}  # fmt: skip
             await self._items(s, row, details, row.monitor_mode)
             await s.commit()
             await s.refresh(row)

@@ -536,3 +536,38 @@ async def test_a_request_goes_to_a_library_they_can_see(
             texts = list((await s.execute(select(UserNotice.text).where(
                 UserNotice.user_id == admins[0]["id"]))).scalars())  # fmt: skip
         assert any("can't see the library" in t for t in texts)
+
+
+async def test_approved_at_once_added_in_the_background(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """``?background=true``: approved now, its title added by a job (no one waits on TMDB);
+    the title follows; TMDB refusing it: pending again, why in its reason."""
+    from tests.torrents import until
+
+    await standard_hd(c)
+
+    async def mine(rid: str) -> dict[str, Any]:
+        return next(x for x in (await c.get("/requests")).json() if x["id"] == rid)
+
+    async with requester(server, c, auto_approve=True) as (sam, _):
+        r = await sam.post("/requests", params={"background": "true"}, json=_ask())
+        assert r.status_code == 201, r.text
+        req = r.json()
+        assert req["state"] == "approved" and req["title_id"] is None  # approved · adding
+
+        async def added() -> bool:
+            return (await mine(req["id"]))["title_id"] is not None
+
+        await until(added)
+        t = (await c.get(f"/titles/{(await mine(req['id']))['title_id']}")).json()
+        assert (t["kind"], t["tmdb_id"]) == ("movie", DUNE)
+        # one TMDB doesn't have: pending again, why said
+        r = await sam.post("/requests", params={"background": "true"}, json=_ask(999999))
+        bad = r.json()
+
+        async def back() -> bool:
+            return (await mine(bad["id"]))["state"] == "pending"
+
+        await until(back)
+        assert (await mine(bad["id"]))["reason"]

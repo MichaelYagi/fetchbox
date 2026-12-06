@@ -34,7 +34,8 @@ export interface paths {
         get?: never;
         /**
          * Choose Edition
-         * @description Want this edition's track list (e.g. the deluxe one).
+         * @description Want this edition's track list (e.g. the deluxe one); ``background``: its track list
+         *     fetched as a job (202).
          */
         put: operations["choose_edition_api_v1_albums__album_id__edition_put"];
         post?: never;
@@ -3793,7 +3794,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh Title
-         * @description Re-read metadata from TMDB now.
+         * @description Re-read metadata from TMDB now (``background``: as a job, 202).
          */
         post: operations["refresh_title_api_v1_titles__title_id__refresh_post"];
         delete?: never;
@@ -4430,7 +4431,8 @@ export interface paths {
         put?: never;
         /**
          * Approve
-         * @description Add a waiting (or skipped) title to the library and search for it.
+         * @description Add a waiting (or skipped) title to the library and search for it. ``background``:
+         *     added as a job (202, its id), as adding any title can be.
          */
         post: operations["approve_api_v1_watchlist_items__item_id__approve_post"];
         delete?: never;
@@ -11283,7 +11285,10 @@ export interface operations {
     };
     choose_edition_api_v1_albums__album_id__edition_put: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+            };
             header?: never;
             path: {
                 album_id: string;
@@ -11296,6 +11301,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
+                };
+            };
             /** @description Successful Response */
             204: {
                 headers: {
@@ -17767,7 +17781,10 @@ export interface operations {
     };
     refresh_title_api_v1_plugins_titles__title_id__refresh_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+            };
             header?: never;
             path: {
                 title_id: string;
@@ -17783,6 +17800,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginTitleOut"];
+                };
+            };
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
                 };
             };
             /** @description Not Found */
@@ -18824,7 +18850,10 @@ export interface operations {
     };
     make_request_api_v1_requests_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Approve now, add its title in the background */
+                background?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19169,7 +19198,10 @@ export interface operations {
     };
     approve_api_v1_requests__request_id__approve_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Approve now, add its title in the background */
+                background?: boolean;
+            };
             header?: never;
             path: {
                 request_id: string;
@@ -20980,7 +21012,10 @@ export interface operations {
     };
     refresh_title_api_v1_titles__title_id__refresh_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+            };
             header?: never;
             path: {
                 title_id: string;
@@ -20996,6 +21031,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleOut"];
+                };
+            };
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
                 };
             };
             /** @description Not Found */
@@ -22381,7 +22425,12 @@ export interface operations {
     };
     approve_api_v1_watchlist_items__item_id__approve_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours */
+                background?: boolean;
+                /** @description What to call it in the bell, if it can't be added in the background */
+                name?: string | null;
+            };
             header?: never;
             path: {
                 item_id: string;
@@ -22397,6 +22446,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Queued (?background=true) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedOut"];
                 };
             };
             /** @description Not Found */

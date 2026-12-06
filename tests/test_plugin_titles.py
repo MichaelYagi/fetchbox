@@ -355,3 +355,30 @@ async def test_not_this_for_every_kind(zines: Any, c: httpx.AsyncClient, server:
     assert r.status_code == 204, r.text
     found = (await trending.matches("music", ["dummy|"]))["dummy|"]
     assert (found["artist"]["mbid"], found["album"]["mbid"]) == ("a1", "g1")
+
+
+async def test_its_page_first_then_its_items(zines: Any, c: httpx.AsyncClient) -> None:
+    """API 1.6: a kind's summary() opens its page at once; its items come right after."""
+    from tests.torrents import until
+
+    async def summary(self: Any, ctx: Any, ref: str) -> TitleDetails:
+        return TitleDetails(ref, "Saga", 2012, "Space opera.")
+
+    Zines.summary = summary  # type: ignore[method-assign]
+    try:
+        r = await c.post("/plugins/kinds/zines/titles", params={"background": "true"},
+                         json={"ref": "saga"})  # fmt: skip
+        job_id = r.json()["job_id"]
+
+        async def added() -> bool:
+            return (await c.get(f"/jobs/{job_id}")).json()["status"] == "succeeded"
+
+        await until(added)
+        tid = (await c.get(f"/jobs/{job_id}")).json()["result"]["title_id"]
+
+        async def items() -> bool:
+            return len((await c.get(f"/plugins/titles/{tid}/items")).json()) == 2
+
+        await until(items)  # (read by the refresh queued after it)
+    finally:
+        del Zines.summary

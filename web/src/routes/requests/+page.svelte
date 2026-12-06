@@ -159,7 +159,8 @@
 	async function act(r: R, path: string, body: object = {}) {
 		busy = r.id;
 		try {
-			await post(`/requests/${r.id}/${path}`, body);
+			// approving: at once; its title is added in the background ("On its way" meanwhile)
+			await post(`/requests/${r.id}/${path}`, body, path === 'approve' ? { background: 'true' } : undefined);
 			await load();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);

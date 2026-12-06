@@ -232,6 +232,7 @@ settings: Any = None  # the validated settings, set by Fetchbox before any metho
 
 - **`async search(ctx: Context, text: str) -> list[Hit]`**: 1. Titles matching what someone typed on the Add page.
 - **`async title(ctx: Context, ref: str) -> TitleDetails`**: 2. A title's groups and items, with numbers, names and release dates.
+- **`async summary(ctx: Context, ref: str) -> TitleDetails | None`**: (API 1.6, optional) The title without its items, quickly (a single request): its page opens with this, and its items fill in right after (title()). Default None: title() is used, and its page opens once it has answered.
 - **`async popular(ctx: Context, window: "Literal[day, week]") -> list[Hit]`**: (API 1.5, optional) What's popular now, today or this week, as search results: the Add page's list beside Most downloaded, named ``popular_name``. Default: none.
 - **`queries(title: TitleDetails, items: list[Item]) -> list[Query]`**: 3. What to ask indexers for these wanted items. Default: "<title> <number>" each.
 - **`parse(release_name: str) -> Parsed | None`**: 4. What a release name says; None when it isn't this kind's.

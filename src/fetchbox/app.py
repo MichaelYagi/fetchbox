@@ -415,6 +415,7 @@ def create_app(
             db, bus, box, config, media, discovery, profiles, app.state.integrations
         )
         app.state.watchlist = watchlist
+        adds.watchlist = watchlist  # (a watchlist item approved in the background)
 
         from fetchbox.modules.media_requests.service import EVERY as REQUESTS_EVERY
         from fetchbox.modules.media_requests.service import TICK_JOB, RequestsService
@@ -425,6 +426,7 @@ def create_app(
             discovery=discovery,
         )  # fmt: skip
         app.state.requests = requests
+        requests.register(jobs)  # (approving one whose title must be added: in the background)
         music.notify = requests.notify  # (a song added in the background that couldn't be)
         adds.notify = requests.notify
         from fetchbox.modules.compat.service import Compat

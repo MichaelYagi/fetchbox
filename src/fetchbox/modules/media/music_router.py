@@ -278,10 +278,20 @@ class EditionIn(BaseModel):
 
 
 @router.put(
-    "/albums/{album_id}/edition", status_code=204, dependencies=_write, responses=pr(404, 422)
-)
-async def choose_edition(album_id: str, body: EditionIn, request: Request) -> Response:
-    """Want this edition's track list (e.g. the deluxe one)."""
+    "/albums/{album_id}/edition", status_code=204, dependencies=_write,
+    responses={**pr(404, 422), **QUEUED_RESPONSE},
+)  # fmt: skip
+async def choose_edition(
+    album_id: str, body: EditionIn, request: Request, p: CurrentPrincipal,
+    background: bool = BACKGROUND,
+) -> Response:  # fmt: skip
+    """Want this edition's track list (e.g. the deluxe one); ``background``: its track list
+    fetched as a job (202)."""
+    if background:
+        album = await _music(request)._album(album_id)  # (404 now)
+        return queued(await request.app.state.adds.queue(
+            "edition", {"album_id": album_id, "edition_mbid": body.edition_mbid},
+            name=album.name, actor=p.actor(), user=_user(p)))  # fmt: skip
     await _music(request).choose_edition(album_id, body.edition_mbid)
     return Response(status_code=204)
 

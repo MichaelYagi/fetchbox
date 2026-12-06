@@ -269,7 +269,7 @@
 				note: note.trim() || null,
 				keep,
 				keep_days: keep === 'days' ? days : null
-			});
+			}, { background: 'true' }); // (approved straight away: its title added in the background)
 			close();
 			toast =
 				r.state === 'approved'

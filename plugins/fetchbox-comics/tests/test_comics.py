@@ -145,3 +145,13 @@ async def test_new_this_week_by_series(fetchbox_app: Any) -> None:
     assert saga.poster_url == "https://img.example/73.jpg" and saga.overview == "The war goes on."
     assert batman.ref == "4050-7"
     assert seen[-1].url.params["sort"] == "store_date:desc"
+
+
+async def test_its_page_first(fetchbox_app: Any) -> None:
+    """API 1.6: the series alone, from a single request (its issues come after)."""
+    app, seen = await _ctx(fetchbox_app)
+    kind = app.host.loaded["comics"].kinds["comics"]
+    n = len(seen)
+    t = await kind.summary(app.ctx("comics"), "4050-49901")
+    assert (t.name, t.year, t.items, t.facts) == ("Saga", 2012, [], ["Image", "66 issues"])
+    assert len(seen) == n + 1  # (one request: the series)

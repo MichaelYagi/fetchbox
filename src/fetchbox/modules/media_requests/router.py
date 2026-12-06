@@ -40,6 +40,10 @@ from fetchbox.modules.media_requests.models import MediaRequest, UserNotice
 from fetchbox.modules.media_requests.service import DAY_CHOICES, RequestsService
 
 router = APIRouter(tags=["requests"])
+# approving (and an auto-approved request): ``?background=true`` approves at once and adds
+# its title in the background (no one waits on TMDB or MusicBrainz): title_id is null until
+# it's added; if it can't be, the request is pending again, why in its reason
+APPROVE_LATER = Query(False, description="Approve now, add its title in the background")
 pr = problem_responses
 _admin = [Depends(require(sc.ADMIN))]
 _mine = [Depends(require("requests:write"))]
@@ -868,12 +872,14 @@ async def my_requests(request: Request, p: CurrentPrincipal) -> list[RequestOut]
     dependencies=_mine,
     responses=pr(409, 422),
 )
-async def make_request(body: RequestIn, request: Request, p: CurrentPrincipal) -> RequestOut:
+async def make_request(
+    body: RequestIn, request: Request, p: CurrentPrincipal, background: bool = APPROVE_LATER
+) -> RequestOut:
     """Ask for a movie, show or artist. Refused when it's already there to watch."""
     user = await _auth(request).user(p.id)
     data = body.model_dump()
     data["options"] = body.options.model_dump(exclude_none=True)
-    return await _one(request, await _svc(request).create(user, data))
+    return await _one(request, await _svc(request).create(user, data, background=background))
 
 
 @router.post(
@@ -915,15 +921,17 @@ async def done(request_id: str, request: Request, p: CurrentPrincipal) -> Reques
     responses=pr(404, 409, 422),
 )
 async def approve(
-    request_id: str, body: ApproveIn, request: Request, p: CurrentPrincipal
-) -> RequestOut:
+    request_id: str, body: ApproveIn, request: Request, p: CurrentPrincipal,
+    background: bool = APPROVE_LATER,
+) -> RequestOut:  # fmt: skip
     """Add it (as asked, or with these changes) and tell them."""
     changes: dict[str, Any] = {"options": body.options.model_dump(exclude_none=True)}
     if body.keep is not None:
         if body.keep == "days" and body.keep_days not in DAY_CHOICES:
             body.keep_days = DAY_CHOICES[0]
         changes.update(keep=body.keep, keep_days=body.keep_days)
-    return await _one(request, await _svc(request).approve(request_id, changes, p.actor()))
+    return await _one(request, await _svc(request).approve(request_id, changes, p.actor(),
+                                                           background=background))  # fmt: skip
 
 
 @router.post(

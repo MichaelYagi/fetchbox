@@ -17,6 +17,12 @@ export async function addInBackground(path: string, body: unknown, name: string,
 	return follow(job_id, watching);
 }
 
+/** Watching for a few seconds only (a button's work: the page shows the rest when it's done). */
+export const forAWhile = (ms = 8000): (() => boolean) => {
+	const until = Date.now() + ms;
+	return () => Date.now() < until;
+};
+
 /** Follow a queued add until it's done (its title's page next), or until ``watching()``
  * says no one's waiting any more (the dialog closed: it carries on in the background). */
 export async function follow(jobId: string, watching: () => boolean = () => true): Promise<Added> {

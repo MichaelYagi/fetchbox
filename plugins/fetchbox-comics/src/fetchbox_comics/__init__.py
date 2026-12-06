@@ -182,6 +182,18 @@ class Comics(MediaKind):
             )  # fmt: skip
         return list(seen.values())
 
+    async def summary(self, ctx: Any, ref: str) -> TitleDetails:
+        """(API 1.6) The series alone, from one request: its page opens with it, and its
+        issues (title(): a request per 100 of them) fill in right after."""
+        v = await self._cv(ctx).volume(ref)
+        more: dict[str, Any] = {"byline": _creators(v), "facts": _facts(v)} if NEW_API else {}
+        return TitleDetails(
+            ref=ref, name=str(v.get("name") or ""), year=_year(v.get("start_year")),
+            overview=_plain(v.get("description"), SERIES_WORDS) or str(v.get("deck") or ""),
+            poster_url=(v.get("image") or {}).get("medium_url"),
+            extra={"publisher": (v.get("publisher") or {}).get("name")}, **more,
+        )  # fmt: skip
+
     async def title(self, ctx: Any, ref: str) -> TitleDetails:
         """Fetchbox: 2. a series' details and issues, when it's added and on Refresh.
         Each Item becomes a wanted item; its `ref` (ComicVine's issue id) is how Fetchbox
