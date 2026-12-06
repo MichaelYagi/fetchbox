@@ -48,7 +48,7 @@ volume counts for its issues.
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.5.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.5.1-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Books
@@ -78,7 +78,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.5.0-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.5.1-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and

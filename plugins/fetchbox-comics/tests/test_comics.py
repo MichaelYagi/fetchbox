@@ -155,3 +155,13 @@ async def test_its_page_first(fetchbox_app: Any) -> None:
     t = await kind.summary(app.ctx("comics"), "4050-49901")
     assert (t.name, t.year, t.items, t.facts) == ("Saga", 2012, [], ["Image", "66 issues"])
     assert len(seen) == n + 1  # (one request: the series)
+
+
+def test_a_bare_year_is_its_year_not_an_issue() -> None:
+    from fetchbox_comics.names import parse
+
+    p = parse("Dracula 1982 (Digital)")
+    assert p is not None and (p.title, p.numbers, p.year) == ("Dracula", (), 1982)
+    assert parse("Dracula #1982").numbers == (1982.0,)  # (said with #: an issue)
+    assert parse("Action Comics 1050 (2023)").numbers == (1050.0,)
+    assert parse("Detective Comics 1027").numbers == (1027.0,)

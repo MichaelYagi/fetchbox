@@ -102,14 +102,15 @@ class Group:
         return self.leechers + self.seeders + self.grabs
 
 
-MATCHER = 12  # 2: indexers' ids, TMDB's other names, one-word names need their year;
+MATCHER = 13  # 2: indexers' ids, TMDB's other names, one-word names need their year;
 # 3: names in two scripts, bracketed episodes, a film's subtitle; 4: every name the
 # releases use, names in their own script, a show's season year; 5: another name in brackets;
 # 6: a daily show by its host's name; 7: TMDB's times sign read as x;
 # 8: the fit of names (score.py) instead of rules for each way of naming; 9: what's
 # out over what isn't yet; 10: TMDB's translated titles, and guesses kept;
 # 11: a film's year a year apart on TMDB; 12: a plugin kind's newest of a name (no year
-# said), and its names' fit
+# said), and its names' fit; 13: a plugin kind's matches by an earlier matcher, again
+PLUGIN_MATCHER = 13  # plugin kinds' matches by an earlier matcher: matched again, once
 
 
 def _is_match(found: Any) -> bool:
@@ -125,6 +126,15 @@ def _chosen(m: TrendingMatch) -> bool:
 def _before_ids(m: TrendingMatch) -> bool:
     """Unmatched by an earlier matcher: tried again, once (the matcher's improved)."""
     return not m.matched and not _chosen(m) and (m.found or {}).get("matcher") != MATCHER
+
+
+def _before_picking(m: TrendingMatch) -> bool:
+    """A plugin kind's title matched (not chosen) before the matcher picked the newest of
+    a name and read a bare year as one (12, 13: "Dracula 1982" was 1974's): matched again,
+    once."""
+    found = m.found or {}
+    return m.matched and "hit" in found and not _chosen(m) and \
+        int(found.get("matcher") or 0) < PLUGIN_MATCHER  # fmt: skip
 
 
 def _before_ratings(m: TrendingMatch) -> bool:
@@ -376,6 +386,7 @@ class TrendingService:
                 and done[g.key].tried_at < now - RETRY_UNMATCHED)
             or _before_ratings(done[g.key])
             or _before_ids(done[g.key])
+            or _before_picking(done[g.key])
         ]  # fmt: skip
         matched = 0
         for g in todo:
@@ -412,7 +423,8 @@ class TrendingService:
             # keeps its guesses, if any)
             matched = _is_match(found)
             row.matched, row.tried_at = matched, utcnow()
-            row.found = found if matched else {**(found or {}), "matcher": MATCHER}
+            # (which matcher found it too: one found by an earlier one may be looked at again)
+            row.found = {**(found or {}), "matcher": MATCHER}
             s.add(row)
             await s.commit()
 
