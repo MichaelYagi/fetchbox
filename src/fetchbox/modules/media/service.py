@@ -124,6 +124,18 @@ def _apply_movie(t: Title, m: MovieDetail) -> None:
     t.meta = _keep_poster(t.meta, _movie_meta(m))
 
 
+def _check_only(detail: SeriesDetail, only: tuple[int, int] | None) -> None:
+    """ "Just that episode": refused when the show has no such episode."""
+    if only is None:
+        return
+    if only not in {(e.season, e.number) for x in detail.seasons for e in x.episodes}:
+        raise _invalid("body.monitor_episode", f"{detail.name} has no S{only[0]:02d}E{only[1]:02d}")
+
+
+EPISODES_JOB = "series.episodes"  # a show's episodes, after its page has opened
+EPISODES_ATTEMPTS = 12  # (TMDB busy: asked again, longer between, for hours)
+
+
 def _keep_poster(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
     """A source with no poster (Wikidata often has none) never takes one away: the one
     from before (TMDB's, say) stays. The picture chosen for it stays too."""
@@ -168,6 +180,16 @@ class MediaService:
 
     def register_jobs(self, jobs: JobRunner, scheduler: Scheduler) -> None:
         self._jobs = jobs
+
+        @jobs.handler(EPISODES_JOB, queue="net", max_attempts=EPISODES_ATTEMPTS)
+        async def episodes(ctx: JobContext) -> dict[str, Any]:
+            p = ctx.payload
+            later = p.get("search_after")
+            n = await self.fill_episodes(
+                p["title_id"], p["monitor_mode"], tuple(p["only"]) if p.get("only") else None,
+                datetime.fromisoformat(later) if later else None,
+            )  # fmt: skip
+            return {"episodes": n}
 
         @jobs.handler(REFRESH_JOB, queue="net", max_attempts=1)
         async def run(ctx: JobContext) -> dict[str, Any]:
@@ -275,25 +297,23 @@ class MediaService:
         folder: Callable[[], Awaitable[str | None]] | None = None,
         title_folder: str | None = None,
         only: tuple[int, int] | None = None,
+        episodes_later: bool = False,
     ) -> Title:
         """A series with every season and episode TMDB lists; one wanted item per episode,
         monitored per ``monitor_mode``. ``only`` (season, episode): just that one is
-        monitored, and the show's mode is none (nothing added later)."""
+        monitored, and the show's mode is none (nothing added later). ``episodes_later``:
+        the show now (one request: its page opens), its seasons and episodes by a job."""
         if monitor_mode not in SERIES_MODES:
             raise _invalid("body.monitor_mode", f"one of {', '.join(SERIES_MODES)}")
         profile_id = await self._check_profile(profile_id, "series")
         async with self.db.sessionmaker() as s:
             if (dup := await self._existing(s, "series", tmdb_id)) is not None:
                 raise ConflictError(f"{dup.name} ({dup.year}) is already in the library: {dup.id}")
-        detail = await self.discovery.series(tmdb_id)
-        eps = [Ep(e.season, e.number, e.air_date) for x in detail.seasons for e in x.episodes]
-        if only is not None:
-            if only not in {(e.season, e.number) for e in eps}:
-                raise _invalid(
-                    "body.monitor_episode",
-                    f"{detail.name} has no S{only[0]:02d}E{only[1]:02d}",
-                )
-            monitor_mode = "none"
+        if episodes_later:
+            detail = await self.discovery.series_quick(tmdb_id)
+        else:
+            detail = await self.discovery.series(tmdb_id)
+            _check_only(detail, only)
         destination_id = await folder() if folder else None  # its own library folder
         title = Title(
             kind="series",
@@ -301,54 +321,98 @@ class MediaService:
             profile_id=profile_id,
             destination_id=destination_id,
             folder=title_folder,
-            monitor_mode=monitor_mode,
+            monitor_mode="none" if only is not None else monitor_mode,
             refreshed_at=utcnow(),
         )
         _apply_series(title, detail)
+        async with self.db.sessionmaker() as s:
+            s.add(title)
+            await s.flush()
+            if not episodes_later:
+                await self._episodes(s, title, detail, monitor_mode, only, search_after)
+            try:
+                await s.commit()
+            except IntegrityError:
+                await s.rollback()
+                raise ConflictError(f"{detail.name} is already in the library") from None
+        if episodes_later:
+            await self._jobs.enqueue(EPISODES_JOB, {
+                "title_id": title.id, "monitor_mode": monitor_mode,
+                "only": list(only) if only else None,
+                "search_after": search_after.isoformat() if search_after else None,
+            }, dedupe_key=f"{EPISODES_JOB}:{title.id}")  # fmt: skip
+        n = sum(len(x.episodes) for x in detail.seasons)
+        await self._emit("title.added", title, actor, episodes=n)
+        return title
+
+    async def fill_episodes(
+        self, title_id: str, monitor_mode: SeriesMode, only: tuple[int, int] | None,
+        search_after: datetime | None,
+    ) -> int:  # fmt: skip
+        """A series added with ``episodes_later``: its seasons and episodes, monitored as
+        adding it whole would have."""
+        async with self.db.sessionmaker() as s:
+            title = await s.get(Title, title_id)
+            if title is None or title.tmdb_id is None:
+                return 0
+            tmdb_id = title.tmdb_id
+            if (await s.execute(select(Season.id).where(Season.title_id == title_id))).first():
+                return 0  # (already there: a refresh got to it first)
+        detail = await self.discovery.series(tmdb_id, fresh=True)
+        try:
+            _check_only(detail, only)
+        except ProblemError:
+            only, monitor_mode = None, "none"  # (that episode isn't TMDB's any more: none)
+        async with self.db.sessionmaker() as s:
+            title = await s.get(Title, title_id)
+            if title is None:
+                return 0
+            await self._episodes(s, title, detail, monitor_mode, only, search_after)
+            await s.commit()
+        return sum(len(x.episodes) for x in detail.seasons)
+
+    async def _episodes(
+        self, s: AsyncSession, title: Title, detail: SeriesDetail, monitor_mode: SeriesMode,
+        only: tuple[int, int] | None, search_after: datetime | None,
+    ) -> None:  # fmt: skip
+        """Its seasons and episodes, each episode a wanted item monitored per the mode."""
+        eps = [Ep(e.season, e.number, e.air_date) for x in detail.seasons for e in x.episodes]
+        if only is not None:
+            monitor_mode = "none"
         # Absolute numbers (anime) from TVDB when a key is set; TMDB has none.
         absolute = await self.discovery.absolute_numbers(detail.tvdb_id)
         flags = monitor_initial(monitor_mode, eps, utcnow().date())
         if only is not None:
             flags = {k: k == only for k in flags}
         season_flags = seasons_monitored(monitor_mode, flags)
-        async with self.db.sessionmaker() as s:
-            s.add(title)
+        for sd in detail.seasons:
+            season = Season(
+                title_id=title.id,
+                number=sd.number,
+                monitored=season_flags.get(sd.number, False),
+            )
+            s.add(season)
             await s.flush()
-            for sd in detail.seasons:
-                season = Season(
-                    title_id=title.id,
-                    number=sd.number,
-                    monitored=season_flags.get(sd.number, False),
+            for ed in sd.episodes:
+                ep = Episode(
+                    season_id=season.id,
+                    number=ed.number,
+                    air_date=ed.air_date,
+                    name=ed.name,
+                    absolute_number=absolute.get((sd.number, ed.number)),
+                    overview=ed.overview or None,
+                    still_url=ed.still_url,
                 )
-                s.add(season)
+                s.add(ep)
                 await s.flush()
-                for ed in sd.episodes:
-                    ep = Episode(
-                        season_id=season.id,
-                        number=ed.number,
-                        air_date=ed.air_date,
-                        name=ed.name,
-                        absolute_number=absolute.get((sd.number, ed.number)),
-                        overview=ed.overview or None,
-                        still_url=ed.still_url,
+                s.add(
+                    WantedItem(
+                        title_id=title.id,
+                        episode_id=ep.id,
+                        monitored=flags[(sd.number, ed.number)],
+                        next_search_at=search_after,
                     )
-                    s.add(ep)
-                    await s.flush()
-                    s.add(
-                        WantedItem(
-                            title_id=title.id,
-                            episode_id=ep.id,
-                            monitored=flags[(sd.number, ed.number)],
-                            next_search_at=search_after,
-                        )
-                    )
-            try:
-                await s.commit()
-            except IntegrityError:
-                await s.rollback()
-                raise ConflictError(f"{detail.name} is already in the library") from None
-        await self._emit("title.added", title, actor, episodes=len(eps))
-        return title
+                )
 
     async def _sync_episodes(
         self,

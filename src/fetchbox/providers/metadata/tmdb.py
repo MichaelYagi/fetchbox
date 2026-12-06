@@ -327,7 +327,9 @@ class TmdbProvider(MetadataProvider):
             **await self._with_imdb(_extras(r, _movie_certification(r.get("release_dates")))),
         )
 
-    async def get_series(self, ext_id: str) -> SeriesDetail:
+    async def get_series(self, ext_id: str, *, episodes: bool = True) -> SeriesDetail:
+        """The show; ``episodes`` False: without its seasons' episodes (one request, not one
+        a season: its page opens with this, its episodes fill in after)."""
         tv_id = int(ext_id)
         r = await self._get(
             f"/tv/{tv_id}",
@@ -344,7 +346,8 @@ class TmdbProvider(MetadataProvider):
             for s in r.get("seasons", [])
             if isinstance(s.get("season_number"), int)
         ]
-        seasons = await asyncio.gather(*(self._season(tv_id, n) for n in numbers))
+        seasons = (await asyncio.gather(*(self._season(tv_id, n) for n in numbers))
+                   if episodes else [])  # fmt: skip
         return SeriesDetail(
             **base.model_dump(exclude={"rating", "votes"}),  # (the details say theirs)
             imdb_id=ids.get("imdb_id") or None,
