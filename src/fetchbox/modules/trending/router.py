@@ -4,6 +4,7 @@ indexers' newest releases (service.py). Reading only: adding goes through Add as
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 
@@ -84,7 +85,8 @@ class TrendingItem(BaseModel):
     anime: bool = Field(
         False,
         description="Shows: anime (most of its releases are in the indexers' anime category, "
-        "or TMDB has it as Japanese animation)",
+        "or TMDB has it as Japanese animation). Comics: manga (its match says Manga, Manhwa "
+        "or Manhua, or its releases have Japanese names)",
     )
     unidentified: bool = Field(
         False,
@@ -236,6 +238,12 @@ async def trending_kinds(request: Request) -> list[TrendingKind]:
     ]  # fmt: skip
 
 
+# Comics' manga: what its match says it is (AniList's "Manga", a manga publisher's), or a
+# release name in Japanese
+MANGA_FACTS = {"manga", "manhwa", "manhua"}
+JAPANESE = re.compile(r"[\u3040-\u30ff]|第\s*\d{1,3}\s*巻")
+
+
 def trending_item(
     g: Any, m: dict[str, Any], owned: dict[str, str], *, unidentified: bool = False, kind: str = ""
 ) -> TrendingItem:
@@ -268,6 +276,9 @@ def trending_item(
         item.name, item.year = item.hit.name, item.hit.year or item.year
         item.poster_url = item.hit.poster_url
         item.title_id = item.hit.title_id = owned.get(item.hit.ref)
+    if kind == "comics":
+        facts = {f.lower() for f in (item.hit.facts if item.hit else [])}
+        item.anime = bool(facts & MANGA_FACTS) or bool(JAPANESE.search(g.sample or g.label or ""))
     return item
 
 
@@ -324,7 +335,7 @@ async def most_downloaded(
     window: Literal["day", "week"] = "week",
     limit: int = Query(40, ge=1, le=100),
     anime: Literal["only", "exclude"] | None = Query(
-        None, description="Shows: only anime (its own list), or without it"
+        None, description="Shows: only anime (its own list), or without it. Comics: manga"
     ),
 ) -> TrendingOut:
     """Most downloaded: the titles whose releases had the most people on them over the
@@ -353,7 +364,7 @@ async def most_downloaded(
     for i in items:
         i.guesses = maybe.get(i.key, [])
     items = merge_same(items)
-    if anime is not None and kind == "series":
+    if anime is not None and kind in ("series", "comics"):
         items = [i for i in items if i.anime == (anime == "only")]
     items = items[:limit]
     return TrendingOut(kind=kind, window=window, updated_at=updated, reading=reading,

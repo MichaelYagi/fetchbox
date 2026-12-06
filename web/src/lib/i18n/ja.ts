@@ -1109,6 +1109,7 @@ export const messages: Messages = {
 	only_this_episode_is_downloaded: 'このエピソードだけをダウンロードします。以降のエピソードは追加されません。番組のページで変更できます。',
 	from_the_card: '（「最もダウンロードされている」のカードから）· このタイトルだけ変更',
 	anime: 'アニメ',
+	manga: 'マンガ',
 	search_the_indexers_for: (q: unknown) => `インデクサーで「${q}」を検索`,
 	not_what_youre_looking_for: 'お探しのものではありませんか？',
 	search_the_indexers: 'インデクサーを検索',

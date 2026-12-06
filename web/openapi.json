@@ -4281,7 +4281,7 @@
      },
      "anime": {
       "default": false,
-      "description": "Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)",
+      "description": "Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation). Comics: manga (its match says Manga, Manhwa or Manhua, or its releases have Japanese names)",
       "title": "Anime",
       "type": "boolean"
      },
@@ -14793,7 +14793,7 @@
      },
      "anime": {
       "default": false,
-      "description": "Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)",
+      "description": "Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation). Comics: manga (its match says Manga, Manhwa or Manhua, or its releases have Japanese names)",
       "title": "Anime",
       "type": "boolean"
      },
@@ -33806,7 +33806,7 @@
       }
      },
      {
-      "description": "Shows: only anime (its own list), or without it",
+      "description": "Shows: only anime (its own list), or without it. Comics: manga",
       "in": "query",
       "name": "anime",
       "required": false,
@@ -33823,7 +33823,7 @@
          "type": "null"
         }
        ],
-       "description": "Shows: only anime (its own list), or without it",
+       "description": "Shows: only anime (its own list), or without it. Comics: manga",
        "title": "Anime"
       }
      }

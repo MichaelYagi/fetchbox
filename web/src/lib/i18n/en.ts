@@ -1095,6 +1095,7 @@ export const en = {
 	only_this_episode_is_downloaded: 'Only this episode is downloaded; later ones aren’t added. You can change that on the show’s page.',
 	from_the_card: '(from the Most downloaded card) · Change for this title',
 	anime: 'Anime',
+	manga: 'Manga',
 	search_the_indexers_for: (q: unknown) => `Search the indexers for “${q}”`,
 	not_what_youre_looking_for: 'Not what you’re looking for?',
 	search_the_indexers: 'Search the indexers',

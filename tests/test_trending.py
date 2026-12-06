@@ -856,3 +856,21 @@ async def test_moving_a_card_is_only_between_plugin_kinds(c: httpx.AsyncClient) 
     r = await c.post("/trending/match", json={"kind": "movie", "key": "k", "hit": hit,
                                                "to_kind": "comics"})  # fmt: skip
     assert r.status_code == 422
+
+
+def test_comics_manga_is_its_own_list() -> None:
+    from fetchbox.modules.trending.router import trending_item
+    from fetchbox.modules.trending.service import Group
+
+    def card(label: str, m: dict[str, Any], sample: str = "") -> Any:
+        g = Group(key=label.lower(), label=label, sample=sample or label)
+        return trending_item(g, m, {}, unidentified=not m, kind="comics")
+
+    anilist = {"hit": {"ref": "anilist-1", "name": "FlashLight", "facts": ["Manga", "AniList"]}}
+    viz = {"hit": {"ref": "4050-2", "name": "One Piece", "facts": ["Viz", "Manga", "112 issues"]}}
+    image = {"hit": {"ref": "4050-3", "name": "Saga", "facts": ["Image", "72 issues"]}}
+    assert card("FlashLight", anilist).anime and card("One Piece", viz).anime
+    assert not card("Saga", image).anime
+    # not identified: its releases' Japanese name says so
+    assert card("黒猫と魔女の教室", {}, "黒猫と魔女の教室 第01-16巻 [Kuroneko vol 01-16]").anime
+    assert not card("Topolino N.3660", {}).anime
