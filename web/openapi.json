@@ -12820,6 +12820,25 @@
     "title": "SizeLimit",
     "type": "object"
    },
+   "SlideOut": {
+    "properties": {
+     "label": {
+      "default": "",
+      "description": "Which it is (\"#61\", \"2004 edition\")",
+      "title": "Label",
+      "type": "string"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "SlideOut",
+    "type": "object"
+   },
    "SongHit": {
     "properties": {
      "album": {
@@ -16585,7 +16604,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.14.8"
+  "version": "0.14.9"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -27073,6 +27092,85 @@
      }
     ],
     "summary": "Media Kinds",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/kinds/{kind}/pictures": {
+   "get": {
+    "description": "A search result's pictures beyond its poster (other covers, its items' covers), for\nthe Add dialog's slides; none when its plugin can't say (the poster alone).",
+    "operationId": "kind_pictures_api_v1_plugins_kinds__kind__pictures_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "title": "Ref",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SlideOut"
+         },
+         "title": "Response Kind Pictures Api V1 Plugins Kinds  Kind  Pictures Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Kind Pictures",
     "tags": [
      "plugins"
     ]

@@ -324,6 +324,21 @@ async def search_kind(
     return out
 
 
+class SlideOut(BaseModel):
+    url: str
+    label: str = Field("", description='Which it is ("#61", "2004 edition")')
+
+
+@router.get(
+    "/kinds/{kind}/pictures", response_model=list[SlideOut], dependencies=_read,
+    responses=pr(404),
+)  # fmt: skip
+async def kind_pictures(kind: str, request: Request, ref: str = Query(..., min_length=1)) -> Any:
+    """A search result's pictures beyond its poster (other covers, its items' covers), for
+    the Add dialog's slides; none when its plugin can't say (the poster alone)."""
+    return await _titles(request).pictures(kind, ref)
+
+
 @router.post(
     "/kinds/{kind}/titles", response_model=PluginTitleOut, status_code=201,
     dependencies=[Depends(require("media:write"))],

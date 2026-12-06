@@ -7,6 +7,7 @@
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
+	import Slides, { type Slide } from '#lib/Slides.svelte';
 	import Blurb from '#lib/Blurb.svelte';
 	import { addInBackground, follow, type Added } from '#lib/addInBackground.ts';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
@@ -245,19 +246,33 @@
 			.catch(() => {});
 	});
 	const inLang = (m: Record<string, S['AboutText']> | undefined | null) => m?.[i18n.lang] ?? m?.en ?? null;
-	// A scene opened large over everything (the Add dialog stays as it is behind it):
-	// ‹ › and the arrow keys step through the scenes; a click outside it or Esc closes it.
+	// Its pictures large, as slides (Slides.svelte): its poster or cover first, then its
+	// scenes (movies, TV), then its other posters (TMDB's) or the artist's photo (music)
 	let viewing = $state<number | null>(null);
-	let viewer = $state<HTMLDialogElement | null>(null);
 	$effect(() => {
-		if (viewing !== null && viewer && !viewer.open) viewer.showModal();
+		if (!pending) viewing = null; // the Add dialog closed: so do the slides
 	});
-	$effect(() => {
-		if (!pending) viewing = null; // the Add dialog closed: so does the scene
+	const MAX_SLIDES = 20;
+	const rel = $derived(pending?.kind === 'music' ? pending.release : undefined);
+	const headPicture = $derived.by((): string | null => {
+		if (!pending) return null;
+		if (pending.kind !== 'music') return local(pending.r)?.poster_url || pending.r.poster_url || null;
+		return rel ? (rel.cover ?? rel.pick?.cover ?? null) : (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo || null;
 	});
-	const step = (by: number) => {
-		if (viewing !== null && shots.length) viewing = (viewing + by + shots.length) % shots.length;
-	};
+	const slides = $derived.by((): Slide[] => {
+		if (!pending) return [];
+		const out: Slide[] = [];
+		const add = (url: string | null | undefined, alt: string) => {
+			if (url && !out.some((o) => o.url === url)) out.push({ url, alt });
+		};
+		const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : local(pending.r)?.name || pending.r.name;
+		add(headPicture, name);
+		shots.forEach((u, i) => add(u, tx.scene_of(i + 1, shots.length)));
+		if (pending.kind === 'music') add((pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo, pending.a.name);
+		for (const u of detail?.poster_urls ?? []) add(u, name);
+		return out.slice(0, MAX_SLIDES);
+	});
+	const sceneSlide = (i: number) => slides.findIndex((x) => x.url === shots[i]);
 	// A search result is one big button: a click, Enter or Space opens the Add dialog
 	// (not while an add is running). One already in the library links to its page instead.
 	const pickIf = (ok: boolean, open: () => void) => {
@@ -267,12 +282,6 @@
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
 			pickIf(ok, open);
-		}
-	};
-	const viewerKey = (e: KeyboardEvent) => {
-		if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-			e.preventDefault();
-			step(e.key === 'ArrowLeft' ? -1 : 1);
 		}
 	};
 	// The title's own folder in the library folder: one already there (its id or title in
@@ -868,12 +877,12 @@
 				     album's (or the title's) under "Add …", the artist's under "… by them" -->
 				<div class="head">
 					{#if pending.kind !== 'music'}
-						<span class="head-cover"><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="56px" radius="6px" eager /></span>
+						<button type="button" class="head-cover enlarge" onclick={() => (viewing = 0)} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="56px" radius="6px" eager /></button>
 					{:else if rel}
-						<span class="head-cover"><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager /></span>
+						<button type="button" class="head-cover enlarge" onclick={() => (viewing = 0)} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="64px" ratio="1" radius="6px" eager /></button>
 					{:else if (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo}
 						<!-- the artist: Deezer's photo from the search, else Wikimedia Commons' -->
-						<span class="head-cover"><Cover src={(pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo} name={pending.a.name} width="64px" ratio="1" radius="6px" eager /></span>
+						<button type="button" class="head-cover enlarge" onclick={() => (viewing = 0)} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={(pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo} name={pending.a.name} width="64px" ratio="1" radius="6px" eager /></button>
 					{/if}
 					<div class="head-text">
 						<h2 id="add-title">{tx.add(name)}</h2>
@@ -939,7 +948,7 @@
 				{#if shots.length}
 					<div class="shots">
 						{#each shots as url, i (url)}
-							<button type="button" class="shot" onclick={() => (viewing = i)} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
+							<button type="button" class="shot" onclick={() => (viewing = Math.max(0, sceneSlide(i)))} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
 								<img src={url} alt="" loading="lazy" />
 							</button>
 						{/each}
@@ -1086,21 +1095,7 @@
 			</form>
 		{/if}
 	</dialog>
-	<dialog class="viewer" bind:this={viewer} onclose={() => (viewing = null)} onkeydown={viewerKey} aria-label={tx.scene}>
-		{#if viewing !== null && shots[viewing]}
-			<!-- a click anywhere but the picture or the arrows closes it (keys: Esc, ← →) -->
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<div class="stage" onclick={(e) => { if (e.target === e.currentTarget) viewer?.close(); }}>
-				{#if shots.length > 1}
-					<button type="button" class="nav prev" onclick={() => step(-1)} aria-label={tx.previous_scene}>‹</button>
-				{/if}
-				<img src={shots[viewing]} alt={tx.scene_of(viewing + 1, shots.length)} />
-				{#if shots.length > 1}
-					<button type="button" class="nav next" onclick={() => step(1)} aria-label={tx.next_scene}>›</button>
-				{/if}
-			</div>
-		{/if}
-	</dialog>
+	<Slides {slides} bind:at={viewing} />
 	{/if}
 </main>
 
@@ -1141,72 +1136,18 @@
 			grid-template-columns: repeat(2, 1fr);
 		}
 	}
-	/* The scene viewer: the whole screen, the picture as large as fits, greyed around it */
-	dialog.viewer {
-		width: 100vw;
-		height: 100dvh;
-		max-width: none;
-		max-height: none;
-		margin: 0;
+	/* a poster or cover that opens the slides: as it was, with a pointer */
+	.enlarge {
 		padding: 0;
 		border: 0;
-		border-radius: 0;
-		background: transparent;
-		overflow: hidden;
-	}
-	dialog.viewer::backdrop {
-		background: rgb(0 0 0 / 0.78);
-	}
-	.stage {
-		width: 100%;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.75rem;
-		padding: 1.5rem;
-		box-sizing: border-box;
-	}
-	.stage img {
-		/* its own size: not the search results' poster size (the img rule below: 72px, 2:3) */
-		width: auto;
-		height: auto;
-		aspect-ratio: auto;
-		flex: 0 1 auto;
 		background: none;
-		max-width: min(100%, 1280px);
-		max-height: 100%;
-		min-width: 0;
-		object-fit: contain;
-		border-radius: 8px;
-		box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+		cursor: zoom-in;
+		border-radius: 6px;
+		align-self: start;
 	}
-	.nav {
-		flex: none;
-		width: 2.75rem;
-		height: 2.75rem;
-		border-radius: 50%;
-		border: 0;
-		background: rgb(255 255 255 / 0.16);
-		color: #fff;
-		font-size: 1.9rem;
-		line-height: 1;
-		cursor: pointer;
-	}
-	.nav:hover,
-	.nav:focus-visible {
-		background: rgb(255 255 255 / 0.3);
-	}
-	@media (max-width: 560px) {
-		.stage {
-			padding: 0.75rem;
-			gap: 0.35rem;
-		}
-		.nav {
-			width: 2.25rem;
-			height: 2.25rem;
-			font-size: 1.5rem;
-		}
+	.enlarge:disabled {
+		cursor: default;
+		opacity: 1;
 	}
 	/* the cover beside what it is and what it's about; phones: beside its name only, the
 	   rest under both (a column beside the cover is too narrow there to read) */

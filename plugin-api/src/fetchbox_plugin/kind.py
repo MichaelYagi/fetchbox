@@ -264,6 +264,12 @@ class MediaKind:
         """4. What a release name says; None when it isn't this kind's."""
         raise NotImplementedError
 
+    async def pictures(self, ctx: Context, ref: str) -> list[Picture] | None:
+        """(API 1.8, optional) A title's pictures beyond its poster (other covers, its
+        items' covers), quickly (a request or so): the Add dialog's slides, before it's
+        added. Default None: its summary()'s or title()'s pictures and items' covers."""
+        return None
+
     def claims(self, release_name: str) -> bool:
         """(API 1.7, optional) A release another kind's indexer categories carry that's
         surely this kind's (a manga volume an indexer files as a book: "Name v01 (2026)

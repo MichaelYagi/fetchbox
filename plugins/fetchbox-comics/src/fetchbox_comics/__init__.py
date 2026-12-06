@@ -58,6 +58,11 @@ from fetchbox_plugin import (
     TitleDetails,
 )
 
+try:  # plugin API 1.5: a title's other pictures
+    from fetchbox_plugin import Picture
+except ImportError:  # pragma: no cover
+    Picture = None  # type: ignore[assignment,misc]
+
 # Plugin API 1.5 (Fetchbox 0.14.0) gives items an overview and a cover; an older Fetchbox's
 # Item has neither, so they're only given where it has them
 NEW_API = "overview" in getattr(Item, "__dataclass_fields__", {})
@@ -260,6 +265,18 @@ class Comics(MediaKind):
                     if by.get(vid, "").strip().lower() in MANGA_PUBLISHERS:
                         seen[vid] = _as_manga(h)
         return list(seen.values())
+
+    async def pictures(self, ctx: Any, ref: str) -> list[Any]:
+        """(API 1.8) The Add dialog's slides: the series' newest issues' covers, from one
+        request (title() would read every issue). AniList's manga: its cover alone."""
+        if anilist.is_ref(ref) or Picture is None:
+            return []
+        got = await self._cv(ctx).covers(int(ref.rsplit("-", 1)[-1]))
+        out = []
+        for i in got:
+            n = i.get("issue_number")
+            out.append(Picture(str(i["image"]["medium_url"]), f"#{n}" if n else ""))
+        return out
 
     async def _manga(self, ctx: Any, ref: str) -> TitleDetails:
         """A manga from AniList: its volumes are its issues (v01 is #1), once AniList has

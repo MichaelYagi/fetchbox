@@ -296,3 +296,13 @@ async def test_a_comicvine_series_anilist_has_as_manga_says_manga(fetchbox_app: 
     cv, al = await kind.search(app.ctx("comics"), "saga")
     assert cv.ref == "4050-49901" and "Manga" in cv.facts  # (AniList has a manga "Saga")
     assert al.ref == "anilist-9"
+
+
+async def test_the_add_dialogs_slides_are_its_newest_covers(fetchbox_app: Any) -> None:
+    app, seen = await _ctx(fetchbox_app)
+    kind = app.host.loaded["comics"].kinds["comics"]
+    pics = await kind.pictures(app.ctx("comics"), "4050-49901")
+    assert all(p.url.startswith("https://") for p in pics)  # (issues with a cover)
+    q = seen[-1].url.params  # one request: the newest 20
+    assert (q["sort"], q["limit"], q["filter"]) == ("cover_date:desc", "20", "volume:49901")
+    assert await kind.pictures(app.ctx("comics"), "anilist-1") == []
