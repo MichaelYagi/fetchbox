@@ -50,6 +50,19 @@ def parse(release_name: str) -> Parsed | None:
         return None
     first = float(m["first"])
     last = float(m["last"]) if m["last"] else first
+    clean = stem.replace("_", " ").strip()
+    hashed = clean[: m.start("first")].endswith("#")
+    if (
+        not hashed
+        and not m["last"]
+        and not m["year"]
+        and 1900 <= first <= 2099
+        and first.is_integer()
+    ):
+        # "Dracula 1982": its year, not issue #1982 (series that long write "#1982")
+        group = GROUP.search(stem)
+        return Parsed(title=m["title"].strip(" -"), year=int(first), quality=quality,
+                      release_group=group["group"] if group else None)  # fmt: skip
     if last < first or last - first > 200:
         return None  # backwards, or a run too long to be real: not something to grab
     numbers = (

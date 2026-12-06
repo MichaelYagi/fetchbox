@@ -756,3 +756,18 @@ def test_a_plugin_kinds_release_is_which_title() -> None:
     batman = [H(ref="a", name="Absolute Batman", year=2024), H(ref="b", name="Batman", year=2016)]
     assert pick("Absolute Batman Annual", 2025, batman).ref == "a"
     assert pick("Superman", 2025, batman) is None
+
+
+def test_a_plugin_kinds_old_match_is_looked_at_again_once() -> None:
+    from fetchbox.modules.trending.models import TrendingMatch
+    from fetchbox.modules.trending.service import MATCHER, _before_picking
+
+    old = TrendingMatch(kind="comics", key="dracula|", matched=True,
+                        found={"hit": {"ref": "4050-1", "name": "Dracula"}})  # fmt: skip
+    assert _before_picking(old)  # (found before: matched again)
+    assert not _before_picking(TrendingMatch(kind="comics", key="k", matched=True,
+                                             found={"hit": {}, "matcher": MATCHER}))  # fmt: skip
+    chosen = {"hit": {"ref": "4050-1"}, "chosen": True}
+    assert not _before_picking(TrendingMatch(kind="comics", key="k", matched=True, found=chosen))
+    movie = {"summary": {"tmdb_id": 1}}  # (movies and shows: as before)
+    assert not _before_picking(TrendingMatch(kind="movie", key="k", matched=True, found=movie))
