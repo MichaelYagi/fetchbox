@@ -47,6 +47,11 @@ def comicvine(req: httpx.Request) -> httpx.Response:
             {"id": 4, "issue_number": "1", "store_date": "2026-12-02", "volume": batman},
         ]  # fmt: skip
         return httpx.Response(200, json={**ok, "results": new, "number_of_total_results": 3})
+    if path == "/volumes/":  # the week's series' publishers (a manga one's: "Manga")
+        assert q["filter"] in ("id:49901|7", "id:7|49901")
+        pubs = [{"id": 49901, "publisher": {"name": "Image"}},
+                {"id": 7, "publisher": {"name": "VIZ Media"}}]  # fmt: skip
+        return httpx.Response(200, json={**ok, "results": pubs})
     if path == "/issues/":
         assert q["filter"] == "volume:49901"
         every = [
@@ -144,7 +149,9 @@ async def test_new_this_week_by_series(fetchbox_app: Any) -> None:
     assert (saga.ref, saga.name, saga.facts) == ("4050-49901", "Saga", ["#73", "out Dec 2"])
     assert saga.poster_url == "https://img.example/73.jpg" and saga.overview == "The war goes on."
     assert batman.ref == "4050-7"
-    assert seen[-1].url.params["sort"] == "store_date:desc"
+    assert batman.facts == ["#1", "Manga", "out Dec 2"]  # (its publisher's a manga one)
+    issues = [r for r in seen if r.url.path.endswith("/issues/")]
+    assert issues[-1].url.params["sort"] == "store_date:desc"
 
 
 async def test_its_page_first(fetchbox_app: Any) -> None:
@@ -263,3 +270,29 @@ def test_a_manga_publishers_series_says_manga() -> None:
     assert _facts({"publisher": {"name": "VIZ Media"}, "count_of_issues": 112}) == [
         "VIZ Media", "Manga", "112 issues"]  # fmt: skip
     assert _facts({"publisher": {"name": "Image"}, "count_of_issues": 72}) == ["Image", "72 issues"]
+
+
+async def test_a_comicvine_series_anilist_has_as_manga_says_manga(fetchbox_app: Any) -> None:
+    import json
+
+    saga_manga = {
+        **KURONEKO,
+        "id": 9,
+        "title": {"romaji": "Saga", "english": None, "native": "サガ"},
+    }
+
+    def both(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "graphql.anilist.co":
+            body = json.loads(req.content)
+            found = [saga_manga] if "saga" in body["variables"]["s"].lower() else []
+            return httpx.Response(200, json={"data": {"Page": {"media": found}}})
+        return comicvine(req)
+
+    app = await fetchbox_app(
+        plugins=[ComicsPlugin], settings={"comics": {"comicvine_key": "cv-key"}}
+    )
+    app.fake_http("comics", both)
+    kind = app.host.loaded["comics"].kinds["comics"]
+    cv, al = await kind.search(app.ctx("comics"), "saga")
+    assert cv.ref == "4050-49901" and "Manga" in cv.facts  # (AniList has a manga "Saga")
+    assert al.ref == "anilist-9"

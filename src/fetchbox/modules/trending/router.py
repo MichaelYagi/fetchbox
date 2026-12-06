@@ -242,7 +242,7 @@ async def trending_kinds(request: Request) -> list[TrendingKind]:
 # release name in Japanese; one not identified, a volume's ("Flashlight v01 (Digital)",
 # "… vol 01-11.rar": manga come in volumes, comics in issues)
 MANGA_FACTS = {"manga", "manhwa", "manhua"}
-JAPANESE = re.compile(r"[\u3040-\u30ff]|第\s*\d{1,3}\s*巻")
+JAPANESE = re.compile(r"[\u3040-\u30ff]|第\s*\d{1,3}\s*巻|\bmanga\b", re.I)
 VOLUMES = re.compile(r"(?:^|\s)v(?:ol(?:ume)?)?\.?\s*\d{1,3}(?:\s*-\s*v?\d{1,3})?\b", re.I)
 
 
