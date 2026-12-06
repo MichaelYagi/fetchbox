@@ -141,15 +141,22 @@ say "merged and tagged v$V ($(git rev-parse --short "$MERGED"))"
 run_of() {  # repo, workflow file, branch or tag: its newest run's id
   gh run list -R "$1" --workflow "$2" --branch "$3" -L1 --json databaseId -q '.[0].databaseId'
 }
+# until the run (repo, id) has finished, whatever it ends as: "gh run watch" can return
+# while it's still going (0.14.4: its Docker job still building, taken for a failure)
+wait_run() {
+  until [ "$(gh run view "$2" -R "$1" --json status -q .status 2> /dev/null)" = completed ]; do
+    sleep 30
+  done
+}
 sleep 30
 RID=$(run_of "$R" release.yml "v$V")
 [ -n "$RID" ] || stop "no release run for v$V"
-gh run watch "$RID" -R "$R" --exit-status > /dev/null 2>&1 || true
+wait_run "$R" "$RID"
 if [ "$(gh run view "$RID" -R "$R" --json conclusion -q .conclusion)" != success ]; then
   say "the release run failed: running it once more"
   gh run rerun "$RID" -R "$R" --failed
   sleep 30
-  gh run watch "$RID" -R "$R" --exit-status > /dev/null 2>&1 || true
+  wait_run "$R" "$RID"
   [ "$(gh run view "$RID" -R "$R" --json conclusion -q .conclusion)" = success ] || stop "the release run failed twice"
 fi
 say "released (packages, Docker image)"
