@@ -90,6 +90,7 @@
 	let list = $state<'popular' | 'downloads' | 'anime'>(savedList());
 	let windowName = $state<'day' | 'week'>('week');
 	let pop = $state<S['PopularOut'] | null>(null);
+	let popManga = $state<S['PopularOut'] | null>(null); // comics' Manga list: its own list's manga too
 	let data = $state<S['TrendingOut'] | null>(null);
 	let error = $state('');
 	let more = $state(false);
@@ -143,7 +144,8 @@
 		const which = showing;
 		try {
 			if (which === 'popular') {
-				const got = await get<S['PopularOut']>('/trending/popular', { kind: k, window: windowName });
+				// (comics: manga is the Manga list's)
+				const got = await get<S['PopularOut']>('/trending/popular', { kind: k, window: windowName, ...(k === 'comics' ? { anime: 'exclude' } : {}) });
 				if (k === kind && which === showing) pop = got;
 			} else if (which === 'downloads') {
 				const only = animeOnly;
@@ -154,6 +156,10 @@
 					...(hasAnime ? { anime: only ? 'only' : 'exclude' } : {})
 				});
 				if (k === kind && which === showing && only === animeOnly) data = got;
+				if (only && k === 'comics' && hasPopular) {
+					const manga = await get<S['PopularOut']>('/trending/popular', { kind: k, window: windowName, anime: 'only' });
+					if (k === kind && animeOnly) popManga = manga;
+				}
 			}
 			error = '';
 		} catch (e) {
@@ -163,6 +169,7 @@
 	$effect(() => {
 		void kind, windowName, showing, animeOnly;
 		pop = null;
+		popManga = null;
 		data = null;
 		more = false;
 		if (showing) load();
@@ -206,10 +213,8 @@
 	$effect(() => {
 		if (cards && i18n.lang !== 'en') void loadFound(cards.map((c) => c.pick?.summary));
 	});
-	const cards = $derived.by((): Card[] | null => {
-		if (showing === 'popular') {
-			if (!pop) return null;
-			return pop.items.map((i, n) => ({
+	function popCards(p: S['PopularOut']): Card[] {
+		return p.items.map((i, n) => ({
 				key: `${n}`,
 				name: i.name,
 				year: i.year,
@@ -225,7 +230,11 @@
 				rating: i.summary?.rating,
 				tmdb: i.summary?.tmdb_id
 			}));
-		}
+	}
+	// the Manga list: its own list's manga too, under its name
+	const mangaCards = $derived(popManga ? popCards(popManga) : []);
+	const cards = $derived.by((): Card[] | null => {
+		if (showing === 'popular') return pop ? popCards(pop) : null;
 		if (!data) return null;
 		return data.items.map((i) => ({
 			key: i.key,
@@ -332,47 +341,60 @@
 				{:else}{tx.no_in_your_indexers_newest_releases(plural, windowName === 'day' ? tx.window_today : tx.window_this_week)} <a href="/settings/indexers">{tx.indexers}</a>{/if}
 			</p>
 		{:else}
-			<!-- as Add's search results (the same card), with Trending's rank and figures -->
-			<ol class="results">
-				{#each shown as c, n (c.key)}
-					<li>
-						<ResultCard
-							poster={shownPoster(c)}
-							name={square && c.detail ? c.detail : shownName(c)}
-							year={c.year}
-							rating={c.rating}
-							detail={square && c.detail ? shownName(c) : c.detail}
-							status={c.titleId
-								? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
-								: c.tmdb && inServer(c.tmdb)
-									? { label: tx.in_app(serverApp), tone: 'inplex' }
-									: c.unidentified
-										? { label: tx.not_identified_download_only, tone: 'other' }
-										: null}
-							stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
-							overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId && !c.unidentified ? tx.not_matched_click_to_search : '')}
-							link={c.link}
-							rank={n + 1}
-							{square}
-							href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
-							onopen={() => open(c)}
-							action={c.choose ? { label: actionLabel(c), run: () => (choosing = c.choose ?? null) } : null}
-							label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
-						/>
-					</li>
-				{/each}
-			</ol>
+			{@render results(shown)}
 			{#if cards.length > SHOWN}
 				<button class="all" onclick={() => (more = !more)}>{more ? tx.show_fewer : tx.show_all_n(Math.min(40, cards.length))}</button>
 			{/if}
+		{/if}
+		{#if animeOnly && mangaCards.length}
+			<h3 class="also">{popularName}</h3>
+			{@render results(mangaCards)}
 		{/if}
 	</section>
 	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={load} />
 {/if}
 
+{#snippet results(list: Card[])}
+		<!-- as Add's search results (the same card), with Trending's rank and figures -->
+		<ol class="results">
+			{#each list as c, n (c.key)}
+				<li>
+					<ResultCard
+						poster={shownPoster(c)}
+						name={square && c.detail ? c.detail : shownName(c)}
+						year={c.year}
+						rating={c.rating}
+						detail={square && c.detail ? shownName(c) : c.detail}
+						status={c.titleId
+							? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
+							: c.tmdb && inServer(c.tmdb)
+								? { label: tx.in_app(serverApp), tone: 'inplex' }
+								: c.unidentified
+									? { label: tx.not_identified_download_only, tone: 'other' }
+									: null}
+						stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
+						overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId && !c.unidentified ? tx.not_matched_click_to_search : '')}
+						link={c.link}
+						rank={n + 1}
+						{square}
+						href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
+						onopen={() => open(c)}
+						action={c.choose ? { label: actionLabel(c), run: () => (choosing = c.choose ?? null) } : null}
+						label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
+					/>
+				</li>
+			{/each}
+		</ol>
+{/snippet}
+
 <style>
 	.trending {
 		margin-top: 1.75rem;
+	}
+	h3.also {
+		margin: 1.5rem 0 0;
+		font-size: 0.95rem;
+		color: var(--muted);
 	}
 	.head {
 		display: flex;

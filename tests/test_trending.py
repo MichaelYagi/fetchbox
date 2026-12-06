@@ -874,3 +874,16 @@ def test_comics_manga_is_its_own_list() -> None:
     # not identified: its releases' Japanese name says so
     assert card("黒猫と魔女の教室", {}, "黒猫と魔女の教室 第01-16巻 [Kuroneko vol 01-16]").anime
     assert not card("Topolino N.3660", {}).anime
+
+
+def test_a_manga_volume_not_identified_is_manga() -> None:
+    from fetchbox.modules.trending.router import is_manga
+
+    assert is_manga(None, "Flashlight v01 (2026) (Digital) (Rillant)", identified=False)
+    assert is_manga(None, "13DL.APP-Kanojo ga koushaku-tei ni itta riyu vol 01-11.rar",
+                    identified=False)  # fmt: skip
+    assert not is_manga(None, "Saga 061 (2023) (Digital) (Zone-Empire)", identified=False)
+    assert not is_manga(None, "Wall Street Journal Friday December 4, 2026", identified=False)
+    # identified: what its match says, not its releases' volumes
+    assert not is_manga(["Image", "6 issues"], "Saga v01 (2014) (Digital)")
+    assert is_manga(["Viz", "Manga"], "One Piece 1201")

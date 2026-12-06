@@ -16585,7 +16585,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.14.6"
+  "version": "0.14.7"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -33978,6 +33978,28 @@
        ],
        "title": "Window",
        "type": "string"
+      }
+     },
+     {
+      "description": "Comics: only manga (the Manga list's), or without it",
+      "in": "query",
+      "name": "anime",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "only",
+          "exclude"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Comics: only manga (the Manga list's), or without it",
+       "title": "Anime"
       }
      }
     ],
