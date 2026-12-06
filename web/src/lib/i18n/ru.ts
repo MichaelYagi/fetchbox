@@ -1107,6 +1107,7 @@ export const messages: Messages = {
 	only_this_episode_is_downloaded: 'Загружается только этот эпизод; следующие не добавляются. Это можно изменить на странице сериала.',
 	from_the_card: '(из карточки «Больше всего скачивают») · Изменить для этого названия',
 	anime: 'Аниме',
+	manga: 'Манга',
 	search_the_indexers_for: (q: unknown) => `Искать «${q}» в индексаторах`,
 	not_what_youre_looking_for: 'Не то, что вы ищете?',
 	search_the_indexers: 'Искать в индексаторах',

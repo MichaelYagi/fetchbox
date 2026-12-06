@@ -65,11 +65,24 @@ ISSUE_WORDS = 2000  # an issue's
 CREATORS = 3  # the people named under a series' name: those on most of its issues
 
 
+# ComicVine's manga publishers (English and Japanese): their series are manga, said with
+# them ("Manga" among its facts: Most downloaded's Manga list)
+MANGA_PUBLISHERS = {
+    "viz", "viz media", "kodansha", "kodansha comics", "kodansha usa", "yen press",
+    "seven seas", "seven seas entertainment", "vertical", "vertical comics", "tokyopop",
+    "dark horse manga", "square enix", "square enix manga", "j-novel club", "denpa",
+    "shueisha", "shogakukan", "hakusensha", "akita shoten", "kadokawa", "futabasha",
+    "houbunsha", "ichijinsha", "mag garden", "digital manga publishing", "one peace books",
+    "ghost ship", "airship", "azuki", "inklore", "tokyopop manga",
+}  # fmt: skip
+
+
 def _facts(v: dict[str, Any]) -> list[str]:
-    """A series' publisher and how many issues it has."""
+    """A series' publisher and how many issues it has; "Manga" when its publisher's is."""
     count = v.get("count_of_issues")
     publisher = (v.get("publisher") or {}).get("name")
-    return [x for x in (publisher, f"{count} issues" if count else None) if x]
+    manga = "Manga" if str(publisher or "").strip().lower() in MANGA_PUBLISHERS else None
+    return [x for x in (publisher, manga, f"{count} issues" if count else None) if x]
 
 
 def _creators(v: dict[str, Any]) -> str:

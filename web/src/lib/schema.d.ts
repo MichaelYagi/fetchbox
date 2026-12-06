@@ -6197,7 +6197,7 @@ export interface components {
             album?: components["schemas"]["TrendingAlbum"] | null;
             /**
              * Anime
-             * @description Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)
+             * @description Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation). Comics: manga (its match says Manga, Manhwa or Manhua, or its releases have Japanese names)
              * @default false
              */
             anime: boolean;
@@ -10558,7 +10558,7 @@ export interface components {
             album?: components["schemas"]["TrendingAlbum"] | null;
             /**
              * Anime
-             * @description Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation)
+             * @description Shows: anime (most of its releases are in the indexers' anime category, or TMDB has it as Japanese animation). Comics: manga (its match says Manga, Manhwa or Manhua, or its releases have Japanese names)
              * @default false
              */
             anime: boolean;
@@ -21334,7 +21334,7 @@ export interface operations {
                 kind?: string;
                 window?: "day" | "week";
                 limit?: number;
-                /** @description Shows: only anime (its own list), or without it */
+                /** @description Shows: only anime (its own list), or without it. Comics: manga */
                 anime?: ("only" | "exclude") | null;
             };
             header?: never;

@@ -113,7 +113,8 @@
 	const popularName = $derived(core ? tx.popular : kindInfo?.popular || tx.popular);
 	const popularWindows = $derived(kind !== 'music' && (core || kindInfo?.popular_windows !== false));
 	// TV's anime: its own list (Most downloaded, then, without it)
-	const hasAnime = $derived(kind === 'series' && !!readsDownloads);
+	// (comics': manga)
+	const hasAnime = $derived((kind === 'series' || kind === 'comics') && !!readsDownloads);
 	// the list shown: the one chosen, when this type has it
 	const showing = $derived<'popular' | 'downloads' | null>(
 		hasPopular && (list === 'popular' || !readsDownloads) ? 'popular' : readsDownloads ? 'downloads' : null
@@ -294,7 +295,7 @@
 					<div class="seg" role="radiogroup" aria-label={tx.which_list}>
 						<button class:on={showing === 'popular'} role="radio" aria-checked={showing === 'popular'} onclick={() => choose('popular')}>{popularName}</button>
 						<button class:on={showing === 'downloads' && !animeOnly} role="radio" aria-checked={showing === 'downloads' && !animeOnly} onclick={() => choose('downloads')}>{tx.most_downloaded}</button>
-						{#if hasAnime}<button class:on={animeOnly} role="radio" aria-checked={animeOnly} onclick={() => choose('anime')}>{tx.anime}</button>{/if}
+						{#if hasAnime}<button class:on={animeOnly} role="radio" aria-checked={animeOnly} onclick={() => choose('anime')}>{kind === 'comics' ? tx.manga : tx.anime}</button>{/if}
 					</div>
 				{/if}
 				{#if !(showing === 'popular' && !popularWindows)}

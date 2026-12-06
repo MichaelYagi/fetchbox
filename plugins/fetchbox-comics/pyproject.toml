@@ -1,6 +1,6 @@
 [project]
 name = "fetchbox-comics"
-version = "0.6.0"
+version = "0.6.1"
 description = "Comics: series and issues from ComicVine, filed as CBZ or CBR."
 readme = "README.md"
 requires-python = ">=3.12"

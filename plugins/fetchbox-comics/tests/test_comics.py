@@ -255,3 +255,11 @@ def test_japanese_and_odd_names() -> None:
     run = parse("Magazine (1928-1940, 1956-2026)")
     assert run is not None and (run.title, run.numbers) == ("Magazine", ())
     assert parse("Some Light Novel v01-03 [Audiobook]") is None
+
+
+def test_a_manga_publishers_series_says_manga() -> None:
+    from fetchbox_comics import _facts
+
+    assert _facts({"publisher": {"name": "VIZ Media"}, "count_of_issues": 112}) == [
+        "VIZ Media", "Manga", "112 issues"]  # fmt: skip
+    assert _facts({"publisher": {"name": "Image"}, "count_of_issues": 72}) == ["Image", "72 issues"]
