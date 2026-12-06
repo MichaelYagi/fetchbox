@@ -641,6 +641,7 @@ export const messages: Messages = {
 	recommended: 'Рекомендуется:',
 	redownload: 'Скачать заново',
 	refresh: 'Обновить',
+	read_again_from_tmdb: 'Заново загрузить данные и эпизоды из TMDB',
 	regular_expressions_each_with_a_score: 'Регулярные выражения, у каждого — балл: положительный ставит релиз выше, отрицательный — ниже.',
 	release: 'Релиз',
 	release_names: 'Названия релизов',
