@@ -771,3 +771,88 @@ def test_a_plugin_kinds_old_match_is_looked_at_again_once() -> None:
     assert not _before_picking(TrendingMatch(kind="comics", key="k", matched=True, found=chosen))
     movie = {"summary": {"tmdb_id": 1}}  # (movies and shows: as before)
     assert not _before_picking(TrendingMatch(kind="movie", key="k", matched=True, found=movie))
+
+
+def test_an_issues_year_is_its_own_not_its_series() -> None:
+    from types import SimpleNamespace as H
+
+    from fetchbox.plugin.trending import pick
+
+    saga = [H(ref="2012", name="Saga", year=2012), H(ref="1990", name="Saga", year=1990)]
+    assert pick("Saga", 2023, saga) is None  # (a series of 2023: none)
+    # issue #61 of 2023: the latest Saga started by then
+    assert pick("Saga", 2023, saga, numbered=True).ref == "2012"
+    later = [H(ref="2030", name="Saga", year=2030)]
+    assert pick("Saga", 2023, later, numbered=True) is None  # (started after it: not it)
+    clevatess = [H(ref="4050-176480", name="Clevatess: The King of Dark Beasts, the Baby, "
+                   "and the Undead Hero", year=2025)]  # fmt: skip
+    name = "Clevatess - The King of Dark Beasts, the Baby, and the Undead Hero"
+    assert pick(name, 2028, clevatess, numbered=True).ref == "4050-176480"  # (its v05)
+
+
+class _TwoKinds:
+    """Books (reads "Author - Title") and Comics (reads "Name v01"), as the plugins do."""
+
+    def kinds(self) -> list[tuple[str, str, tuple[int, ...]]]:
+        return [("books", "Books", (7000,)), ("comics", "Comics", (7030,))]
+
+    def parse(self, kind: str, name: str) -> Any:
+        from fetchbox.modules.trending.names import Read
+
+        if kind == "comics" and " v01" in name:
+            title = name.split(" v01")[0]
+            return Read(f"{title.lower().replace(' ', '')}|", title, None, "#1", None)
+        if kind == "books" and " - " in name and " v01" not in name:
+            title = name.split(" - ", 1)[1]
+            return Read(f"{title.lower().replace(' ', '')}|", title, None, None, None)
+        return None
+
+    def claims(self, kind: str, name: str) -> bool:
+        return kind == "comics" and " v01" in name
+
+    async def find(self, kind: str, label: str, year: Any, numbered: bool = False) -> Any:
+        return None
+
+
+async def test_a_release_another_plugin_kind_reads_is_that_kinds(server: Running) -> None:
+    """A manga volume an indexer files under Books is Comics' (read again, it moves); one
+    neither reads goes; a card moved by hand stays where it was moved."""
+    from fetchbox.core.db import utcnow
+    from fetchbox.modules.trending.models import TrendingRelease
+
+    trending = server.app.state.trending
+    before = trending.plugins
+    trending.plugins = _TwoKinds()
+    try:
+        now = utcnow()
+        async with trending.db.sessionmaker() as s:
+            names = [("x|", "Flashlight v01"), ("dune|", "Frank Herbert - Dune"),
+                     ("odd|", "Odd Light Novel 2"), ("mine|", "Some One - Mine")]  # fmt: skip
+            for key, name in names:
+                s.add(TrendingRelease(kind="books", key=key, source_id="x", name=name, label=name,
+                                      first_seen=now, last_seen=now, leechers=5))  # fmt: skip
+            await s.commit()
+        await trending._reread()
+        assert [g.key for g in await trending.groups("comics", "week")] == ["flashlight|"]
+        assert sorted(g.key for g in await trending.groups("books", "week")) == ["dune|", "mine|"]
+        # "Choose the title" in Comics, for a Books card: it moves there, and stays
+        hit = {"hit": {"ref": "4050-1", "name": "Mine", "year": 2026}}
+        await trending.move("books", "mine|", "comics", hit)
+        await trending._reread()
+        assert sorted(g.key for g in await trending.groups("comics", "week")) == [
+            "flashlight|",
+            "mine|",
+        ]
+        assert [g.key for g in await trending.groups("books", "week")] == ["dune|"]
+        assert await trending._moved() == {("books", "mine|"): "comics"}
+        m = await trending.matches("comics", ["mine|"])
+        assert m["mine|"]["hit"]["ref"] == "4050-1"
+    finally:
+        trending.plugins = before
+
+
+async def test_moving_a_card_is_only_between_plugin_kinds(c: httpx.AsyncClient) -> None:
+    hit = {"ref": "4050-1", "name": "Mine"}
+    r = await c.post("/trending/match", json={"kind": "movie", "key": "k", "hit": hit,
+                                               "to_kind": "comics"})  # fmt: skip
+    assert r.status_code == 422

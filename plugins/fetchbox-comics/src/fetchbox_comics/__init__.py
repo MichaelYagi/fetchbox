@@ -35,8 +35,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any, ClassVar
 
+from fetchbox_comics import anilist
+from fetchbox_comics.anilist import AniList
 from fetchbox_comics.comicvine import VOLUME, ComicVine, _date, _plain, _year
-from fetchbox_comics.names import parse
+from fetchbox_comics.names import claims, parse
 from fetchbox_plugin import (
     Field,
     Hit,
@@ -56,6 +58,8 @@ from fetchbox_plugin import (
 # Plugin API 1.5 (Fetchbox 0.14.0) gives items an overview and a cover; an older Fetchbox's
 # Item has neither, so they're only given where it has them
 NEW_API = "overview" in getattr(Item, "__dataclass_fields__", {})
+# Plugin API 1.7 (Fetchbox 0.14.5) gives a series its other names (a manga's Japanese one)
+ALIASES = "aliases" in getattr(Hit, "__dataclass_fields__", {})
 SERIES_WORDS = 3000  # a series' description kept (its page shows the first lines, More the rest)
 ISSUE_WORDS = 2000  # an issue's
 CREATORS = 3  # the people named under a series' name: those on most of its issues
@@ -142,7 +146,40 @@ class Comics(MediaKind):
 
     async def search(self, ctx: Any, text: str) -> list[Hit]:
         """Fetchbox: 1. the Add page. Series matching what someone typed. A Hit's `ref` is
-        the plugin's own id for the series; Fetchbox gives it back to title()."""
+        the plugin's own id for the series; Fetchbox gives it back to title(). ComicVine's,
+        then AniList's manga (ComicVine lists few, under English names only): either
+        answering is enough."""
+        out: list[Hit] = []
+        failed: Exception | None = None
+        try:
+            out = await self._cv_search(ctx, text)
+        except Exception as exc:  # (AniList may still answer)
+            failed = exc
+        try:
+            out += await self._manga_search(ctx, text)
+        except Exception:
+            if failed is not None:
+                raise failed from None
+        if failed is not None and not out:
+            raise failed  # (ComicVine's problem, said plainly: AniList had nothing either)
+        return out
+
+    async def _manga_search(self, ctx: Any, text: str) -> list[Hit]:
+        out = []
+        for m in await AniList(ctx).search(text):
+            more: dict[str, Any] = {}
+            if NEW_API:
+                more = {"byline": anilist.creators(m), "facts": anilist.facts(m)}
+            if ALIASES:
+                more["aliases"] = anilist.aliases(m)
+            out.append(Hit(
+                ref=f"{anilist.PREFIX}-{m['id']}", name=anilist.name(m), year=anilist.year(m),
+                overview=anilist.about(m, 400), poster_url=(m.get("coverImage") or {}).get("large"),
+                **more,
+            ))  # fmt: skip
+        return out
+
+    async def _cv_search(self, ctx: Any, text: str) -> list[Hit]:
         out = []
         for r in await self._cv(ctx).search(text):
             facts = _facts(r)
@@ -182,9 +219,30 @@ class Comics(MediaKind):
             )  # fmt: skip
         return list(seen.values())
 
+    async def _manga(self, ctx: Any, ref: str) -> TitleDetails:
+        """A manga from AniList: its volumes are its issues (v01 is #1), once AniList has
+        counted them (a finished manga's); a running one's aren't known yet."""
+        m = await AniList(ctx).manga(ref)
+        y = anilist.year(m)
+        out = date(y, 1, 1) if y else None  # (out: each volume searched for)
+        items = [Item(ref=f"v{n}", number=float(n), name=f"Volume {n}", released=out)
+                 for n in range(1, int(m.get("volumes") or 0) + 1)]  # fmt: skip
+        more: dict[str, Any] = {}
+        if NEW_API:
+            more = {"byline": anilist.creators(m), "facts": anilist.facts(m)}
+        if ALIASES:
+            more["aliases"] = anilist.aliases(m)
+        return TitleDetails(
+            ref=ref, name=anilist.name(m), year=y, overview=anilist.about(m, SERIES_WORDS),
+            poster_url=(m.get("coverImage") or {}).get("large"), items=items,
+            extra={"publisher": ""}, **more,
+        )  # fmt: skip
+
     async def summary(self, ctx: Any, ref: str) -> TitleDetails:
         """(API 1.6) The series alone, from one request: its page opens with it, and its
         issues (title(): a request per 100 of them) fill in right after."""
+        if anilist.is_ref(ref):
+            return await self._manga(ctx, ref)
         v = await self._cv(ctx).volume(ref)
         more: dict[str, Any] = {"byline": _creators(v), "facts": _facts(v)} if NEW_API else {}
         return TitleDetails(
@@ -200,6 +258,8 @@ class Comics(MediaKind):
         recognises the same issue on the next refresh (a new ref is a new issue, wanted as
         the title's monitor setting says), its `released` date puts it on the Calendar.
         `extra` is kept with the title for name_tokens() (the publisher)."""
+        if anilist.is_ref(ref):
+            return await self._manga(ctx, ref)
         cv = self._cv(ctx)
         v = await cv.volume(ref)
         items = []
@@ -243,6 +303,12 @@ class Comics(MediaKind):
         treated as "not this kind's"."""
         return parse(release_name)
 
+    def claims(self, release_name: str) -> bool:
+        """(API 1.7) Fetchbox: a release in another kind's categories (Books') that's
+        surely a comic: a manga's or comic's volume, its file type, a scan's "(Digital)".
+        A newspaper's or a course's dated or numbered name isn't: it stays a book's."""
+        return claims(release_name)
+
     # 5. pick() isn't here: Fetchbox's default (the issue numbers in the file names, among
     # file_types) matches a download's files to its issues.
 
@@ -268,15 +334,15 @@ class ComicsPlugin(Plugin):
     # Fetchbox: permanent; its settings and stored data hang off it
     id = "comics"
     name = "Comics"
-    description = "Comic series and issues from ComicVine, filed as CBZ or CBR."
+    description = "Comics from ComicVine and manga from AniList, filed as CBZ or CBR."
     # Fetchbox: its words in other languages (plugin API 1.4; English shows where missing)
     translations: ClassVar[dict[str, dict[str, str]]] = {
         "ja": {
             "Comics": "コミック",
             "series": "シリーズ",
             "issue": "号",
-            "Comic series and issues from ComicVine, filed as CBZ or CBR.": (
-                "ComicVine のコミックのシリーズと号を CBZ または CBR で保存します。"
+            "Comics from ComicVine and manga from AniList, filed as CBZ or CBR.": (
+                "ComicVine のコミックと AniList のマンガを CBZ または CBR で保存します。"
             ),
             "ComicVine API key": "ComicVine の API キー",
             "Free: sign up at comicvine.gamespot.com/api": (
@@ -293,8 +359,8 @@ class ComicsPlugin(Plugin):
             "Comics": "Комиксы",
             "series": "серия",
             "issue": "выпуск",
-            "Comic series and issues from ComicVine, filed as CBZ or CBR.": (
-                "Серии и выпуски комиксов из ComicVine в CBZ или CBR."
+            "Comics from ComicVine and manga from AniList, filed as CBZ or CBR.": (
+                "Комиксы из ComicVine и манга из AniList в CBZ или CBR."
             ),
             "ComicVine API key": "API-ключ ComicVine",
             "Free: sign up at comicvine.gamespot.com/api": (

@@ -10514,6 +10514,11 @@ export interface components {
              * @description Movies, TV: the title it is
              */
             tmdb_id?: number | null;
+            /**
+             * To Kind
+             * @description A plugin kind's card that's another plugin kind's (a manga volume filed as a book): that kind, `hit` being its search result. The card moves there and stays there.
+             */
+            to_kind?: string | null;
         };
         /**
          * TrendingHit

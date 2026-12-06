@@ -14,9 +14,9 @@ version's file names), with pytest for the test kit:
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.14.4
-pip install "$R/fetchbox_plugin_api-1.6.0-py3-none-any.whl" \
-            "$R/fetchbox-0.14.4-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
+R=https://github.com/MichaelYagi/fetchbox/releases/download/v0.14.5
+pip install "$R/fetchbox_plugin_api-1.7.0-py3-none-any.whl" \
+            "$R/fetchbox-0.14.5-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 
 fetchbox plugin new hello             # fetchbox-hello/: an add-on that already works
 cd fetchbox-hello
@@ -124,6 +124,8 @@ class Subtitles(Addon):
 - **`translations = {"ja": {"Find missing subtitles": "ない字幕を探す", "{n} added": "{n} 件追加"}}`** on your `Plugin` (API 1.4, Fetchbox 0.11.0) gives your words in other languages, for people who read Fetchbox in one: each English text exactly as your plugin shows it (settings' titles and help, buttons, panels, table headings, messages), with `{name}` standing for a value. Fetchbox shows the translation where the text matches, and your English everywhere else; joined texts (`"English: added · French: waiting"`) are matched piece by piece. An older Fetchbox ignores it.
 - **Words and pictures** (API 1.5, Fetchbox 0.14.0), all optional: a `Hit` and `TitleDetails` can say who made it (`byline="Frank Herbert"`) and short `facts` (`["Image", "72 issues"]`), shown with it on the Add page and under its name in the library; an `Item` can have an `overview` and a `poster_url` (an issue's summary and cover, in its title's list); `TitleDetails.pictures` (`Picture(url, label)`) are offered by *Change picture*, with its items' covers. An older Fetchbox ignores them.
 - **Its own list on the Add page** (API 1.5, Fetchbox 0.14.0): `async popular(ctx, window)` returns search results (`Hit`s) for what's popular now, shown beside Most downloaded under `popular_name` (`"Popular"`, `"New this week"`), credited to `popular_source`; `popular_windows = False` when it's the same today and this week. A kind without it shows Most downloaded only.
+- **Other names** (API 1.7, Fetchbox 0.14.5): `Hit.aliases` and `TitleDetails.aliases`, the other names a title is known by (a manga's Japanese and romanised names). Release names written with any of them are the title's, in Most downloaded and when downloading. Default: none.
+- **Releases filed under another kind** (API 1.7, Fetchbox 0.14.5): `claims(release_name) -> bool`, whether a release another kind's indexer categories carry is surely this kind's (a manga volume an indexer files as a book). Most downloaded then shows it under this kind when that kind can't read it. Default: False.
 - **Its page first** (API 1.6, Fetchbox 0.14.2): `async summary(ctx, ref)` returns the title's `TitleDetails` without items, from one quick request; Fetchbox opens its page with it and fills in its items right after with `title()`. Worth it when `title()` takes many requests (a long comic series). Default: none, `title()` as before.
 - **`@every(days=, hours=, minutes=)`** is a schedule, run at most every 5 minutes. It's listed with your plugin's name; people can change its interval or run it now.
 - Each job has a 10 minute time limit. A job may return a dict: it's kept as the job's result.

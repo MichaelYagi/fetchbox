@@ -1069,6 +1069,8 @@ export const en = {
 	choose_the_title: 'Choose the title',
 	which_title_is: (name: unknown) => `Which title is “${name}”?`,
 	choose_remembered: 'Fetchbox remembers your choice for releases with this name.',
+	choose_search_in: 'Search in',
+	choose_moves: (kind: string) => `Choosing one moves it to ${kind}.`,
 	none_of_these: 'None of these',
 	maybe_title: (name: unknown, year: unknown) => `Maybe ${name}${year ? ` (${year})` : ''}?`,
 	possible_matches: 'Possible matches',

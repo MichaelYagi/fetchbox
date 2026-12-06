@@ -71,7 +71,13 @@ class PluginKinds(Protocol):
 
     def parse(self, kind: str, name: str) -> Read | None: ...
 
-    async def find(self, kind: str, label: str, year: int | None) -> dict[str, Any] | None:
+    def claims(self, kind: str, name: str) -> bool:
+        """The kind says a release in another kind's categories is surely its own."""
+        ...
+
+    async def find(
+        self, kind: str, label: str, year: int | None, numbered: bool = False
+    ) -> dict[str, Any] | None:
         """The kind's own search: the best hit for this title ({ref, name, year,
         overview, poster_url}), or None."""
         ...
@@ -102,14 +108,16 @@ class Group:
         return self.leechers + self.seeders + self.grabs
 
 
-MATCHER = 13  # 2: indexers' ids, TMDB's other names, one-word names need their year;
+MATCHER = 14  # 2: indexers' ids, TMDB's other names, one-word names need their year;
 # 3: names in two scripts, bracketed episodes, a film's subtitle; 4: every name the
 # releases use, names in their own script, a show's season year; 5: another name in brackets;
 # 6: a daily show by its host's name; 7: TMDB's times sign read as x;
 # 8: the fit of names (score.py) instead of rules for each way of naming; 9: what's
 # out over what isn't yet; 10: TMDB's translated titles, and guesses kept;
 # 11: a film's year a year apart on TMDB; 12: a plugin kind's newest of a name (no year
-# said), and its names' fit; 13: a plugin kind's matches by an earlier matcher, again
+# said), and its names' fit; 13: a plugin kind's matches by an earlier matcher, again;
+# 14: an issue's year its own (not its series'), a series' other names, Comics' manga on
+# AniList (those it couldn't identify looked at again)
 PLUGIN_MATCHER = 13  # plugin kinds' matches by an earlier matcher: matched again, once
 
 
@@ -202,6 +210,32 @@ class TrendingService:
             return read_music(name)
         return self.plugins.parse(kind, name) if self.plugins else None
 
+    def _plugin_kinds(self) -> list[str]:
+        return [k for k, _, _ in self.plugins.kinds()] if self.plugins else []
+
+    def _read_any(self, kind: str, name: str) -> tuple[str, Read] | None:
+        """A plugin kind's release read by its kind, else by another plugin kind that says
+        it's surely its own (a manga volume an indexer files under Books is Comics'): its
+        kind and reading."""
+        if (r := self._read(kind, name)) is not None:
+            return kind, r
+        if kind in ("movie", "series", "music") or self.plugins is None:
+            return None
+        for other in self._plugin_kinds():
+            if other == kind or not self.plugins.claims(other, name):
+                continue
+            if (r := self._read(other, name)) is not None:
+                return other, r
+        return None
+
+    async def _moved(self) -> dict[tuple[str, str], str]:
+        """Cards moved to another kind by hand ("Choose the title" there): (kind, key) ->
+        the kind they're in now, so a release read again goes on being that kind's."""
+        async with self.db.sessionmaker() as s:
+            rows = (await s.execute(select(TrendingMatch).where(
+                TrendingMatch.found["moved"].as_string().is_not(None)))).scalars()  # fmt: skip
+            return {(m.kind, m.key): str((m.found or {})["moved"]) for m in rows}
+
     # ---- reading the feeds --------------------------------------------------------------------
 
     async def _feed(
@@ -222,13 +256,21 @@ class TrendingService:
         kinds = self.kinds()
         seen: dict[str, int] = {}
         now = utcnow()
+        moved = await self._moved()
+        elsewhere: dict[str, dict[tuple[str, str], tuple[ReleaseCandidate, Read]]] = {}
         for n, (kind, name, cats) in enumerate(kinds, 1):
             found = await asyncio.gather(*(self._feed(s, kind, cats) for s in sources))
             rows: dict[tuple[str, str], tuple[ReleaseCandidate, Read]] = {}
             for src, releases in zip(sources, found, strict=True):
                 for c in releases:
-                    if (r := self._read(kind, c.title)) is not None:
+                    if (got := self._read_any(kind, c.title)) is None:
+                        continue
+                    into, r = got
+                    into = moved.get((into, r.key[:300]), into)
+                    if into == kind:
                         rows[(src.id, c.title)] = (c, r)
+                    else:  # another kind's (read as one, or moved there by hand)
+                        elsewhere.setdefault(into, {})[(src.id, c.title)] = (c, r)
             await self._store(kind, rows, now)
             seen[kind] = len(rows)
             if progress:
@@ -236,6 +278,9 @@ class TrendingService:
         async with self.db.sessionmaker() as s:
             await s.execute(delete(TrendingRelease).where(TrendingRelease.first_seen < now - KEEP))
             await s.commit()
+        for into, rows in elsewhere.items():
+            await self._store(into, rows, now)
+            seen[into] = seen.get(into, 0) + len(rows)
         await self._reread()
         matched = 0
         for kind, _name, _cats in kinds:
@@ -310,6 +355,51 @@ class TrendingService:
                 have.add((other, row.source_id, row.name))
                 row.kind, row.key, row.label, row.year = other, r.key[:300], r.label, r.year
                 row.detail, row.quality = r.detail, r.quality
+            await s.commit()
+        await self._reread_plugins()
+
+    async def _reread_plugins(self) -> None:
+        """Plugin kinds' releases read again as their plugins read names now: one its kind
+        no longer reads is another plugin kind's that does (a manga volume once read as a
+        book), or gone. Cards moved by hand stay where they were moved."""
+        kinds = self._plugin_kinds()
+        if not kinds:
+            return
+        moved = await self._moved()
+        async with self.db.sessionmaker() as s:
+            kept = {
+                (m.kind, m.key)
+                for m in (await s.execute(select(TrendingMatch).where(
+                    TrendingMatch.kind.in_(kinds),
+                    TrendingMatch.found["chosen"].as_boolean().is_(True)))).scalars()
+            }  # fmt: skip
+            rows = list(
+                (
+                    await s.execute(select(TrendingRelease).where(TrendingRelease.kind.in_(kinds)))
+                ).scalars()
+            )
+            have = {(r.kind, r.source_id, r.name) for r in rows}
+            for row in rows:
+                if (row.kind, row.key) in kept:
+                    continue  # (chosen, or moved here, by hand)
+                got = self._read_any(row.kind, row.name)
+                if got is None:
+                    have.discard((row.kind, row.source_id, row.name))
+                    await s.delete(row)  # no kind's any more
+                    continue
+                into, r = got
+                into = moved.get((into, r.key[:300]), into)
+                if into != row.kind:
+                    if (into, row.source_id, row.name) in have:
+                        await s.delete(row)  # (there already)
+                        continue
+                    have.discard((row.kind, row.source_id, row.name))
+                    have.add((into, row.source_id, row.name))
+                    row.kind = into
+                if (row.key, row.label, row.year, row.detail) != (r.key[:300], r.label, r.year,
+                                                                  r.detail):  # fmt: skip
+                    row.key, row.label, row.year = r.key[:300], r.label, r.year
+                    row.detail, row.quality = r.detail, r.quality
             await s.commit()
 
     # ---- ranking ------------------------------------------------------------------------------
@@ -464,7 +554,8 @@ class TrendingService:
             }  # fmt: skip
         if self.plugins is None:
             return None
-        hit = await self.plugins.find(kind, g.label, g.year)
+        # (an issue's or volume's year is its own, not when its series started)
+        hit = await self.plugins.find(kind, g.label, g.year, bool(g.details))
         return {"hit": hit} if hit else None
 
     async def _by_ids(self, video: Literal["movie", "series"], g: Group) -> TitleSummary | None:
@@ -702,6 +793,37 @@ class TrendingService:
             (g, sorted(members[g.key], key=busy, reverse=True), found.get(g.key), kinds[g.key])
             for g in ranked
         ]
+
+    async def move(self, kind: str, key: str, into: str, hit: dict[str, Any]) -> None:
+        """A card that's another kind's, chosen by hand ("Choose the title", searching that
+        kind): its releases move there, with the title chosen, and stay there (reading
+        them again, the move is kept for that name)."""
+        async with self.db.sessionmaker() as s:
+            rows = list((await s.execute(select(TrendingRelease).where(
+                TrendingRelease.kind == kind, TrendingRelease.key == key))).scalars())  # fmt: skip
+            there = {
+                (r.source_id, r.name)
+                for r in (await s.execute(select(TrendingRelease).where(
+                    TrendingRelease.kind == into,
+                    TrendingRelease.name.in_([r.name for r in rows])))).scalars()
+            }  # fmt: skip
+            for r in rows:
+                if (r.source_id, r.name) in there:
+                    await s.delete(r)
+                else:
+                    r.kind = into
+            row = (
+                await s.execute(
+                    select(TrendingMatch).where(
+                        TrendingMatch.kind == kind, TrendingMatch.key == key
+                    )
+                )
+            ).scalar_one_or_none() or TrendingMatch(kind=kind, key=key)
+            row.matched, row.tried_at = False, utcnow()
+            row.found = {"moved": into, "chosen": True, "matcher": MATCHER}
+            s.add(row)
+            await s.commit()
+        await self.choose(into, key, hit)
 
     async def choose(
         self, kind: str, key: str, summary: TitleSummary | dict[str, Any] | None

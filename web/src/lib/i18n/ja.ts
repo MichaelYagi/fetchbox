@@ -1083,6 +1083,8 @@ export const messages: Messages = {
 	choose_the_title: 'タイトルを選ぶ',
 	which_title_is: (name: unknown) => `「${name}」はどのタイトルですか？`,
 	choose_remembered: 'この名前のリリースについて、選んだタイトルを覚えておきます。',
+	choose_search_in: '検索先',
+	choose_moves: (kind: string) => `選ぶと${kind}に移ります。`,
 	none_of_these: 'どれでもない',
 	maybe_title: (name: unknown, year: unknown) => `${name}${year ? `（${year}）` : ''}かも？`,
 	possible_matches: '候補',

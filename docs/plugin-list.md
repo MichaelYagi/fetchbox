@@ -45,10 +45,13 @@ issues on the Calendar, searched for on your indexers, downloaded, filed as
 `Saga (2012)/Saga #054 (2018).cbz` and upgraded (CBZ, CB7, CBR, PDF). A release of a whole
 volume counts for its issues.
 
+Manga ComicVine doesn't have come from [AniList](https://anilist.co) (no key), found by
+their English, Japanese or romanised names, with their volumes as issues ("v01" is #1).
+
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.5.1-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.6.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Books
@@ -61,7 +64,7 @@ skipped.
 
 - **Needs:** no key; indexers that carry ebooks (the Books categories, 7020 EBook and 7000).
 - **Address:**
-  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.4.0-py3-none-any.whl`
+  `https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_books-0.4.1-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-books`](../plugins/fetchbox-books)
 
 ## Copying the file instead
@@ -78,7 +81,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.5.1-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/MichaelYagi/fetchbox/releases/latest/download/fetchbox_comics-0.6.0-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and

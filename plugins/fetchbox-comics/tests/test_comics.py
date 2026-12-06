@@ -165,3 +165,93 @@ def test_a_bare_year_is_its_year_not_an_issue() -> None:
     assert parse("Dracula #1982").numbers == (1982.0,)  # (said with #: an issue)
     assert parse("Action Comics 1050 (2023)").numbers == (1050.0,)
     assert parse("Detective Comics 1027").numbers == (1027.0,)
+
+
+def test_a_manga_volume_is_its_issue() -> None:
+    from fetchbox_comics.names import parse
+
+    name = "Clevatess - The King of Dark Beasts, the Baby, and the Undead Hero v01 (2026) (Digital) (Rillant).cbz"  # noqa: E501
+    p = parse(name)
+    assert p is not None
+    assert (p.title, p.numbers, p.year, p.quality) == (
+        "Clevatess - The King of Dark Beasts, the Baby, and the Undead Hero",
+        (1.0,),
+        2026,
+        "CBZ",
+    )
+    assert parse("Chainsaw Man Vol. 3 (2021) (Digital)").numbers == (3.0,)
+    assert parse("Chainsaw Man Vol. 3 (2021) (Digital)").title == "Chainsaw Man"
+    assert parse("Berserk v01-03 (2019)").numbers == (1.0, 2.0, 3.0)
+    assert parse("Spy x Family Volume 12").numbers == (12.0,)
+    # a volume then its issue: the issue, as before
+    assert (parse("Batman v2 012 (2012)").title, parse("Batman v2 012 (2012)").numbers) == (
+        "Batman",
+        (12.0,),
+    )
+    assert parse("Detective Comics v1 #27").numbers == (27.0,)
+
+
+KURONEKO = {
+    "id": 140000,
+    "title": {"romaji": "Kuroneko to Majo no Kyoushitsu", "native": "黒猫と魔女の教室",
+                            "english": "The Classroom of a Black Cat and a Witch"},
+    "synonyms": [], "startDate": {"year": 2022}, "volumes": 3, "status": "FINISHED",
+    "format": "MANGA", "countryOfOrigin": "JP", "description": "A cat<br>and a witch. (Source: X)",
+    "coverImage": {"large": "https://s4.anilist.co/cover.jpg"},
+    "staff": {"edges": [{"role": "Story & Art", "node": {"name": {"full": "Someone"}}}]},
+}  # fmt: skip
+
+
+def anilist_too(req: httpx.Request) -> httpx.Response:
+    import json
+
+    if req.url.host == "graphql.anilist.co":
+        body = json.loads(req.content)
+        if "Media(id" in body["query"]:
+            return httpx.Response(200, json={"data": {"Media": KURONEKO}})
+        found = [KURONEKO] if "黒猫" in body["variables"]["s"] else []
+        return httpx.Response(200, json={"data": {"Page": {"media": found}}})
+    return comicvine(req)
+
+
+async def test_a_manga_comicvine_hasnt_got_is_anilists(fetchbox_app: Any) -> None:
+    app = await fetchbox_app(
+        plugins=[ComicsPlugin], settings={"comics": {"comicvine_key": "cv-key"}}
+    )
+    app.fake_http("comics", anilist_too)
+    kind = app.host.loaded["comics"].kinds["comics"]
+    ctx = app.ctx("comics")
+    hits = await kind.search(ctx, "黒猫と魔女の教室")
+    assert [(h.ref, h.name, h.year) for h in hits] == [
+        ("anilist-140000", "The Classroom of a Black Cat and a Witch", 2022)]  # fmt: skip
+    h = hits[0]
+    assert h.poster_url == "https://s4.anilist.co/cover.jpg" and h.overview == "A cat\nand a witch."
+    if hasattr(h, "aliases"):  # (plugin API 1.7)
+        assert "黒猫と魔女の教室" in h.aliases and "Kuroneko to Majo no Kyoushitsu" in h.aliases
+    t = await kind.title(ctx, "anilist-140000")
+    assert [i.number for i in t.items] == [1.0, 2.0, 3.0]  # (its volumes, as issues)
+    assert all(i.released for i in t.items)
+    assert [h.ref for h in await kind.search(ctx, "saga")] == ["4050-49901"]  # (ComicVine's)
+
+
+def test_japanese_and_odd_names() -> None:
+    from fetchbox_comics.names import parse
+
+    p = parse("黒猫と魔女の教室 第01-16巻 [Kuroneko to Majo no kyoshitsu vol 01-16]")
+    assert p is not None and (p.title, p.numbers[0], p.numbers[-1]) == (
+        "黒猫と魔女の教室",
+        1.0,
+        16.0,
+    )
+    camp = parse(
+        "一人キャンプしたら異世界に転移した話\uff08コミック\uff09 第01-06巻 [Ichi Nin Camp v 01-06]"
+    )
+    assert camp is not None and camp.title == "一人キャンプしたら異世界に転移した話"
+    assert parse("13DL.APP-Kanojo ga koushaku-tei ni itta riyu vol 01-11").title == (
+        "Kanojo ga koushaku-tei ni itta riyu")  # fmt: skip
+    assert parse("[CUBE] Mint na Bokura Vol 4").title == "Mint na Bokura"
+    inferno = parse("Inferno cbr italian")
+    assert inferno is not None and (inferno.title, inferno.numbers) == ("Inferno", ())
+    run = parse("Magazine (1928-1940, 1956-2026)")
+    assert run is not None and (run.title, run.numbers) == ("Magazine", ())
+    assert parse("Some Light Novel v01-03 [Audiobook]") is None
