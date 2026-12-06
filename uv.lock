@@ -483,7 +483,7 @@ dev = [
 
 [[package]]
 name = "fetchbox-plugin-api"
-version = "1.6.0"
+version = "1.7.0"
 source = { editable = "plugin-api" }
 dependencies = [
     { name = "httpx" },

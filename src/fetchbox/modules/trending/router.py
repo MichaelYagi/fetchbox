@@ -175,6 +175,11 @@ class TrendingChoiceIn(BaseModel):
     album: ChosenAlbum | None = Field(None, description="Music: the album it is (looked up on "
                                       "MusicBrainz by its name and artist)")  # fmt: skip
     hit: ChosenHit | None = Field(None, description="A plugin kind: its search result it is")
+    to_kind: str | None = Field(
+        None, max_length=40, description="A plugin kind's card that's another plugin kind's "
+        "(a manga volume filed as a book): that kind, `hit` being its search result. The "
+        "card moves there and stays there."
+    )  # fmt: skip
     # (none of them: none, not identified)
 
 
@@ -205,7 +210,15 @@ async def choose_title(body: TrendingChoiceIn, request: Request) -> Response:
         }  # fmt: skip
     elif body.hit is not None:
         chosen = {"hit": body.hit.model_dump()}
-    await _svc(request).choose(body.kind, body.key, chosen)
+    svc = _svc(request)
+    if body.to_kind and body.to_kind != body.kind:
+        plugin_kinds = {k for k, _, _ in svc.kinds()} - {"movie", "series", "music"}
+        if body.kind not in plugin_kinds or body.to_kind not in plugin_kinds or body.hit is None:
+            raise ProblemError(422, "Unprocessable Entity", "Only a plugin kind's card moves, "
+                               "to another plugin kind, with that kind's title")  # fmt: skip
+        await svc.move(body.kind, body.key, body.to_kind, {"hit": body.hit.model_dump()})
+        return Response(status_code=204)
+    await svc.choose(body.kind, body.key, chosen)
     return Response(status_code=204)
 
 

@@ -14682,6 +14682,19 @@
       ],
       "description": "Movies, TV: the title it is",
       "title": "Tmdb Id"
+     },
+     "to_kind": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin kind's card that's another plugin kind's (a manga volume filed as a book): that kind, `hit` being its search result. The card moves there and stays there.",
+      "title": "To Kind"
      }
     },
     "required": [

@@ -236,6 +236,7 @@ settings: Any = None  # the validated settings, set by Fetchbox before any metho
 - **`async popular(ctx: Context, window: "Literal[day, week]") -> list[Hit]`**: (API 1.5, optional) What's popular now, today or this week, as search results: the Add page's list beside Most downloaded, named ``popular_name``. Default: none.
 - **`queries(title: TitleDetails, items: list[Item]) -> list[Query]`**: 3. What to ask indexers for these wanted items. Default: "<title> <number>" each.
 - **`parse(release_name: str) -> Parsed | None`**: 4. What a release name says; None when it isn't this kind's.
+- **`claims(release_name: str) -> bool`**: (API 1.7, optional) A release another kind's indexer categories carry that's surely this kind's (a manga volume an indexer files as a book: "Name v01 (2026) (Digital)"): Most downloaded shows it under this kind when that kind can't read it. Default False: releases stay with the kind whose categories carried them.
 - **`pick(files: list[File], items: list[Item]) -> dict[str, str]`**: 5. Which file is which item: {file path: item ref}. Default: with one item, the largest file of the kind's types; otherwise numbers in the file names.
 - **`name_tokens(title: TitleDetails, item: Item) -> dict[str, object]`**: 6. The values the naming's tokens stand for, for this item's file.
 
@@ -253,6 +254,7 @@ overview: str = ""
 poster_url: str | None = None
 byline: str = ""
 facts: list[str] = field(default_factory=list)
+aliases: list[str] = field(default_factory=list)
 ```
 
 ### `TitleDetails`
@@ -274,6 +276,7 @@ extra: dict[str, Any] = field(default_factory=dict)  # yours: given back to name
 byline: str = ""
 facts: list[str] = field(default_factory=list)
 pictures: list[Picture] = field(default_factory=list)
+aliases: list[str] = field(default_factory=list)
 ```
 
 ### `Picture`

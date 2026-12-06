@@ -45,14 +45,26 @@ class PluginTrending:
             detail = f"#{first:g}" if len(p.numbers) == 1 else f"#{first:g}-{p.numbers[-1]:g}"
         return Read(f"{key}|{p.year or ''}", p.title, p.year, detail, p.quality)
 
-    async def find(self, kind: str, label: str, year: int | None) -> dict[str, Any] | None:
+    def claims(self, kind: str, name: str) -> bool:
+        """Whether the kind says a release in another kind's categories is surely its own
+        (API 1.7; a kind that doesn't say claims none)."""
+        try:
+            k, _ = self.titles.kind(kind)
+            return bool(getattr(k, "claims", lambda _n: False)(name))
+        except Exception as exc:
+            log.debug("trending.plugin_claims_failed", kind=kind, error=str(exc))
+            return False
+
+    async def find(
+        self, kind: str, label: str, year: int | None, numbered: bool = False
+    ) -> dict[str, Any] | None:
         try:
             async with asyncio.timeout(FIND_SECONDS):
                 hits = await self.titles.search(kind, label)
         except Exception as exc:
             log.info("trending.plugin_find_failed", kind=kind, title=label, error=str(exc))
             return None
-        h = pick(label, year, hits)
+        h = pick(label, year, hits, numbered=numbered)
         if h is None:
             return None
         return {"ref": h.ref, "name": h.name, "year": h.year, "overview": h.overview,
@@ -60,16 +72,30 @@ class PluginTrending:
                 "facts": list(getattr(h, "facts", None) or [])}  # (API 1.5)  # fmt: skip
 
 
-def pick(label: str, year: int | None, hits: list[Any]) -> Any | None:
+def _names(h: Any) -> list[str]:
+    """A hit's name and the others it's known by (API 1.7)."""
+    return [h.name, *[str(a) for a in getattr(h, "aliases", None) or [] if a]]
+
+
+def pick(label: str, year: int | None, hits: list[Any], *, numbered: bool = False) -> Any | None:
     """The title a release's name is, of the kind's search results for it: one of that very
     name (its year, or a year apart; no year said: the newest of them, as what's out this
     week is of the series running now, not a 1974 one of the same name); else the one its
-    name fits best by a clear margin (score.py, as movies and shows are matched)."""
-    near = [h for h in hits if not (year and h.year and abs(h.year - year) > 1)]
+    name fits best by a clear margin (score.py, as movies and shows are matched).
+
+    `numbered`: the release is an issue or volume of it ("Saga 061 (2023)", "v05 (2028)"),
+    so its year is that issue's, not the series': the series started then or before (the
+    latest to have started by then, of that very name)."""
+    if numbered and year:
+        near = [h for h in hits if not (h.year and h.year > year + 1)]
+    else:
+        near = [h for h in hits if not (year and h.year and abs(h.year - year) > 1)]
     want = title_key(label)
-    same = [h for h in near if title_key(h.name) == want]
+    same = [h for h in near if want in {title_key(n) for n in _names(h)}]
     if same:
+        if numbered and year:
+            return max(same, key=lambda h: h.year or 0)
         if year:
             return min(same, key=lambda h: abs((h.year or year) - year))
         return max(same, key=lambda h: h.year or 0)
-    return best_fit([label], [(h, [h.name]) for h in near])
+    return best_fit([label], [(h, _names(h)) for h in near])

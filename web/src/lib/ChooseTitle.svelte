@@ -8,6 +8,10 @@
 		search: string; // what to search for first
 		matched: boolean; // it shows a title now ("None of these" undoes that)
 		guesses?: S['TitleSummary'][]; // not identified: what it may be, closest first (movies, TV)
+		// a plugin kind's card: the other plugin kinds it may be (a manga volume filed as a
+		// book): searched there, a title chosen moves the card to that kind
+		others?: { id: string; name: string }[];
+		kindName?: string; // its own kind's name (beside `others`)
 	};
 	// a title to choose, whatever its kind: what's shown, and what choosing it sends
 	type Option = { id: string; name: string; sub: string; cover: string | null; send: Record<string, unknown> };
@@ -29,7 +33,9 @@
 	let results = $state<Option[] | null>(null);
 	let busy = $state(false);
 	let error = $state('');
-	const square = $derived(pick?.kind === 'music');
+	let where = $state(''); // the kind searched: its own, or another it may be
+	const square = $derived(where === 'music');
+	const elsewhere = $derived(pick?.others?.find((o) => o.id === where) ?? null);
 
 	const ofSummary = (r: S['TitleSummary']): Option => ({
 		id: `tmdb:${r.tmdb_id}`,
@@ -44,6 +50,7 @@
 		const p = pick;
 		if (!p) return;
 		q = p.search;
+		where = p.kind;
 		results = null;
 		error = '';
 		if (dialog && !dialog.open) dialog.showModal();
@@ -81,7 +88,7 @@
 		busy = true;
 		error = '';
 		try {
-			const r = await search(p.kind, q.trim());
+			const r = await search(where, q.trim());
 			if (pick === p) results = r;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -96,7 +103,8 @@
 		busy = true;
 		error = '';
 		try {
-			await post('/trending/match', { kind: p.kind, key: p.key, ...(o?.send ?? {}) });
+			const move = o && where !== p.kind ? { to_kind: where } : {};
+			await post('/trending/match', { kind: p.kind, key: p.key, ...(o?.send ?? {}), ...move });
 			onchosen();
 			dialog?.close();
 		} catch (err) {
@@ -125,6 +133,16 @@
 				<h2 id="choose-title">{tx.which_title_is(pick.name)}</h2>
 				<p class="muted small">{tx.choose_remembered}</p>
 			</div>
+			{#if pick.others?.length}
+				<label class="where small">
+					{tx.choose_search_in}
+					<select bind:value={where} onchange={() => { results = null; void find(); }} disabled={busy}>
+						<option value={pick.kind}>{pick.kindName ?? pick.kind}</option>
+						{#each pick.others as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
+					</select>
+				</label>
+				{#if elsewhere}<p class="small muted">{tx.choose_moves(elsewhere.name)}</p>{/if}
+			{/if}
 			<form class="row search" onsubmit={find}>
 				<input type="search" bind:value={q} aria-label={tx.search} />
 				<button disabled={busy || !q.trim()}>{tx.search}</button>
@@ -185,6 +203,16 @@
 	}
 	p {
 		margin: 0;
+	}
+	.where {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.where select {
+		min-width: 0;
+		max-width: 100%;
 	}
 	.search input {
 		flex: 1;

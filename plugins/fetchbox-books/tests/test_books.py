@@ -87,3 +87,17 @@ async def test_popular_is_open_librarys_trending(fetchbox_app: Any) -> None:
     assert seen[-1].url.path == "/trending/weekly.json"
     await kind.popular(app.ctx("books"), "day")
     assert seen[-1].url.path == "/trending/daily.json"
+
+
+def test_a_comics_volume_isnt_a_book() -> None:
+    from fetchbox_books.names import parse
+
+    clevatess = "Clevatess - The King of Dark Beasts, the Baby, and the Undead Hero v01 (2026)"
+    assert parse(f"{clevatess} (Digital) (Rillant)") is None
+    assert parse("Drops of God - Mariage v01-16 (2023-2026) (Digital) (Rillant)") is None
+    assert parse("Monthly Square Enix Manga Volumes Update - November 2026 (Digital)") is None
+    dune = parse("Frank Herbert - Dune (1965) [EPUB]")
+    assert dune is not None and dune.title == "Dune"
+    # an ebook's file type said: a book's, volume or not
+    lightnovel = parse("Reki Kawahara - Sword Art Online Vol. 1.epub")
+    assert lightnovel is not None and lightnovel.title == "Sword Art Online Vol. 1"

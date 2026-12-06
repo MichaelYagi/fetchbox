@@ -63,6 +63,10 @@ class Hit:
     # short facts about it ("Image", "72 issues"), shown with it; an older Fetchbox ignores them
     byline: str = ""
     facts: list[str] = field(default_factory=list)
+    # (API 1.7) the other names it's known by (its original-language and romanised names: a
+    # manga's "黒猫と魔女の教室", "Kuroneko to Majo no Kyoushitsu"): release names written
+    # with any of them are its. An older Fetchbox ignores them
+    aliases: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -117,6 +121,8 @@ class TitleDetails:
     # (API 1.5) other pictures of it to choose from (Change picture), best first; its
     # items' covers are offered too. An older Fetchbox ignores them
     pictures: list[Picture] = field(default_factory=list)
+    # (API 1.7) its other names (as Hit's): releases named with any of them are its
+    aliases: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -257,6 +263,13 @@ class MediaKind:
     def parse(self, release_name: str) -> Parsed | None:
         """4. What a release name says; None when it isn't this kind's."""
         raise NotImplementedError
+
+    def claims(self, release_name: str) -> bool:
+        """(API 1.7, optional) A release another kind's indexer categories carry that's
+        surely this kind's (a manga volume an indexer files as a book: "Name v01 (2026)
+        (Digital)"): Most downloaded shows it under this kind when that kind can't read
+        it. Default False: releases stay with the kind whose categories carried them."""
+        return False
 
     def pick(self, files: list[File], items: list[Item]) -> dict[str, str]:
         """5. Which file is which item: {file path: item ref}. Default: with one item, the

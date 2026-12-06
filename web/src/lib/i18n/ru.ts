@@ -1081,6 +1081,8 @@ export const messages: Messages = {
 	choose_the_title: 'Выбрать название',
 	which_title_is: (name: unknown) => `Какое это название: «${name}»?`,
 	choose_remembered: 'Fetchbox запомнит ваш выбор для релизов с этим именем.',
+	choose_search_in: 'Искать в',
+	choose_moves: (kind: string) => `Выбранное переместится в раздел «${kind}».`,
 	none_of_these: 'Ничего из этого',
 	maybe_title: (name: unknown, year: unknown) => `Может, ${name}${year ? ` (${year})` : ''}?`,
 	possible_matches: 'Возможные совпадения',

@@ -49,9 +49,12 @@ def _pictures(details: TitleDetails) -> list[dict[str, str]]:
 
 
 def _made(details: TitleDetails) -> dict[str, Any]:
-    """Who made it and facts about it (API 1.5; none from a kind that doesn't say)."""
+    """Who made it and facts about it (API 1.5), its other names (API 1.7); none from a
+    kind that doesn't say."""
     return {"byline": getattr(details, "byline", "") or "",
-            "facts": list(getattr(details, "facts", None) or [])}  # fmt: skip
+            "facts": list(getattr(details, "facts", None) or []),
+            "aliases": [str(a) for a in getattr(details, "aliases", None) or [] if a][:20],
+            }  # fmt: skip
 
 
 ITEM_TEXT = 2000  # an item's overview kept, at most

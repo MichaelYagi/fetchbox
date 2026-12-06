@@ -105,7 +105,8 @@ class PluginPipeline:
         groups = [Group(g["ref"], g.get("number"), g.get("name")) for g in meta.get("groups") or []]
         return TitleDetails(meta.get("ref") or title.id, title.name, title.year,
                             meta.get("overview") or "", meta.get("poster_url"), groups=groups,
-                            items=items, extra=dict(meta.get("extra") or {}))  # fmt: skip
+                            items=items, extra=dict(meta.get("extra") or {}),
+                            aliases=list(meta.get("aliases") or []))  # fmt: skip
 
     # ---- search, decide, grab --------------------------------------------------------------
 
@@ -257,7 +258,8 @@ class PluginPipeline:
         entries = await self.grabs.blocklist(title.id)
         blocked = {(e.release_title or "").lower() for e in entries}
         blocked |= {e.info_hash for e in entries if e.info_hash}
-        want_key = title_key(details.name)
+        # its name, or another it's known by (API 1.7: a manga's original-language name)
+        want_keys = {k for k in map(title_key, [details.name, *details.aliases]) if k}
         names = list(kind.qualities.names)
         # Download rules: Never / Must include skip a release; Prefer ranks it
         rules = compile_rules(self.rules(), title.kind) if self.rules else None
@@ -283,7 +285,7 @@ class PluginPipeline:
                 parsed = kind.parse(c.title)
             except Exception:  # the plugin's parser failing on a name: not this kind's
                 continue
-            if parsed is None or title_key(parsed.title) != want_key:
+            if parsed is None or title_key(parsed.title) not in want_keys:
                 continue
             if (
                 parsed.year

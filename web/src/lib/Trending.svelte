@@ -97,10 +97,12 @@
 	let choosing = $state<ChoosePick | null>(null);
 	let readsDownloads = $state<boolean | null>(null);
 	let kindInfo = $state<S['TrendingKind'] | null>(null); // a plugin kind's own list, if any
+	let allKinds = $state<S['TrendingKind'][]>([]);
 	$effect(() => {
 		const k = kind;
 		downloadKinds(k).then((ks) => {
 			if (k !== kind) return;
+			allKinds = ks;
 			kindInfo = ks.find((x) => x.id === k) ?? null;
 			readsDownloads = !!kindInfo;
 		});
@@ -246,10 +248,17 @@
 			// "Not this?" (or "Choose the title"), for every kind
 			choose:
 				!requesting && (i.summary || i.artist || i.hit || i.unidentified)
-					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!(i.summary || i.artist || i.hit), guesses: i.guesses }
+					? { kind: i.kind, key: i.key, name: i.unidentified ? i.name : i.search, search: i.search, matched: !!(i.summary || i.artist || i.hit), guesses: i.guesses, ...otherKinds(i.kind) }
 					: null
 		}));
 	});
+	// a plugin kind's card may be another plugin kind's (a manga volume filed as a book)
+	const CORE = ['movie', 'series', 'music'];
+	function otherKinds(k: string) {
+		if (CORE.includes(k)) return {};
+		const others = allKinds.filter((x) => x.id !== k && !CORE.includes(x.id)).map((x) => ({ id: x.id, name: x.name }));
+		return others.length ? { others, kindName: allKinds.find((x) => x.id === k)?.name ?? k } : {};
+	}
 	const shown = $derived((cards ?? []).slice(0, more ? 40 : SHOWN));
 	const square = $derived(kind === 'music');
 	// "WEBDL-2160p", "Bluray-1080p" → "2160p · 1080p" (what tells them apart at a glance)
