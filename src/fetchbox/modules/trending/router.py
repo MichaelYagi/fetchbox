@@ -239,9 +239,17 @@ async def trending_kinds(request: Request) -> list[TrendingKind]:
 
 
 # Comics' manga: what its match says it is (AniList's "Manga", a manga publisher's), or a
-# release name in Japanese
+# release name in Japanese; one not identified, a volume's ("Flashlight v01 (Digital)",
+# "… vol 01-11.rar": manga come in volumes, comics in issues)
 MANGA_FACTS = {"manga", "manhwa", "manhua"}
 JAPANESE = re.compile(r"[\u3040-\u30ff]|第\s*\d{1,3}\s*巻")
+VOLUMES = re.compile(r"(?:^|\s)v(?:ol(?:ume)?)?\.?\s*\d{1,3}(?:\s*-\s*v?\d{1,3})?\b", re.I)
+
+
+def is_manga(facts: list[str] | None, name: str = "", *, identified: bool = True) -> bool:
+    if {f.lower() for f in facts or []} & MANGA_FACTS or JAPANESE.search(name):
+        return True
+    return not identified and bool(VOLUMES.search(name))
 
 
 def trending_item(
@@ -277,8 +285,8 @@ def trending_item(
         item.poster_url = item.hit.poster_url
         item.title_id = item.hit.title_id = owned.get(item.hit.ref)
     if kind == "comics":
-        facts = {f.lower() for f in (item.hit.facts if item.hit else [])}
-        item.anime = bool(facts & MANGA_FACTS) or bool(JAPANESE.search(g.sample or g.label or ""))
+        item.anime = is_manga(item.hit.facts if item.hit else None, g.sample or g.label or "",
+                              identified=item.hit is not None)  # fmt: skip
     return item
 
 
@@ -422,6 +430,9 @@ async def popular(
     request: Request,
     kind: str = Query("movie", max_length=40),
     window: Literal["day", "week"] = "week",
+    anime: Literal["only", "exclude"] | None = Query(
+        None, description="Comics: only manga (the Manga list's), or without it"
+    ),
 ) -> PopularOut:
     """What the world is watching or listening to: TMDB's or Trakt's trending movies and
     shows, ListenBrainz's most-listened albums (this week). None for plugins' kinds."""
@@ -431,6 +442,10 @@ async def popular(
     items = []
     for m in got.items:
         if (h := m.get("hit")) is not None:  # a plugin kind's: as its search results
+            if anime is not None and kind == "comics":
+                manga = is_manga(list(getattr(h, "facts", None) or []), h.name)
+                if manga != (anime == "only"):
+                    continue
             mine = owned.get(str(h.ref))
             items.append(PopularItem(
                 name=h.name, year=h.year, stat=m["stat"], poster_url=h.poster_url, title_id=mine,

@@ -21419,6 +21419,8 @@ export interface operations {
             query?: {
                 kind?: string;
                 window?: "day" | "week";
+                /** @description Comics: only manga (the Manga list's), or without it */
+                anime?: ("only" | "exclude") | null;
             };
             header?: never;
             path?: never;

@@ -33979,6 +33979,28 @@
        "title": "Window",
        "type": "string"
       }
+     },
+     {
+      "description": "Comics: only manga (the Manga list's), or without it",
+      "in": "query",
+      "name": "anime",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "only",
+          "exclude"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Comics: only manga (the Manga list's), or without it",
+       "title": "Anime"
+      }
      }
     ],
     "responses": {
