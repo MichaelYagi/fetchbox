@@ -608,13 +608,20 @@ async def set_title_picture(
     "/titles/{title_id}/refresh",
     response_model=TitleOut,
     dependencies=_write,
-    responses=pr(404, 409, 502, 503),
+    responses={**pr(404, 409, 502, 503), **QUEUED_RESPONSE},
 )
 async def refresh_title(
-    title_id: str, request: Request, response: Response, p: CurrentPrincipal
-) -> TitleOut:
-    """Re-read metadata from TMDB now."""
+    title_id: str, request: Request, response: Response, p: CurrentPrincipal,
+    background: bool = BACKGROUND,
+) -> Any:  # fmt: skip
+    """Re-read metadata from TMDB now (``background``: as a job, 202)."""
     svc = _svc(request)
+    if background:
+        t = await svc.get_title(title_id)  # (404 now)
+        adds = request.app.state.adds
+        job = await adds.queue("refresh", {"title_id": title_id}, name=t.name, actor=p.actor(),
+                               user=_user(p))  # fmt: skip
+        return queued(job)
     return await _one(svc, await svc.refresh_title(title_id, actor=p.actor()), response)
 
 

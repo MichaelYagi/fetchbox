@@ -74,6 +74,7 @@ class Adds:
         self.media = media
         self.music = music
         self.plugins: Any = None  # plugin kinds' titles (set when plugins are on)
+        self.watchlist: Any = None  # a watchlist item approved (set at startup)
         self.notify: Notify | None = None  # a line in someone's bell (set at startup)
 
     def register(self) -> None:
@@ -109,7 +110,8 @@ class Adds:
         twice before it's done: the first one's."""
         await self.check(op, args)
         key = f"{JOB}:{op}:" + "|".join(
-            str(args.get(k) or "").casefold() for k in ("tmdb_id", "mbid", "kind_id", "ref", "key")
+            str(args.get(k) or "").casefold()
+            for k in ("tmdb_id", "mbid", "kind_id", "ref", "key", "title_id", "album_id", "item_id")
         )
         job = await self.jobs.enqueue(
             JOB, {"op": op, "args": args, "name": name, "actor": actor.model_dump(),
@@ -153,9 +155,24 @@ class Adds:
                 # (their page opens once they're in; their albums load after)
                 t = await self.music.add_artist(a.pop("mbid"), **a, **common,
                                                 catalogue_later=True)  # fmt: skip
+            elif op == "refresh":  # a title's details read again (its source asked)
+                t = await self.media.refresh_title(a["title_id"], actor=actor)
+            elif op == "plugin_refresh":
+                t = await self.plugins.refresh(a["title_id"], actor=actor)
+            elif op == "edition":  # an album's edition chosen: its track list fetched
+                await self.music.choose_edition(a["album_id"], a["edition_mbid"])
+                return {"added": True, "album_id": a["album_id"]}
+            elif op == "watchlist":  # a watchlist item approved: added as approving it does
+                item = await self.watchlist.approve(a["item_id"], actor=actor)
+                if not item.get("title_id"):
+                    return {"added": False, "why": str(item.get("reason") or "")}
+                return {"added": True, "title_id": item["title_id"]}
             elif op == "plugin":
                 t = await self.plugins.add(a["kind_id"], a["ref"], monitor=a.get("monitor", "all"),
-                                           actor=actor)  # fmt: skip
+                                           actor=actor, items_later=True)  # fmt: skip
+                if (t.meta or {}).get("items_pending"):  # its page now; its items next
+                    await self.queue("plugin_refresh", {"title_id": t.id}, name=name,
+                                     actor=actor, user=user)  # fmt: skip
             else:
                 raise ValueError(f"no such add: {op}")
         except Exception as exc:

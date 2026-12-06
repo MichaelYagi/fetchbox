@@ -16715,7 +16715,7 @@
   },
   "/api/v1/albums/{album_id}/edition": {
    "put": {
-    "description": "Want this edition's track list (e.g. the deluxe one).",
+    "description": "Want this edition's track list (e.g. the deluxe one); ``background``: its track list\nfetched as a job (202).",
     "operationId": "choose_edition_api_v1_albums__album_id__edition_put",
     "parameters": [
      {
@@ -16725,6 +16725,18 @@
       "schema": {
        "title": "Album Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
       }
      }
     ],
@@ -16739,6 +16751,16 @@
      "required": true
     },
     "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
+     },
      "204": {
       "description": "Successful Response"
      },
@@ -27648,6 +27670,18 @@
        "title": "Title Id",
        "type": "string"
       }
+     },
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -27660,6 +27694,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
      },
      "404": {
       "content": {
@@ -29498,6 +29542,20 @@
    "post": {
     "description": "Ask for a movie, show or artist. Refused when it's already there to watch.",
     "operationId": "make_request_api_v1_requests_post",
+    "parameters": [
+     {
+      "description": "Approve now, add its title in the background",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Approve now, add its title in the background",
+       "title": "Background",
+       "type": "boolean"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -30147,6 +30205,18 @@
       "schema": {
        "title": "Request Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Approve now, add its title in the background",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Approve now, add its title in the background",
+       "title": "Background",
+       "type": "boolean"
       }
      }
     ],
@@ -33146,7 +33216,7 @@
   },
   "/api/v1/titles/{title_id}/refresh": {
    "post": {
-    "description": "Re-read metadata from TMDB now.",
+    "description": "Re-read metadata from TMDB now (``background``: as a job, 202).",
     "operationId": "refresh_title_api_v1_titles__title_id__refresh_post",
     "parameters": [
      {
@@ -33156,6 +33226,18 @@
       "schema": {
        "title": "Title Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
       }
      }
     ],
@@ -33169,6 +33251,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
      },
      "404": {
       "content": {
@@ -35638,7 +35730,7 @@
   },
   "/api/v1/watchlist/items/{item_id}/approve": {
    "post": {
-    "description": "Add a waiting (or skipped) title to the library and search for it.",
+    "description": "Add a waiting (or skipped) title to the library and search for it. ``background``:\nadded as a job (202, its id), as adding any title can be.",
     "operationId": "approve_api_v1_watchlist_items__item_id__approve_post",
     "parameters": [
      {
@@ -35648,6 +35740,37 @@
       "schema": {
        "title": "Item Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+      "in": "query",
+      "name": "background",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Check what can be checked, then add it in the background (202, the job's id): a busy source is asked again for hours",
+       "title": "Background",
+       "type": "boolean"
+      }
+     },
+     {
+      "description": "What to call it in the bell, if it can't be added in the background",
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "What to call it in the bell, if it can't be added in the background",
+       "title": "Name"
       }
      }
     ],
@@ -35661,6 +35784,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueuedOut"
+        }
+       }
+      },
+      "description": "Queued (?background=true)"
      },
      "404": {
       "content": {

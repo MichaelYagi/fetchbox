@@ -29,6 +29,7 @@ from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, ProblemError
 from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.ids import new_id
+from fetchbox.core.jobs import JobRunner
 from fetchbox.modules.auth.models import AppUser
 from fetchbox.modules.media.models import Title, WantedItem
 from fetchbox.modules.media_requests.models import MediaRequest, UserNotice
@@ -43,6 +44,8 @@ if TYPE_CHECKING:
     from fetchbox.modules.system.config import ConfigService
 
 log = structlog.get_logger(__name__)
+ADD_JOB = "requests.add"  # an approved request's title, added in the background
+ADD_ATTEMPTS = 12  # (its source busy: asked again, longer between, for hours)
 
 TICK_JOB = "requests.tick"
 EVERY = timedelta(minutes=15)
@@ -128,6 +131,7 @@ class RequestsService:
         self.integrations = integrations
         self.discovery = discovery
         self.delivery: Any = None  # email and push, beside the bell (set at startup)
+        self.jobs: Any = None  # approving one whose title must be added: in the background
         self.existing: Any = None  # the library's rescan (Restore finds the files again)
         self.storage: Any = None  # library folders (a request goes where they can see it)
         self.watchlist: Any = None  # Plex people (what libraries each sees)
@@ -274,7 +278,9 @@ class RequestsService:
 
     # ---- asking -------------------------------------------------------------------------
 
-    async def create(self, user: AppUser, data: dict[str, Any]) -> MediaRequest:
+    async def create(
+        self, user: AppUser, data: dict[str, Any], *, background: bool = False
+    ) -> MediaRequest:
         """A request from a requester (or their watchlist). Refused when what they ask for
         is already there to watch; joined to the title when it's on its way already."""
         kind = data["kind"]
@@ -353,7 +359,7 @@ class RequestsService:
         if title is not None:  # already on its way (someone's request, or the admin's)
             return await self._approve(req, {}, SYSTEM, title=title, user=user)
         if user.auto_approve:
-            return await self._approve(req, {}, SYSTEM, user=user)
+            return await self._approve(req, {}, SYSTEM, user=user, background=background)
         await self.notify(await self._admins(), "new_request",
                           f"{_who(user)} requested {req.name}", req=req)  # fmt: skip
         return req
@@ -425,12 +431,14 @@ class RequestsService:
 
     # ---- deciding (admins) --------------------------------------------------------------
 
-    async def approve(self, request_id: str, changes: dict[str, Any], actor: Actor) -> MediaRequest:
+    async def approve(
+        self, request_id: str, changes: dict[str, Any], actor: Actor, *, background: bool = False
+    ) -> MediaRequest:
         """Approve as asked, or with changes (another quality, seasons, keep)."""
         req = await self.get(request_id)
         if req.state not in ("pending", "declined"):
             raise ConflictError(f"This request is {req.state}")
-        return await self._approve(req, changes, actor)
+        return await self._approve(req, changes, actor, background=background)
 
     async def _user(self, user_id: str) -> AppUser:
         async with self.db.sessionmaker() as s:
@@ -439,14 +447,41 @@ class RequestsService:
             raise NotFoundError("user", user_id)
         return user
 
+    def register(self, jobs: JobRunner) -> None:
+        self.jobs = jobs
+
+        @jobs.handler(ADD_JOB, queue="net", max_attempts=ADD_ATTEMPTS)
+        async def _add(ctx: Any) -> dict[str, Any]:
+            return await self.add_approved(ctx.payload, last=ctx.attempt >= ADD_ATTEMPTS)
+
     async def _approve(
         self, req: MediaRequest, changes: dict[str, Any], actor: Actor,
-        *, title: Title | None = None, user: AppUser | None = None,
+        *, title: Title | None = None, user: AppUser | None = None, background: bool = False,
     ) -> MediaRequest:  # fmt: skip
         options = {**req.options, **{k: v for k, v in (changes.get("options") or {}).items()
                                     if v is not None}}  # fmt: skip
         keep = changes.get("keep") or req.keep
         days = changes.get("keep_days") if "keep_days" in changes else req.keep_days
+        if (
+            background
+            and self.jobs is not None
+            and title is None
+            and (_album_of(req) or await self._title(req.kind, req.tmdb_id, req.mbid) is None)
+        ):
+            # its title is to be added (asking TMDB, MusicBrainz): approved now, added by a
+            # job; no one waits on its source (the request says "approved · adding")
+            async with self.db.sessionmaker() as s:
+                row = await s.get(MediaRequest, req.id)
+                assert row is not None
+                row.state, row.title_id = "approved", None
+                row.options, row.keep = options, keep
+                row.keep_days = days if keep == "days" else None
+                row.decided_at, row.decided_by, row.reason = utcnow(), actor.name, None
+                await s.commit()
+            await self.jobs.enqueue(ADD_JOB, {"request_id": req.id, "changes": changes,
+                                              "actor": actor.model_dump()},
+                                    dedupe_key=f"{ADD_JOB}:{req.id}")  # fmt: skip
+            return await self.get(req.id)
         owned_before = title is not None
         if _album_of(req):
             title, owned_before = await self._want_album(req, options, actor)
@@ -474,6 +509,37 @@ class RequestsService:
             await self.notify([row.user_id], "approved", f"{row.name} was approved", req=row)
         await self._check_available(row)
         return await self.get(row.id)
+
+    async def add_approved(self, payload: dict[str, Any], *, last: bool = False) -> dict[str, Any]:
+        """The job: an approved request's title added (its source asked), then the request
+        goes on as approving it always did. Its source busy or down: asked again later; it
+        refusing (or never answering): the request is pending again, why said to admins."""
+        from fetchbox.modules.media.adding import FAILED, NO_ANSWER, retryable
+
+        req = await self.get(payload["request_id"])
+        if req.state != "approved" or req.title_id is not None:
+            return {"added": False, "why": "no longer waiting"}  # (declined, cancelled meanwhile)
+        actor = Actor(**(payload.get("actor") or {}))
+        try:
+            await self._approve(req, payload.get("changes") or {}, actor)
+            return {"added": True, "title_id": (await self.get(req.id)).title_id}
+        except Exception as exc:
+            if retryable(exc) and not last:
+                raise  # asked again later (the job's retries)
+            if not retryable(exc) and not isinstance(exc, ProblemError):
+                raise
+            why = (exc.problem.detail or exc.problem.title) if isinstance(exc, ProblemError) \
+                else ""  # fmt: skip
+            text = NO_ANSWER.format(name=req.name) if retryable(exc) else \
+                FAILED.format(name=req.name, why=why)  # fmt: skip
+            async with self.db.sessionmaker() as s:
+                row = await s.get(MediaRequest, req.id)
+                if row is not None and row.state == "approved" and row.title_id is None:
+                    row.state, row.decided_at, row.decided_by = "pending", None, None
+                    row.reason = why or None
+                    await s.commit()
+            await self.notify(await self._admins(), "add_failed", text, req=req)
+            return {"added": False, "why": why}
 
     async def _want_album(
         self, req: MediaRequest, options: dict[str, Any], actor: Actor

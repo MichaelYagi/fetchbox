@@ -236,6 +236,12 @@ class MediaKind:
         """2. A title's groups and items, with numbers, names and release dates."""
         raise NotImplementedError
 
+    async def summary(self, ctx: Context, ref: str) -> TitleDetails | None:
+        """(API 1.6, optional) The title without its items, quickly (a single request): its
+        page opens with this, and its items fill in right after (title()). Default None:
+        title() is used, and its page opens once it has answered."""
+        return None
+
     async def popular(self, ctx: Context, window: Literal["day", "week"]) -> list[Hit]:
         """(API 1.5, optional) What's popular now, today or this week, as search results:
         the Add page's list beside Most downloaded, named ``popular_name``. Default: none."""

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { addInBackground, forAWhile } from './addInBackground.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { ago, ApiError, del, get, patch, post, type S } from './api.ts';
@@ -64,6 +65,11 @@
 		return () => clearInterval(t);
 	});
 
+	// added in the background (its source asked there), followed a few seconds
+	async function approveItem(id: string, name: string) {
+		const done = await addInBackground(`/watchlist/items/${id}/approve`, {}, name, forAWhile());
+		if ('failed' in done) throw new ApiError(0, done.failed || tx.couldnt_add(name));
+	}
 	async function act(name: string, fn: () => Promise<unknown>, done = '') {
 		busy = name;
 		error = message = '';
@@ -296,7 +302,7 @@
 				<div class="spread line">
 					<span>{i.name} <span class="muted">{i.year ?? ''} · {i.kind === 'series' ? 'show' : 'movie'} · {who(i)}</span></span>
 					<span class="row">
-						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), tx.wl_added_searching(i.name))}>{tx.approve}</button>
+						<button class="small primary" disabled={!!busy} onclick={() => act(i.id, () => approveItem(i.id, i.name), tx.wl_added_searching(i.name))}>{tx.approve}</button>
 						<button class="small" disabled={!!busy} onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/dismiss`))}>{tx.dismiss}</button>
 					</span>
 				</div>
@@ -314,7 +320,7 @@
 					<span class="muted">{i.year ?? ''} · {who(i)} · {ago(i.updated_at)}</span>
 					{#if i.state === 'skipped' && i.reason}<span class="muted">· {i.reason}</span>{/if}
 					{#if i.state === 'skipped' && i.tmdb_id}
-						<button class="link small" onclick={() => act(i.id, () => post(`/watchlist/items/${i.id}/approve`), `${i.name}: added.`)}>{tx.try_again}</button>
+						<button class="link small" onclick={() => act(i.id, () => approveItem(i.id, i.name), `${i.name}: added.`)}>{tx.try_again}</button>
 					{/if}
 				</div>
 			{/each}

@@ -346,9 +346,17 @@ async def add_title(
 
 @router.post(
     "/titles/{title_id}/refresh", response_model=PluginTitleOut,
-    dependencies=[Depends(require("media:write"))], responses=pr(404, 409, 502, 504),
+    dependencies=[Depends(require("media:write"))],
+    responses={**pr(404, 409, 502, 504), **QUEUED_RESPONSE},
 )  # fmt: skip
-async def refresh_title(title_id: str, request: Request, who: CurrentPrincipal) -> PluginTitleOut:
+async def refresh_title(
+    title_id: str, request: Request, who: CurrentPrincipal, background: bool = BACKGROUND
+) -> Any:
+    if background:  # read again as a job (202), as every kind's refresh can be
+        t = await request.app.state.media.get_title(title_id)
+        return queued(await request.app.state.adds.queue(
+            "plugin_refresh", {"title_id": title_id}, name=t.name, actor=who.actor(),
+            user=str(who.id) if who.type == "user" else None))  # fmt: skip
     title = await _titles(request).refresh(title_id, actor=who.actor())
     return PluginTitleOut(id=title.id)
 

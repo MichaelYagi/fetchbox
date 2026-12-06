@@ -13,6 +13,7 @@
 	import Cover from '#lib/Cover.svelte';
 	import PictureChooser from '#lib/PictureChooser.svelte';
 	import Blurb from '#lib/Blurb.svelte';
+	import { addInBackground, follow, forAWhile } from '#lib/addInBackground.ts';
 	import CastList from '#lib/CastList.svelte';
 	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
@@ -299,8 +300,10 @@
 	$effect(() => {
 		if (pluginTitle && title) get<S['PluginItemOut'][]>(`/plugins/titles/${title.id}/items`).then((x) => (pluginItems = x)).catch(() => {});
 	});
+	// read again in the background (its source asked there), followed while it's quick
 	const refreshPlugin = () => act('refresh', async () => {
-		await post(`/plugins/titles/${id}/refresh`);
+		const done = await addInBackground(`/plugins/titles/${id}/refresh`, {}, title?.name ?? '', forAWhile());
+		if ('failed' in done) throw new ApiError(0, done.failed);
 		pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 	});
 	// Which of the kind's qualities this title takes, and when it's good enough
@@ -516,7 +519,12 @@
 		}
 	}
 	const chooseEdition = (a: S['AlbumOut'], mbid: string) =>
-		act('edition', () => put(`/albums/${a.id}/edition`, { edition_mbid: mbid }), tx.edition_changed);
+		// its track list fetched in the background (MusicBrainz), followed while it's quick
+		act('edition', async () => {
+			const r = await put<{ job_id: string }>(`/albums/${a.id}/edition?background=true`, { edition_mbid: mbid });
+			const done = await follow(r.job_id, forAWhile());
+			if ('failed' in done) throw new ApiError(0, done.failed);
+		}, tx.edition_changed);
 	const editionLabel = (e: S['EditionOut']) =>
 		[e.date?.slice(0, 4), e.country, e.formats.join('+'), tx.n_tracks_plain(e.tracks), fmtLen(e.length_ms)].filter(Boolean).join(' · ');
 
