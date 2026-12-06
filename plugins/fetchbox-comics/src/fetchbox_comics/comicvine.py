@@ -111,6 +111,14 @@ class ComicVine:
         )  # fmt: skip
         return [r for r in body.get("results") or [] if (r.get("volume") or {}).get("id")]
 
+    async def covers(self, volume_id: int, count: int = 20) -> list[dict[str, Any]]:
+        """A series' newest issues' covers (one request): the Add dialog's slides."""
+        body = await self._get(
+            "/issues/", filter=f"volume:{volume_id}", sort="cover_date:desc", limit=count,
+            offset=0, field_list="id,issue_number,image",
+        )  # fmt: skip
+        return [r for r in body.get("results") or [] if (r.get("image") or {}).get("medium_url")]
+
     async def publishers(self, volume_ids: list[int]) -> dict[int, str]:
         """Series' publishers, by series id: one request for up to 100 of them."""
         if not volume_ids:

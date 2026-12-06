@@ -3,6 +3,7 @@ with its items wanted, its library folder made, refreshed; duplicates and failur
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -382,3 +383,46 @@ async def test_its_page_first_then_its_items(zines: Any, c: httpx.AsyncClient) -
         await until(items)  # (read by the refresh queued after it)
     finally:
         del Zines.summary
+
+
+async def test_a_search_results_pictures_before_its_added(zines: Any, c: httpx.AsyncClient) -> None:
+    """The Add dialog's slides (API 1.8): the kind's pictures(); else its title()'s other
+    pictures and items' covers; none when it fails."""
+    from fetchbox_plugin import Picture
+
+    old = Zines.title
+
+    async def title(self: Any, ctx: Any, ref: str) -> TitleDetails:
+        d = await old(self, ctx, ref)
+        items = [
+            *d.items,
+            Item("i9", 9, "Nine", date(2013, 1, 1), poster_url="https://img.example/9.jpg"),
+        ]
+        variant = Picture("https://img.example/v.jpg", "Variant")
+        return TitleDetails(d.ref, d.name, d.year, d.overview, "https://img.example/saga.jpg",
+                            items=items, pictures=[variant])  # fmt: skip
+
+    Zines.title = title  # type: ignore[method-assign]
+    try:
+        got = (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json()
+        assert [(p["url"], p["label"]) for p in got] == [
+            ("https://img.example/v.jpg", "Variant"),
+            ("https://img.example/9.jpg", "#9 Nine"),
+        ]
+
+        async def quick(self: Any, ctx: Any, ref: str) -> list[Any]:
+            return [Picture("https://img.example/q.jpg", "#1")]
+
+        Zines.pictures = quick  # type: ignore[attr-defined]
+        got = (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json()
+        assert [p["url"] for p in got] == ["https://img.example/q.jpg"]
+
+        async def broken(self: Any, ctx: Any, ref: str) -> list[Any]:
+            raise RuntimeError("down")
+
+        Zines.pictures = broken  # type: ignore[attr-defined]
+        assert (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json() == []
+    finally:
+        Zines.title = old  # type: ignore[method-assign]
+        with contextlib.suppress(AttributeError):
+            del Zines.pictures  # type: ignore[attr-defined]

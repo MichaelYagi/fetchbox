@@ -2332,6 +2332,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/kinds/{kind}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kind Pictures
+         * @description A search result's pictures beyond its poster (other covers, its items' covers), for
+         *     the Add dialog's slides; none when its plugin can't say (the poster alone).
+         */
+        get: operations["kind_pictures_api_v1_plugins_kinds__kind__pictures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/kinds/{kind}/search": {
         parameters: {
             query?: never;
@@ -9827,6 +9848,17 @@ export interface components {
             min: number;
             /** Preferred */
             preferred?: number | null;
+        };
+        /** SlideOut */
+        SlideOut: {
+            /**
+             * Label
+             * @description Which it is ("#61", "2004 edition")
+             * @default
+             */
+            label: string;
+            /** Url */
+            url: string;
         };
         /** SongHit */
         SongHit: {
@@ -17432,6 +17464,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaKindOut"][];
+                };
+            };
+        };
+    };
+    kind_pictures_api_v1_plugins_kinds__kind__pictures_get: {
+        parameters: {
+            query: {
+                ref: string;
+            };
+            header?: never;
+            path: {
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlideOut"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -11,6 +11,7 @@
 	import ChooseTitle, { type ChoosePick } from './ChooseTitle.svelte';
 	import { statusOf } from './PosterCard.svelte';
 	import { loadTitles } from './libraryIndex.ts';
+	import Slides, { type Slide } from './Slides.svelte';
 
 	// Adding a title of a plugin's media kind (a comic series): the kind's own search, the
 	// same clickable results and an Add dialog asking which of its items to want.
@@ -130,6 +131,28 @@
 		}
 	}
 
+	// Its pictures large, as slides: its cover, then its other covers (a comic's newest
+	// issues', a book's editions'), asked for once its dialog is open; never waited for
+	let viewing = $state<number | null>(null);
+	let more = $state<S['SlideOut'][]>([]);
+	$effect(() => {
+		const p = pending;
+		more = [];
+		viewing = null;
+		if (!p) return;
+		get<S['SlideOut'][]>(`/plugins/kinds/${kind.id}/pictures`, { ref: p.ref })
+			.then((got) => pending === p && (more = got))
+			.catch(() => {});
+	});
+	const slides = $derived.by((): Slide[] => {
+		if (!pending) return [];
+		const out: Slide[] = [];
+		for (const [url, alt] of [[pending.poster_url, pending.name], ...more.map((m) => [m.url, [pending?.name, m.label].filter(Boolean).join(' ')])]) {
+			if (url && !out.some((o) => o.url === url)) out.push({ url, alt: alt ?? '' });
+		}
+		return out.slice(0, 20);
+	});
+
 	function closed() {
 		pending = null;
 		setTimeout(() => {
@@ -243,7 +266,7 @@
 		<form class="stack" onsubmit={add}>
 			<!-- its cover beside what it is, its description under its name (as every kind's) -->
 			<div class="head">
-				<span class="head-cover"><Cover src={pending.poster_url} name={pending.name} width="56px" radius="6px" eager /></span>
+				<button type="button" class="head-cover enlarge" onclick={() => (viewing = 0)} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={pending.poster_url} name={pending.name} width="56px" radius="6px" eager /></button>
 				<div class="head-text">
 					<h2 id="plugin-add-title">{tx.add_2(pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
 					{#if pending.byline || pending.facts?.length}<p class="small">{[pending.byline, ...(pending.facts ?? [])].filter(Boolean).join(' · ')}</p>{/if}
@@ -268,7 +291,21 @@
 	{/if}
 </dialog>
 
+<Slides {slides} bind:at={viewing} />
+
 <style>
+	.enlarge {
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: zoom-in;
+		border-radius: 6px;
+		align-self: start;
+	}
+	.enlarge:disabled {
+		cursor: default;
+		opacity: 1;
+	}
 	/* the cover beside what it is and what it's about; phones: beside its name only */
 	.head {
 		display: grid;

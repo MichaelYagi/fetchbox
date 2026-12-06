@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import structlog
@@ -59,6 +60,14 @@ def _made(details: TitleDetails) -> dict[str, Any]:
 
 ITEM_TEXT = 2000  # an item's overview kept, at most
 MAX_PICTURES = 40  # a title's other pictures kept
+MAX_SLIDES = 20  # the Add dialog's other pictures, at most
+
+
+def _item_label(i: Any) -> str:
+    """An item's cover's label, as Change picture says it: "#4 Chapter Four"."""
+    n = f"#{i.number:g}" if isinstance(i.number, (int, float)) else ""
+    return " ".join(x for x in (n, i.name or "") if x)
+
 
 LOOKUP_SECONDS = 30  # a kind's search or title() that takes longer is stopped
 MONITOR = ("all", "future", "none")
@@ -127,6 +136,35 @@ class PluginTitles:
             log.info("plugin.summary_failed", kind=kind_id, error=str(exc))
             return None
         return found if isinstance(found, TitleDetails) else None
+
+    async def pictures(self, kind_id: str, ref: str) -> list[dict[str, str]]:
+        """A title's pictures beyond its poster, before it's added (the Add dialog's
+        slides): the kind's pictures() (API 1.8), else its summary()'s or title()'s
+        pictures and items' covers; none when it fails (the poster alone is shown)."""
+        k, got = self.kind(kind_id)
+        found: list[Any] = []
+        try:
+            async with asyncio.timeout(LOOKUP_SECONDS):
+                own = getattr(k, "pictures", None)
+                quick = await own(got.ctx, ref) if own is not None else None
+                if quick is not None:
+                    found = list(quick)
+                else:
+                    d = await self._summary(kind_id, ref)
+                    if d is None or not getattr(d, "pictures", None):
+                        d = await k.title(got.ctx, ref)
+                    found = list(getattr(d, "pictures", None) or [])
+                    found += [SimpleNamespace(url=i.poster_url, label=_item_label(i))
+                              for i in d.items if getattr(i, "poster_url", None)]  # fmt: skip
+        except Exception as exc:
+            log.info("plugin.pictures_failed", kind=kind_id, error=str(exc))
+            return []
+        out: list[dict[str, str]] = []
+        for p in found:
+            url = str(getattr(p, "url", "") or "")
+            if url and url not in {o["url"] for o in out}:
+                out.append({"url": url, "label": str(getattr(p, "label", "") or "")})
+        return out[:MAX_SLIDES]
 
     async def _details(self, kind_id: str, ref: str) -> TitleDetails:
         k, got = self.kind(kind_id)
