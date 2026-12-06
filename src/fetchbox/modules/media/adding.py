@@ -149,8 +149,10 @@ class Adds:
                 t = await self.media.add_movie(a.pop("tmdb_id"), **a, **common)
             elif op == "series":
                 only = a.pop("only", None)
+                # (its page opens once it's in; its seasons and episodes load after)
                 t = await self.media.add_series(a.pop("tmdb_id"), **a, **common,
-                                                only=tuple(only) if only else None)  # fmt: skip
+                                                only=tuple(only) if only else None,
+                                                episodes_later=True)  # fmt: skip
             elif op == "artist":
                 # (their page opens once they're in; their albums load after)
                 t = await self.music.add_artist(a.pop("mbid"), **a, **common,

@@ -68,8 +68,29 @@ async def test_a_series_in_the_background(c: httpx.AsyncClient, fakes: Fakes) ->
     r = await c.post("/titles", params={"background": "true"}, json=body)
     assert r.status_code == 202, r.text
     job = await _done(c, r.json()["job_id"])
-    t = (await c.get(f"/titles/{job['result']['title_id']}")).json()
-    assert t["kind"] == "series" and t["episodes"]["episodes"] == 19
+    tid = job["result"]["title_id"]
+    # its page first (one TMDB request); its seasons and episodes from a job right after
+    assert (await c.get(f"/titles/{tid}")).json()["kind"] == "series"
+
+    async def episodes() -> bool:
+        return (await c.get(f"/titles/{tid}")).json()["episodes"]["episodes"] == 19
+
+    await until(episodes)
+    assert (await c.get(f"/titles/{tid}")).json()["episodes"]["monitored"] == 19  # (all)
+
+
+async def test_just_that_episode_in_the_background(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    body = {"kind": "series", "tmdb_id": 95396, "profile_id": await _profile(c),
+            "monitor_episode": {"season": 1, "episode": 3}, "search": False}  # fmt: skip
+    r = await c.post("/titles", params={"background": "true"}, json=body)
+    tid = (await _done(c, r.json()["job_id"]))["result"]["title_id"]
+
+    async def episodes() -> bool:
+        return (await c.get(f"/titles/{tid}")).json()["episodes"]["episodes"] == 19
+
+    await until(episodes)
+    t = (await c.get(f"/titles/{tid}")).json()
+    assert t["monitor_mode"] == "none" and t["episodes"]["monitored"] == 1
 
 
 async def test_tmdb_down_is_asked_again_and_said_at_the_end(

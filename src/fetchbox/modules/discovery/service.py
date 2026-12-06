@@ -201,6 +201,17 @@ class DiscoveryService:
         self._cache.put(key, out, DETAIL_TTL)
         return out
 
+    async def series_quick(self, tmdb_id: int) -> SeriesDetail:
+        """The show without its episodes, from one request where its source can (TMDB);
+        else as ``series``."""
+        provider = self.provider()
+        if not isinstance(provider, TmdbProvider):
+            return await self.series(tmdb_id)
+        try:
+            return await provider.get_series(str(tmdb_id), episodes=False)
+        except MetadataError as exc:
+            raise problem(exc) from None
+
     # ---- for people reading Fetchbox in another language (display only) ------------------
 
     def local_provider(self, lang: str | None) -> TmdbProvider | None:
