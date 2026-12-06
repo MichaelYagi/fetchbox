@@ -643,6 +643,7 @@ export const messages: Messages = {
 	recommended: 'おすすめ：',
 	redownload: '再ダウンロード',
 	refresh: '更新',
+	read_again_from_tmdb: '詳細とエピソードを TMDB から読み直します',
 	regular_expressions_each_with_a_score: '正規表現とそのスコア：正の値でリリースの順位を上げ、負の値で下げます。',
 	release: 'リリース',
 	release_names: 'リリース名',

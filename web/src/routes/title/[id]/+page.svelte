@@ -306,6 +306,13 @@
 		if ('failed' in done) throw new ApiError(0, done.failed);
 		pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 	});
+	// Movies and TV: read again from TMDB in the background (its details, its episodes and
+	// their descriptions), followed while it's quick; the page shows it when it's done
+	const refreshTitle = () => act('refresh', async () => {
+		const done = await addInBackground(`/titles/${id}/refresh`, {}, title?.name ?? '', forAWhile());
+		if ('failed' in done) throw new ApiError(0, done.failed);
+		await load();
+	});
 	// Which of the kind's qualities this title takes, and when it's good enough
 	let pq = $state<S['TitleQualities'] | null>(null);
 	$effect(() => {
@@ -919,6 +926,7 @@
 									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.redownload}</button>
 								{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
@@ -1020,6 +1028,7 @@
 							<div class="menu" role="menu">
 								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>

@@ -629,6 +629,7 @@ export const en = {
 	recommended: 'Recommended:',
 	redownload: 'Redownload',
 	refresh: 'Refresh',
+	read_again_from_tmdb: 'Read its details and episodes again from TMDB',
 	regular_expressions_each_with_a_score: 'Regular expressions, each with a score: positive ranks a release higher, negative lower.',
 	release: 'Release',
 	release_names: 'Release names',
