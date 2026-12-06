@@ -111,6 +111,20 @@ class ComicVine:
         )  # fmt: skip
         return [r for r in body.get("results") or [] if (r.get("volume") or {}).get("id")]
 
+    async def publishers(self, volume_ids: list[int]) -> dict[int, str]:
+        """Series' publishers, by series id: one request for up to 100 of them."""
+        if not volume_ids:
+            return {}
+        body = await self._get(
+            "/volumes/", filter="id:" + "|".join(str(i) for i in volume_ids[:PAGE]),
+            limit=PAGE, field_list="id,publisher",
+        )  # fmt: skip
+        return {
+            int(r["id"]): str((r.get("publisher") or {}).get("name") or "")
+            for r in body.get("results") or []
+            if isinstance(r.get("id"), int)
+        }
+
     async def issues(self, volume_id: int) -> list[dict[str, Any]]:
         """Every issue of a series, a page (100) at a time; a long run is several requests,
         kept to the rate limit by ctx.http."""

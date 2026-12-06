@@ -32,6 +32,9 @@ so it keeps working across Fetchbox versions within API 1.
 
 from __future__ import annotations
 
+import contextlib
+import re
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any, ClassVar
 
@@ -74,7 +77,21 @@ MANGA_PUBLISHERS = {
     "shueisha", "shogakukan", "hakusensha", "akita shoten", "kadokawa", "futabasha",
     "houbunsha", "ichijinsha", "mag garden", "digital manga publishing", "one peace books",
     "ghost ship", "airship", "azuki", "inklore", "tokyopop manga",
+    "carlsen manga", "egmont manga", "panini manga", "planet manga", "star comics", "j-pop",
+    "ki-oon", "kana", "pika", "glénat manga", "kazé", "kaze", "tokyopop gmbh", "norma editorial",
 }  # fmt: skip
+
+
+def _key(name: str) -> str:
+    return re.sub(r"[\W_]+", "", name.lower())
+
+
+def _as_manga(h: Hit) -> Hit:
+    """A ComicVine series that's manga, saying so ("Manga" among its facts)."""
+    if "Manga" in (h.facts or []):
+        return h
+    facts = list(h.facts or [])
+    return replace(h, facts=[*facts[:1], "Manga", *facts[1:]])
 
 
 def _facts(v: dict[str, Any]) -> list[str]:
@@ -169,10 +186,16 @@ class Comics(MediaKind):
         except Exception as exc:  # (AniList may still answer)
             failed = exc
         try:
-            out += await self._manga_search(ctx, text)
+            manga = await self._manga_search(ctx, text)
         except Exception:
             if failed is not None:
                 raise failed from None
+            manga = []
+        # ComicVine's series AniList has as a manga (of that very name) are manga
+        names = {_key(n) for h in manga for n in [h.name, *getattr(h, "aliases", [])]}
+        if NEW_API:
+            out = [_as_manga(h) if _key(h.name) in names else h for h in out]
+        out += manga
         if failed is not None and not out:
             raise failed  # (ComicVine's problem, said plainly: AniList had nothing either)
         return out
@@ -230,6 +253,12 @@ class Comics(MediaKind):
                 poster_url=(i.get("image") or {}).get("medium_url"),
                 **({"facts": facts} if NEW_API else {}),
             )  # fmt: skip
+        if NEW_API and seen:  # which of them are manga: their publishers, in one request
+            with contextlib.suppress(Exception):
+                by = await self._cv(ctx).publishers(list(seen))
+                for vid, h in list(seen.items()):
+                    if by.get(vid, "").strip().lower() in MANGA_PUBLISHERS:
+                        seen[vid] = _as_manga(h)
         return list(seen.values())
 
     async def _manga(self, ctx: Any, ref: str) -> TitleDetails:

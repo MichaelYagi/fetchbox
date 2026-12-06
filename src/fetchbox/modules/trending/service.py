@@ -108,7 +108,7 @@ class Group:
         return self.leechers + self.seeders + self.grabs
 
 
-MATCHER = 15  # 2: indexers' ids, TMDB's other names, one-word names need their year;
+MATCHER = 16  # 2: indexers' ids, TMDB's other names, one-word names need their year;
 # 3: names in two scripts, bracketed episodes, a film's subtitle; 4: every name the
 # releases use, names in their own script, a show's season year; 5: another name in brackets;
 # 6: a daily show by its host's name; 7: TMDB's times sign read as x;
@@ -118,8 +118,9 @@ MATCHER = 15  # 2: indexers' ids, TMDB's other names, one-word names need their 
 # said), and its names' fit; 13: a plugin kind's matches by an earlier matcher, again;
 # 14: an issue's year its own (not its series'), a series' other names, Comics' manga on
 # AniList (those it couldn't identify looked at again); 15: plugin kinds' matches again,
-# for what they say now (a manga publisher's series: "Manga")
-PLUGIN_MATCHER = 15  # plugin kinds' matches by an earlier matcher: matched again, once
+# for what they say now (a manga publisher's series: "Manga"); 16: again, ComicVine's
+# series AniList has as manga saying so
+PLUGIN_MATCHER = 16  # plugin kinds' matches by an earlier matcher: matched again, once
 
 
 def _is_match(found: Any) -> bool:
